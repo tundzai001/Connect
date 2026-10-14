@@ -1,0 +1,10 @@
+services:
+  turn:
+    image: coturn/coturn:4.17.2-r0
+    container_name: aitogy-turn
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./turn/coturn.conf:/etc/coturn/turnserver.conf:ro
+      - ./turn/certs:/etc/coturn/certs:ro
+    command: ["-c", "/etc/coturn/turnserver.conf", "--log-file=stdout"]

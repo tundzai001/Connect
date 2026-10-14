@@ -1,0 +1,1153 @@
+import asyncio
+import csv
+import hmac
+import io
+import json
+import logging
+import secrets
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
+
+from .config import Settings, get_settings
+from .auth import authenticate, create_access_token, decode_access_token, ensure_bootstrap_user
+from .database import Database
+from .device_features import (
+    DeviceFeatureError,
+    MAX_BULK_DEVICES,
+    agent_version_sync_errors,
+    matches_device,
+    normalize_tag_key,
+    normalize_tags,
+)
+from .entities import (
+    AgentEvent,
+    AuditEvent,
+    Command,
+    Device,
+    DeviceGroup,
+    NetworkMember,
+    RemoteSession,
+    User,
+    utc_now,
+)
+from .mqtt_control import MqttControl
+from .registry import AgentConnection, AgentRegistry
+from .security import derive_device_command_key, hash_token, sign_command
+from .schemas import (
+    AgentMessage,
+    CommandOut,
+    CommandRequest,
+    DeviceOut,
+    LoginRequest,
+    BulkTagsRequest,
+    ProvisionRequest,
+    SignalMessage,
+    TagsRequest,
+)
+from .turn import credentials as turn_credentials
+from .workspace_routes import build_workspace_router, require_device_role
+
+logger = logging.getLogger(__name__)
+
+
+def _strip_nul(value: Any) -> Any:
+    """Keep malformed legacy agent payloads out of PostgreSQL JSONB."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {str(key).replace("\x00", ""): _strip_nul(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_strip_nul(item) for item in value]
+    return value
+
+
+def _hash_device_token(token: str) -> str:
+    return hash_token(token)
+
+
+def _valid_device_token(token: str, token_hash: str | None) -> bool:
+    return bool(token and token_hash) and hmac.compare_digest(_hash_device_token(token), token_hash)
+
+
+class SignalHub:
+    def __init__(self) -> None:
+        self._clients: dict[str, set[WebSocket]] = {}
+        self._lock = asyncio.Lock()
+
+    async def add(self, device_id: str, websocket: WebSocket) -> None:
+        async with self._lock:
+            self._clients.setdefault(device_id, set()).add(websocket)
+
+    async def remove(self, device_id: str, websocket: WebSocket) -> None:
+        async with self._lock:
+            clients = self._clients.get(device_id, set())
+            clients.discard(websocket)
+            if not clients:
+                self._clients.pop(device_id, None)
+
+    async def broadcast(self, device_id: str, payload: dict[str, Any]) -> None:
+        async with self._lock:
+            clients = list(self._clients.get(device_id, set()))
+        for client in clients:
+            try:
+                await client.send_json(payload)
+            except Exception:
+                await self.remove(device_id, client)
+
+    async def close_device(self, device_id: str, reason: str = "session revoked") -> None:
+        async with self._lock:
+            clients = list(self._clients.get(device_id, set()))
+            self._clients.pop(device_id, None)
+        for client in clients:
+            try:
+                await client.send_json({"type": "session_revoked", "reason": reason})
+                await client.close(code=1008, reason=reason[:120])
+            except Exception:
+                pass
+
+
+class TunnelHub:
+    """Route one authenticated browser shell to its matching agent session."""
+
+    def __init__(self) -> None:
+        self._clients: dict[str, WebSocket] = {}
+        self._lock = asyncio.Lock()
+
+    async def add(self, session_id: str, websocket: WebSocket) -> None:
+        async with self._lock:
+            self._clients[session_id] = websocket
+
+    async def remove(self, session_id: str, websocket: WebSocket) -> None:
+        async with self._lock:
+            if self._clients.get(session_id) is websocket:
+                self._clients.pop(session_id, None)
+
+    async def send(self, session_id: str, payload: dict[str, Any]) -> None:
+        async with self._lock:
+            websocket = self._clients.get(session_id)
+        if websocket is None:
+            return
+        try:
+            await websocket.send_json(payload)
+        except Exception:
+            await self.remove(session_id, websocket)
+
+
+def _device_payload(device: Device, expected_agent_version: str) -> dict[str, Any]:
+    payload = DeviceOut.model_validate(device, from_attributes=True).model_dump(mode="json")
+    sync_errors = agent_version_sync_errors(device.agent_version, expected_agent_version)
+    payload.update(
+        is_synced=not sync_errors,
+        expected_agent_version=expected_agent_version,
+        sync_errors=sync_errors,
+    )
+    return payload
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    database = Database(settings)
+    registry = AgentRegistry()
+    signal_hub = SignalHub()
+    tunnel_hub = TunnelHub()
+
+    async def record_agent_message(device_id: str, message: dict[str, Any], transport: str) -> None:
+        message = _strip_nul(message)
+        message_type = message.get("type", "event")
+        payload = message.get("payload") or {}
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                device = Device(
+                    id=device_id,
+                    name=str(payload.get("name") or payload.get("hostname") or device_id),
+                    provisioned=bool(payload.get("provisioned", False)),
+                )
+                session.add(device)
+                await session.flush()
+            reported_name = str(payload.get("name") or "").strip()
+            if reported_name and (device.provisioned or not device.name or device.name == device.hostname):
+                device.name = reported_name[:160]
+            if "provisioned" in payload:
+                device.provisioned = bool(payload["provisioned"])
+            device.last_seen_at = utc_now()
+            device.status = "online" if device.provisioned else "unprovisioned"
+            if transport == "mqtt":
+                device.mqtt_connected = True
+            else:
+                device.websocket_connected = True
+            device.transport = "mqtt" if device.mqtt_connected else "websocket"
+            for key in ("hostname", "platform", "architecture", "agent_version", "capabilities"):
+                if key in payload:
+                    setattr(device, key, payload[key])
+            if message_type in {"hello", "heartbeat", "inventory"} and payload:
+                # Some older agents send a small heartbeat after their full
+                # inventory report. Merge useful values so that heartbeat does
+                # not erase model, CPU, memory, disk, or operating-system data.
+                reported_inventory = {
+                    key: value
+                    for key, value in payload.items()
+                    if value is not None and value != ""
+                }
+                version_errors = agent_version_sync_errors(
+                    device.agent_version,
+                    settings.expected_agent_version,
+                )
+                reported_inventory.update(
+                    is_synced=not version_errors,
+                    expected_agent_version=settings.expected_agent_version,
+                    sync_errors=version_errors,
+                )
+                device.inventory = {**(device.inventory or {}), **reported_inventory}
+                device.inventory_updated_at = utc_now()
+            if message_type not in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
+                session.add(AgentEvent(device_id=device_id, event_type=message_type, payload=message))
+            command_id = message.get("command_id")
+            if command_id and message_type == "result":
+                command = await session.get(Command, command_id)
+                if command is not None and command.device_id == device_id:
+                    command.status = "completed" if payload.get("ok", True) else "failed"
+                    command.acknowledged_at = utc_now()
+                    command.result = payload
+            await session.commit()
+        if message_type == "signal":
+            await signal_hub.broadcast(device_id, {"type": "signal", "payload": payload})
+
+    async def handle_mqtt_event(device_id: str, payload: dict) -> None:
+        await record_agent_message(device_id, payload, "mqtt")
+
+    async def handle_mqtt_state(connected: bool) -> None:
+        async with database.sessions() as session:
+            devices = (await session.scalars(select(Device).where(Device.mqtt_connected.is_(True)))).all()
+            for device in devices:
+                # A broker reconnect does not prove that every agent reconnected.
+                # Agents re-announce through hello/heartbeat before this flag is set.
+                device.mqtt_connected = False
+                if device.websocket_connected:
+                    device.transport = "websocket"
+                    device.status = "online" if device.provisioned else "unprovisioned"
+                else:
+                    device.transport = "none"
+                    device.status = "offline" if device.provisioned else "unprovisioned"
+            await session.commit()
+
+    async def reconcile_presence() -> None:
+        """Expire stale agent heartbeats so commands never target ghosts."""
+        cutoff = utc_now() - timedelta(seconds=settings.presence_timeout_seconds)
+        active_websockets = {
+            item["device_id"] for item in await registry.snapshot()
+        }
+        async with database.sessions() as session:
+            devices = (
+                await session.scalars(
+                    select(Device).where(
+                        Device.status.in_(("online", "unprovisioned")),
+                        Device.last_seen_at.is_not(None),
+                        Device.last_seen_at < cutoff,
+                    )
+                )
+            ).all()
+            for device in devices:
+                device.mqtt_connected = False
+                device.websocket_connected = device.id in active_websockets
+                device.transport = "websocket" if device.websocket_connected else "none"
+                # Presence is heartbeat-driven. An open WebSocket can remain
+                # half-alive through proxies even when the agent loop has
+                # stopped publishing telemetry, so it must not mask staleness.
+                device.status = "offline" if device.provisioned else "unprovisioned"
+            if devices:
+                await session.commit()
+
+    async def reset_runtime_presence() -> None:
+        """Clear persisted connection flags after a control-plane restart."""
+        async with database.sessions() as session:
+            devices = (await session.scalars(select(Device))).all()
+            for device in devices:
+                device.mqtt_connected = False
+                device.websocket_connected = False
+                device.transport = "none"
+                if device.status == "online":
+                    device.status = "offline"
+            if devices:
+                await session.commit()
+
+    async def online_agent_count() -> int:
+        async with database.sessions() as session:
+            return int(
+                await session.scalar(
+                    select(func.count(Device.id)).where(Device.status == "online")
+                )
+                or 0
+            )
+
+    mqtt_control = MqttControl(settings, handle_mqtt_event, handle_mqtt_state)
+
+    def audit_actor(user: User | None) -> tuple[str, str]:
+        return (
+            str(getattr(user, "id", None) or "system"),
+            str(getattr(user, "username", None) or getattr(user, "email", None) or "system"),
+        )
+
+    def add_audit(
+        session,
+        action: str,
+        user: User | None,
+        device_id: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        actor_id, actor_email = audit_actor(user)
+        session.add(
+            AuditEvent(
+                action=action,
+                actor_id=actor_id,
+                actor_email=actor_email,
+                device_id=device_id,
+                details=details or {},
+            )
+        )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.settings = settings
+        app.state.database = database
+        app.state.registry = registry
+        app.state.mqtt = mqtt_control
+        if settings.environment == "production":
+            if not settings.auth_enabled:
+                raise RuntimeError("AUTH_ENABLED=true is required in production")
+            if settings.jwt_secret == "dev-only-change-me":
+                raise RuntimeError("JWT_SECRET must be changed before production startup")
+            if not settings.bootstrap_admin_password:
+                raise RuntimeError(
+                    "BOOTSTRAP_ADMIN_PASSWORD must be set before production startup"
+                )
+        if settings.auto_create_schema:
+            await database.create_schema()
+        await reset_runtime_presence()
+        async with database.sessions() as session:
+            await ensure_bootstrap_user(session, settings)
+        await mqtt_control.start()
+        try:
+            yield
+        finally:
+            await mqtt_control.stop()
+            await database.close()
+
+    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    frontend_root = Path(__file__).resolve().parents[2] / settings.frontend_dir
+    public_root = frontend_root / "dist"
+    app.mount("/assets", StaticFiles(directory=public_root), name="frontend-assets")
+    bearer = HTTPBearer(auto_error=False)
+
+    async def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+        if not settings.auth_enabled:
+            return None
+        if credentials is None:
+            raise HTTPException(status_code=401, detail="authentication required")
+        try:
+            claims = decode_access_token(credentials.credentials, settings)
+        except Exception as error:
+            raise HTTPException(status_code=401, detail="invalid access token") from error
+        async with database.sessions() as session:
+            user = await session.get(User, claims.get("sub"))
+        if user is None:
+            raise HTTPException(status_code=401, detail="user not found")
+        return user
+
+    def require_admin(user: User | None) -> None:
+        if settings.auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
+            raise HTTPException(status_code=403, detail="administrator access required")
+
+    async def revoke_device_sessions(device_id: str, reason: str = "device access revoked") -> None:
+        """Revoke browser grants and tell the agent to erase its device credentials."""
+        now = utc_now()
+        revoke_message = {
+            "type": "command",
+            "command_id": f"revoke_{secrets.token_urlsafe(12)}",
+            "device_id": device_id,
+            "command_type": "device.revoke",
+            "payload": {"reason": reason[:160]},
+            "issued_at": int(now.timestamp()),
+            "expires_at": int((now + timedelta(seconds=60)).timestamp()),
+        }
+        revoke_message["signature"] = sign_command(
+            revoke_message, derive_device_command_key(settings, device_id)
+        )
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            mqtt_available = bool(device and device.mqtt_connected and mqtt_control.connected)
+            sessions = (
+                await session.scalars(
+                    select(RemoteSession).where(
+                        RemoteSession.device_id == device_id,
+                        RemoteSession.revoked_at.is_(None),
+                    )
+                )
+            ).all()
+            for remote_session in sessions:
+                remote_session.revoked_at = now
+            await session.commit()
+
+        if mqtt_available:
+            await mqtt_control.publish_command(device_id, revoke_message)
+        await registry.disconnect(device_id, reason)
+        await signal_hub.close_device(device_id, reason)
+
+    app.include_router(
+        build_workspace_router(
+            database=database,
+            current_user=current_user,
+            add_audit=add_audit,
+            auth_enabled=settings.auth_enabled,
+            revoke_device_sessions=revoke_device_sessions,
+            issue_device_credentials=lambda device_id: {
+                "device_token": secrets.token_urlsafe(32),
+                "command_signing_key": derive_device_command_key(settings, device_id),
+            },
+        )
+    )
+
+    @app.get("/", include_in_schema=False)
+    async def landing_page() -> FileResponse:
+        return FileResponse(public_root / "index.html")
+
+    @app.get("/dashboard", include_in_schema=False)
+    @app.get("/devices", include_in_schema=False)
+    @app.get("/management", include_in_schema=False)
+    async def dashboard_page() -> FileResponse:
+        return FileResponse(public_root / "app.html")
+
+    @app.get("/shell", include_in_schema=False)
+    async def shell_page() -> FileResponse:
+        return FileResponse(public_root / "shell.html")
+
+    @app.get("/login", include_in_schema=False)
+    async def login_page(request: Request) -> Response:
+        sensitive_params = {
+            "email",
+            "password",
+            "username",
+            "pass",
+            "token",
+            "access_token",
+            "refresh_token",
+        }
+        if any(name in sensitive_params for name in request.query_params):
+            next_path = request.query_params.get("next", "")
+            location = "/login"
+            if next_path.startswith("/") and not next_path.startswith("//"):
+                location = f"{location}?{urlencode({'next': next_path})}"
+            return RedirectResponse(
+                url=location,
+                status_code=status.HTTP_303_SEE_OTHER,
+                headers={
+                    "Cache-Control": "no-store",
+                    "Referrer-Policy": "no-referrer",
+                },
+            )
+        return FileResponse(
+            public_root / "login.html",
+            headers={
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+            },
+        )
+
+    @app.get("/health/live")
+    async def live() -> dict[str, str]:
+        return {"status": "ok", "service": "aitogy-control-plane"}
+
+    @app.get("/health/ready")
+    async def ready(response: Response) -> dict[str, Any]:
+        database_ok = await database.ping()
+        if database_ok:
+            await reconcile_presence()
+        if not database_ok:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "ok" if database_ok else "degraded",
+            "mqtt": mqtt_control.connected,
+            "agents": await online_agent_count() if database_ok else 0,
+            "websocket_agents": len(await registry.snapshot()),
+            "database": "ok" if database_ok else "unavailable",
+        }
+
+    @app.get("/api/auth/config")
+    async def auth_config() -> dict[str, bool]:
+        return {"enabled": settings.auth_enabled}
+
+    @app.post("/api/auth/login")
+    async def login(request: LoginRequest) -> dict[str, Any]:
+        if not settings.auth_enabled:
+            return {"enabled": False, "access_token": None}
+        async with database.sessions() as session:
+            user = await authenticate(session, request.username, request.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="invalid username or password")
+        return {
+            "enabled": True,
+            "access_token": create_access_token(user, settings),
+            "token_type": "bearer",
+            "user": {"id": user.id, "username": user.username, "email": user.email, "role": user.role},
+        }
+
+    @app.get("/api/auth/me")
+    async def me(user=Depends(current_user)) -> dict[str, Any]:
+        if user is None:
+            return {"enabled": False, "user": None}
+        return {
+            "enabled": True,
+            "user": {"id": user.id, "username": user.username, "email": user.email, "role": user.role},
+        }
+
+    @app.get("/api/devices")
+    async def list_devices(
+        q: str | None = None,
+        status_filter: str | None = None,
+        tag: str | None = None,
+        network_id: str | None = None,
+        group_id: str | None = None,
+        _user=Depends(current_user),
+    ) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            query = select(Device)
+            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
+                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
+                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
+                query = query.where(Device.group_id.in_(visible_groups))
+            if network_id:
+                network_groups = select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
+                query = query.where(Device.group_id.in_(network_groups))
+            if group_id:
+                query = query.where(Device.group_id == group_id)
+            rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
+        try:
+            # ponytail: filter the bounded device registry in memory; move to
+            # PostgreSQL JSONB indexes when the registry becomes very large.
+            if status_filter:
+                if status_filter not in {"online", "offline", "unprovisioned"}:
+                    raise DeviceFeatureError("status accepts online, offline, or unprovisioned")
+                q = f"{q or ''} status:{status_filter}".strip()
+            if tag:
+                q = f"{q or ''} tag:{tag}".strip()
+            devices = [item for item in rows if matches_device(item, q)]
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+        facets = {
+            "status": sorted({item.status for item in rows}),
+            "platform": sorted({item.platform for item in rows if item.platform}),
+            "agent_version": sorted({item.agent_version for item in rows if item.agent_version}),
+            "tags": sorted({key for item in rows for key in (item.tags or {}).keys()}),
+        }
+        return {
+            "devices": [_device_payload(item, settings.expected_agent_version) for item in devices],
+            "total": len(devices),
+            "total_count": len(devices),
+            "online_count": sum(1 for item in devices if item.status == "online"),
+            "next_cursor": None,
+            "facets": facets,
+        }
+
+    @app.get("/api/devices/{device_id}")
+    async def get_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, user, settings.auth_enabled)
+            group = await session.get(DeviceGroup, device.group_id) if device.group_id else None
+        payload = _device_payload(device, settings.expected_agent_version)
+        payload["group"] = {"id": group.id, "name": group.name, "network_id": group.network_id} if group else None
+        return {"device": payload}
+
+    @app.get("/api/agents")
+    async def list_agents(_user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            query = select(Device)
+            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
+                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
+                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
+                query = query.where(Device.group_id.in_(visible_groups))
+            rows = (await session.scalars(query.order_by(Device.name))).all()
+        return {"agents": [_device_payload(item, settings.expected_agent_version) for item in rows]}
+
+    @app.get("/api/devices/{device_id}/inventory")
+    async def get_inventory(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        return {
+            "device_id": device.id,
+            "inventory": device.inventory or {},
+            "updated_at": device.inventory_updated_at,
+        }
+
+    @app.get("/api/devices/{device_id}/health")
+    async def get_device_health(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        inventory = device.inventory if isinstance(device.inventory, dict) else {}
+        system_info = inventory.get("system_info")
+        if not isinstance(system_info, dict):
+            system_info = {}
+        return {
+            "device_id": device.id,
+            "status": device.status,
+            "online": device.status == "online",
+            "last_seen_at": device.last_seen_at,
+            "updated_at": device.inventory_updated_at,
+            "heartbeat_interval_seconds": inventory.get("heartbeat_interval_seconds", 30),
+            "stale_after_seconds": settings.presence_timeout_seconds,
+            "system_info": system_info,
+        }
+
+    @app.get("/api/devices/{device_id}/tags")
+    async def get_tags(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        return {"device_id": device.id, "tags": device.tags or {}}
+
+    @app.put("/api/devices/{device_id}/tags")
+    @app.post("/api/devices/{device_id}/tags")
+    async def replace_tags(
+        device_id: str,
+        request: TagsRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        require_admin(user)
+        try:
+            tags = normalize_tags(request.tags)
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, user, settings.auth_enabled, "member")
+            if (device.tags or {}) == tags:
+                return {"device_id": device.id, "tags": tags, "changed": False}
+            device.tags = tags
+            add_audit(session, "device.tags_updated", user, device_id, {"tag_count": len(tags)})
+            await session.commit()
+        return {"device_id": device_id, "tags": tags, "changed": True}
+
+    @app.post("/api/devices/tags/bulk")
+    async def bulk_tags(request: BulkTagsRequest, user=Depends(current_user)) -> dict[str, Any]:
+        require_admin(user)
+        if len(request.device_ids) > MAX_BULK_DEVICES:
+            raise HTTPException(status_code=400, detail=f"at most {MAX_BULK_DEVICES} devices per request")
+        try:
+            additions = normalize_tags(request.add)
+            removals = {normalize_tag_key(key) for key in request.remove}
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        async with database.sessions() as session:
+            devices = (
+                await session.scalars(select(Device).where(Device.id.in_(request.device_ids)))
+            ).all()
+            if len(devices) != len(set(request.device_ids)):
+                raise HTTPException(status_code=404, detail="one or more devices not found")
+            for device in devices:
+                await require_device_role(session, device, user, settings.auth_enabled, "member")
+            changed = 0
+            for device in devices:
+                current = dict(device.tags or {})
+                current.update(additions)
+                for key in removals:
+                    current.pop(key, None)
+                try:
+                    updated = normalize_tags(current)
+                except DeviceFeatureError as error:
+                    raise HTTPException(status_code=400, detail=str(error)) from error
+                if dict(device.tags or {}) != updated:
+                    device.tags = updated
+                    changed += 1
+            if changed:
+                add_audit(
+                    session,
+                    "device.tags_bulk_updated",
+                    user,
+                    details={"device_count": changed, "requested_device_count": len(devices)},
+                )
+                await session.commit()
+        return {"changed_count": changed, "requested_count": len(request.device_ids)}
+
+    @app.get("/api/audit-events")
+    async def list_audit_events(
+        device_id: str | None = None,
+        action: str | None = None,
+        limit: int = 100,
+        _user=Depends(current_user),
+    ) -> dict[str, Any]:
+        require_admin(_user)
+        limit = max(1, min(limit, 500))
+        async with database.sessions() as session:
+            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
+            if device_id:
+                query = query.where(AuditEvent.device_id == device_id)
+            if action:
+                query = query.where(AuditEvent.action == action)
+            events = (await session.scalars(query)).all()
+        return {
+            "events": [
+                {
+                    "id": item.id,
+                    "action": item.action,
+                    "actor_id": item.actor_id,
+                    "actor_email": item.actor_email,
+                    "device_id": item.device_id,
+                    "metadata": item.details or {},
+                    "created_at": item.created_at,
+                }
+                for item in events
+            ]
+        }
+
+    @app.get("/api/audit-events/export.csv")
+    async def export_audit_events(
+        device_id: str | None = None,
+        action: str | None = None,
+        _user=Depends(current_user),
+    ) -> StreamingResponse:
+        require_admin(_user)
+        async with database.sessions() as session:
+            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(5000)
+            if device_id:
+                query = query.where(AuditEvent.device_id == device_id)
+            if action:
+                query = query.where(AuditEvent.action == action)
+            events = (await session.scalars(query)).all()
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("id", "created_at", "action", "actor_email", "device_id", "metadata"))
+        for item in events:
+            writer.writerow(
+                (
+                    item.id,
+                    item.created_at.isoformat() if item.created_at else "",
+                    item.action,
+                    item.actor_email,
+                    item.device_id or "",
+                    json.dumps(item.details or {}, ensure_ascii=False, separators=(",", ":")),
+                )
+            )
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=aitogy-audit.csv"},
+        )
+
+    @app.get("/api/system/status")
+    async def system_status(_user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        return {
+            "brand": "Aitogy",
+            "product": "Pi-Connect",
+            "control_plane": "mqtt" if mqtt_control.connected else "websocket-fallback",
+            "agents": await online_agent_count(),
+            "websocket_agents": len(await registry.snapshot()),
+            "stun": settings.stun_url_list,
+            "turn": settings.turn_url_list,
+        }
+
+    async def dispatch_command(
+        device_id: str,
+        command_type: str,
+        payload: dict[str, Any],
+        ttl_seconds: int,
+        user: User | None = None,
+        minimum_role: str = "member",
+        signing_key: str | None = None,
+    ) -> dict[str, Any]:
+        await reconcile_presence()
+        now = utc_now()
+        command_id = secrets.token_urlsafe(18)
+        expires_at = now + timedelta(seconds=ttl_seconds)
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, user, settings.auth_enabled, minimum_role)
+            mqtt_available = device.mqtt_connected
+            session.add(
+                Command(
+                    id=command_id,
+                    device_id=device_id,
+                    command_type=command_type,
+                    payload=payload,
+                    expires_at=expires_at,
+                )
+            )
+            await session.commit()
+
+        envelope = {
+            "type": "command",
+            "command_id": command_id,
+            "device_id": device_id,
+            "command_type": command_type,
+            "payload": payload,
+            "issued_at": int(now.timestamp()),
+            "expires_at": int(expires_at.timestamp()),
+        }
+        envelope["signature"] = sign_command(
+            envelope,
+            signing_key or derive_device_command_key(settings, device_id),
+        )
+        if mqtt_available and await mqtt_control.publish_command(device_id, envelope):
+            transport = "mqtt"
+        elif await registry.send(device_id, envelope):
+            transport = "websocket"
+        else:
+            async with database.sessions() as session:
+                command = await session.get(Command, command_id)
+                if command is not None:
+                    command.status = "unavailable"
+                    await session.commit()
+            raise HTTPException(status_code=503, detail="device control channel unavailable")
+        async with database.sessions() as session:
+            command = await session.get(Command, command_id)
+            if command is not None:
+                command.transport = transport
+                command.status = "sent"
+                await session.commit()
+        return {"command_id": command_id, "transport": transport, "status": "sent"}
+
+    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED)
+    async def provision_device(
+        device_id: str,
+        request: ProvisionRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        name = request.name.strip()
+        device_token = secrets.token_urlsafe(32)
+        command_signing_key = derive_device_command_key(settings, device_id)
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            if not device.mqtt_connected and not device.websocket_connected:
+                raise HTTPException(status_code=503, detail="agent is not connected")
+            device.name = name
+            device.device_token_hash = _hash_device_token(device_token)
+            device.provisioned = False
+            add_audit(session, "device.provision_requested", user, device_id, {"name": name})
+            await session.commit()
+        try:
+            result = await dispatch_command(
+                device_id,
+                "device.provision",
+                {
+                    "name": name,
+                    "device_token": device_token,
+                    "command_signing_key": command_signing_key,
+                },
+                60,
+                user,
+                "admin",
+                signing_key=device_token,
+            )
+        except HTTPException:
+            async with database.sessions() as session:
+                device = await session.get(Device, device_id)
+                if device is not None:
+                    device.device_token_hash = None
+                    device.provisioned = False
+                    await session.commit()
+            raise
+        return {"device_id": device_id, "name": name, "status": "provisioning", **result}
+
+    @app.put("/api/devices/{device_id}/name")
+    @app.post("/api/devices/{device_id}/rename")
+    async def rename_device(
+        device_id: str,
+        request: ProvisionRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        name = request.name.strip()
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, user, settings.auth_enabled, "member")
+            device.name = name
+            add_audit(session, "device.renamed", user, device_id, {"name": name})
+            await session.commit()
+        try:
+            result = await dispatch_command(device_id, "device.rename", {"name": name}, 60, user)
+        except HTTPException:
+            raise
+        return {"device_id": device_id, "name": name, **result}
+
+    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED)
+    async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
+        result = await dispatch_command(
+            device_id,
+            request.type,
+            request.payload,
+            request.ttl_seconds,
+            user,
+        )
+        async with database.sessions() as session:
+            add_audit(session, "device.command_sent", user, device_id, {"type": request.type})
+            await session.commit()
+        return result
+
+    @app.get("/api/commands/{command_id}", response_model=CommandOut)
+    async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
+        async with database.sessions() as session:
+            command = await session.get(Command, command_id)
+            if command is None:
+                raise HTTPException(status_code=404, detail="command not found")
+            device = await session.get(Device, command.device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, _user, settings.auth_enabled, "member")
+        return CommandOut(
+            command_id=command.id,
+            device_id=command.device_id,
+            transport=command.transport,
+            status=command.status,
+        )
+
+    @app.get("/api/devices/{device_id}/session")
+    async def session_config(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        session_id = f"sess_{secrets.token_urlsafe(18)}"
+        session_token = secrets.token_urlsafe(32)
+        expires_at = utc_now() + timedelta(seconds=settings.session_lifetime_seconds)
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            await require_device_role(session, device, _user, settings.auth_enabled, "member")
+            if device.status != "online":
+                raise HTTPException(status_code=503, detail="device is offline")
+            session.add(
+                RemoteSession(
+                    id=session_id,
+                    device_id=device_id,
+                    user_id=getattr(_user, "id", None),
+                    token_hash=hash_token(session_token),
+                    expires_at=expires_at,
+                )
+            )
+            await session.commit()
+        subject = getattr(_user, "id", "browser") or "browser"
+        turn_username, turn_credential = turn_credentials(settings, subject)
+        ice_servers = []
+        if settings.stun_url_list:
+            ice_servers.append({"urls": settings.stun_url_list})
+        if settings.turn_url_list:
+            ice_servers.append(
+                {
+                    "urls": settings.turn_url_list,
+                    "username": turn_username,
+                    "credential": turn_credential,
+                }
+            )
+        return {
+            "device_id": device_id,
+            "mode": "webrtc",
+            "signaling_path": f"/ws/device/{device_id}",
+            "ice_servers": ice_servers,
+            "session_id": session_id,
+            "session_token": session_token,
+            "expires_at": expires_at,
+        }
+
+    @app.websocket("/ws/agent/{device_id}")
+    async def agent_socket(websocket: WebSocket, device_id: str) -> None:
+        token = websocket.query_params.get("token", "")
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            valid = bool(device and device.provisioned and _valid_device_token(token, device.device_token_hash))
+        if not valid:
+            await websocket.close(code=1008, reason="invalid agent token")
+            return
+        await websocket.accept()
+        connection = AgentConnection(device_id=device_id)
+        await registry.register(connection)
+        await record_agent_message(device_id, {"type": "hello", "payload": {}}, "websocket")
+
+        async def send_loop() -> None:
+            while True:
+                message = await connection.outbox.get()
+                await websocket.send_json(message)
+                if message.get("type") == "disconnect":
+                    await websocket.close(code=1012, reason=str(message.get("reason") or "agent disconnected")[:120])
+                    return
+
+        async def receive_loop() -> None:
+            while True:
+                message = AgentMessage.model_validate(await websocket.receive_json())
+                connection.touch()
+                await record_agent_message(device_id, message.model_dump(exclude_none=True), "websocket")
+                if message.type == "hello":
+                    await websocket.send_json({"type": "hello_ack", "device_id": device_id})
+                elif message.type in {"tunnel_ready", "tunnel_output", "tunnel_exit"} and message.session_id:
+                    await tunnel_hub.send(
+                        message.session_id,
+                        {"type": message.type, "session_id": message.session_id, "data": message.data or ""},
+                    )
+
+        sender = asyncio.create_task(send_loop())
+        receiver = asyncio.create_task(receive_loop())
+        try:
+            await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+        except (WebSocketDisconnect, ValueError):
+            logger.info("Agent WebSocket disconnected: %s", device_id)
+        finally:
+            sender.cancel()
+            receiver.cancel()
+            removed = await registry.unregister(connection)
+            if removed:
+                async with database.sessions() as session:
+                    device = await session.get(Device, device_id)
+                    if device is not None:
+                        device.websocket_connected = False
+                        if not device.mqtt_connected:
+                            device.status = "offline" if device.provisioned else "unprovisioned"
+                            device.transport = "none"
+                        await session.commit()
+
+    @app.websocket("/ws/device/{device_id}")
+    async def browser_socket(websocket: WebSocket, device_id: str) -> None:
+        remote_session_id = websocket.query_params.get("session_id", "").strip()
+        remote_session_token = websocket.query_params.get("session_token", "")
+        browser_user = None
+        try:
+            async with database.sessions() as session:
+                device = await session.get(Device, device_id)
+                if device is None:
+                    raise ValueError("device not found")
+                if settings.auth_enabled:
+                    token = websocket.query_params.get("token", "")
+                    claims = decode_access_token(token, settings)
+                    browser_user = await session.get(User, claims.get("sub"))
+                    if browser_user is None:
+                        raise ValueError("user not found")
+                    await require_device_role(session, device, browser_user, settings.auth_enabled, "member")
+                remote_session = await session.scalar(
+                    select(RemoteSession).where(
+                        RemoteSession.id == remote_session_id,
+                        RemoteSession.device_id == device_id,
+                        RemoteSession.token_hash == hash_token(remote_session_token),
+                        RemoteSession.revoked_at.is_(None),
+                        RemoteSession.expires_at > utc_now(),
+                    )
+                )
+                if remote_session is None:
+                    raise ValueError("session grant expired or invalid")
+                if remote_session.user_id != getattr(browser_user, "id", None):
+                    raise ValueError("session grant owner mismatch")
+        except Exception:
+            await websocket.close(code=1008, reason="valid session grant required")
+            return
+
+        async def session_active() -> bool:
+            async with database.sessions() as session:
+                current = await session.get(RemoteSession, remote_session_id)
+                return bool(
+                    current
+                    and current.device_id == device_id
+                    and current.revoked_at is None
+                    and current.expires_at > utc_now()
+                    and current.user_id == getattr(browser_user, "id", None)
+                )
+
+        await websocket.accept()
+        await signal_hub.add(device_id, websocket)
+        tunnel_sessions: set[str] = set()
+        try:
+            while True:
+                if not await session_active():
+                    await websocket.send_json({"type": "session_revoked", "reason": "session expired or revoked"})
+                    await websocket.close(code=1008, reason="session expired or revoked")
+                    return
+                raw = await websocket.receive_json()
+                message_type = raw.get("type")
+                if message_type in {"offer", "answer", "candidate", "bye"}:
+                    message = SignalMessage.model_validate(raw)
+                    if message.session_id != remote_session_id:
+                        await websocket.send_json({"type": "error", "detail": "invalid session id"})
+                        continue
+                    signal = {"type": "signal", "payload": message.model_dump(exclude_none=True)}
+                    async with database.sessions() as session:
+                        device = await session.get(Device, device_id)
+                    mqtt_available = bool(device and device.mqtt_connected)
+                    if mqtt_available and await mqtt_control.publish_signal(device_id, signal):
+                        continue
+                    if not await registry.send(device_id, signal):
+                        await websocket.send_json({"type": "error", "detail": "agent signaling unavailable"})
+                    continue
+
+                if message_type in {"shell_open", "shell_input", "shell_resize", "shell_close"}:
+                    session_id = str(raw.get("session_id", "")).strip()
+                    if session_id != remote_session_id:
+                        await websocket.send_json({"type": "tunnel_error", "detail": "invalid shell session"})
+                        continue
+                    if message_type == "shell_open":
+                        await tunnel_hub.add(session_id, websocket)
+                        tunnel_sessions.add(session_id)
+                    tunnel_message = {
+                        "type": "tunnel_" + message_type.removeprefix("shell_"),
+                        "session_id": session_id,
+                        "data": str(raw.get("data", ""))[:65536],
+                        "cols": raw.get("cols", 120),
+                        "rows": raw.get("rows", 32),
+                    }
+                    if not await registry.send(device_id, tunnel_message):
+                        await tunnel_hub.remove(session_id, websocket)
+                        tunnel_sessions.discard(session_id)
+                        await websocket.send_json({"type": "tunnel_error", "detail": "agent tunnel unavailable"})
+                    continue
+
+                await websocket.send_json({"type": "error", "detail": "unsupported websocket message"})
+        except (WebSocketDisconnect, ValueError):
+            pass
+        finally:
+            for session_id in tunnel_sessions:
+                await tunnel_hub.remove(session_id, websocket)
+                await registry.send(device_id, {"type": "tunnel_close", "session_id": session_id, "data": ""})
+            await signal_hub.remove(device_id, websocket)
+            async with database.sessions() as session:
+                current = await session.get(RemoteSession, remote_session_id)
+                if current is not None and current.revoked_at is None:
+                    current.revoked_at = utc_now()
+                    await session.commit()
+
+    return app
+
+
+app = create_app()

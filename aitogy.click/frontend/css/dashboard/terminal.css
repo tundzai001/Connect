@@ -1,0 +1,29 @@
+.terminal-dialog[open] {
+    inset: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    overflow: hidden;
+}
+.dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 15px; border-bottom: 1px solid var(--dash-line); }
+.provision-card > .dialog-head { padding-inline: 26px; }
+.dialog-kicker { margin: 0 0 5px; color: var(--dash-teal); font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.dialog-head :is(h1, h2) { margin: 0; font-size: 22px; font-weight: 500; }
+.dialog-close { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--dash-line-strong); border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; }
+.terminal-dialog .dialog-close { width: 44px; height: 44px; }
+.dialog-close:hover { border-color: var(--dash-teal); color: var(--dash-teal); }
+.terminal-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 22px; color: var(--dash-muted); font: 400 11px/1 var(--mono); }
+.terminal-output { min-width: 0; min-height: 0; height: auto; padding: 14px; overflow: hidden; background: #020808; }
+.terminal-output .xterm { height: 100%; }
+.terminal-output .xterm-viewport { scrollbar-color: #315d58 #020808; }
+@media (max-width: 640px) {
+    .terminal-output { padding: 10px; }
+    .dialog-head, .terminal-meta { padding-inline: 14px; }
+    .provision-card > .dialog-head { padding-inline: 20px; }
+}

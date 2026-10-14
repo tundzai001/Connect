@@ -1,0 +1,110 @@
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Configuration shared by HTTP, MQTT and signaling transports."""
+
+    app_name: str = "Aitogy Connect"
+    environment: str = "development"
+    host: str = "127.0.0.1"
+    port: int = 8002
+    database_url: str = "postgresql+asyncpg://aitogy:change-me@localhost:5432/aitogy"
+    db_pool_size: int = Field(default=2, ge=1, le=50)
+    db_max_overflow: int = Field(default=13, ge=0, le=100)
+    db_pool_timeout_seconds: int = Field(default=30, ge=1, le=120)
+    auto_create_schema: bool = True
+
+    auth_enabled: bool = True
+    jwt_secret: str = Field(default="dev-only-change-me", repr=False)
+    jwt_expire_minutes: int = 720
+    bootstrap_admin_username: str | None = None
+    bootstrap_admin_email: str | None = "admin"  # legacy env compatibility
+    bootstrap_admin_password: str | None = Field(default=None, repr=False)
+    command_signing_secret: str = Field(default="", repr=False)
+    session_lifetime_seconds: int = 900
+
+    cors_origins: str = "https://connect.aitogy.com"
+    frontend_dir: str = "frontend"
+
+    mqtt_host: str = "aitogy.asia"
+    mqtt_port: int = 8883
+    mqtt_client_id: str = "aitogy-control-plane"
+    mqtt_username: str | None = None
+    mqtt_password: str | None = Field(default=None, repr=False)
+    mqtt_tls_enabled: bool = True
+    mqtt_ca_file: str | None = None
+    mqtt_topic_prefix: str = "aitogy/devices"
+
+    presence_timeout_seconds: int = 90
+    expected_agent_version: str = "1.2.0"
+
+    stun_urls: str = "stun:aitogy.asia:3478"
+    turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"
+    turn_username: str = ""
+    turn_credential: str = Field(default="", repr=False)
+    turn_shared_secret: str = Field(default="", repr=False)
+    turn_ttl_seconds: int = 3600
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    @field_validator("database_url")
+    @classmethod
+    def require_postgresql_async_url(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError("DATABASE_URL must use postgresql+asyncpg://")
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def require_safe_cors_origins(cls, value: str) -> str:
+        origins = [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+        if not origins:
+            raise ValueError("CORS_ORIGINS must contain at least one origin")
+        for origin in origins:
+            parsed = urlsplit(origin)
+            if (
+                origin == "*"
+                or parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("CORS_ORIGINS entries must be exact http(s) origins without paths")
+        return ",".join(dict.fromkeys(origins))
+
+    @field_validator("expected_agent_version")
+    @classmethod
+    def normalize_expected_agent_version(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("EXPECTED_AGENT_VERSION must not be empty")
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def turn_url_list(self) -> list[str]:
+        return [item.strip() for item in self.turn_urls.split(",") if item.strip()]
+
+    @property
+    def stun_url_list(self) -> list[str]:
+        return [item.strip() for item in self.stun_urls.split(",") if item.strip()]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

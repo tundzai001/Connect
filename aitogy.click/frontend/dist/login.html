@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#061010">
+    <title>Aitogy Connect</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app-base.css">
+    <link rel="stylesheet" href="/assets/login.css">
+</head>
+<body>
+    <main class="login-shell">
+        <section class="login-card">
+            <a class="brand" href="/" aria-label="Aitogy Connect - Trang chủ">
+                <span class="brand-mark" aria-hidden="true"><span></span></span>
+                <span class="brand-copy"><strong>Aitogy</strong><small>Connect</small></span>
+            </a>
+            <p class="eyebrow"><span class="eyebrow-line"></span>Bảng điều khiển riêng tư</p>
+            <h1>Chào mừng trở lại <em>control plane.</em></h1>
+            <p class="login-copy">Đăng nhập để quản lý Linux agent và mở các phiên WebRTC riêng tư.</p>
+            <form class="login-form" id="loginForm" method="post" action="/api/auth/login" autocomplete="on">
+                <label for="username">Tên tài khoản</label>
+                <input id="username" name="username" type="text" autocomplete="username" placeholder="Nhập tên tài khoản" required>
+                <label for="password">Mật khẩu</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
+                <button class="primary-button login-button" type="submit">
+                    Đăng nhập
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"></path></svg>
+                </button>
+                <p class="login-error" id="loginError" role="alert" hidden></p>
+            </form>
+            <div class="login-note"><span class="status-dot online"></span><span>Tự lưu trữ tại <code>connect.aitogy.com</code></span></div>
+        </section>
+    </main>
+    <script src="/assets/login.js" defer></script>
+</body>
+</html>

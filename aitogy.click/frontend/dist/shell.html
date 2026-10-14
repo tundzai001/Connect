@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#061010">
+    <meta name="description" content="Cửa sổ shell từ xa Aitogy Connect.">
+    <title>Shell từ xa · Aitogy Connect</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+    <link rel="stylesheet" href="/assets/app-base.css">
+    <link rel="stylesheet" href="/assets/dashboard/terminal.min.css">
+</head>
+<body class="dashboard-page shell-window-page">
+    <dialog class="terminal-dialog" id="terminalDialog">
+        <div class="dialog-head">
+            <h1 id="terminalTitle">Shell từ xa</h1>
+            <button class="dialog-close" id="closeTerminal" type="button" aria-label="Đóng cửa sổ shell"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="terminal-meta">
+            <span id="terminalDevice">—</span>
+            <span id="terminalState" role="status" aria-live="polite">Đang thiết lập kết nối…</span>
+        </div>
+        <div class="terminal-output" id="terminalOutput"></div>
+    </dialog>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+    <script type="module" src="/assets/dashboard/shell-window.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+body { min-height: 100vh; background: radial-gradient(circle at 75% 24%, rgba(94, 234, 212, .12), transparent 28rem), linear-gradient(145deg, #061010, #020808); }
+.login-shell { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+.login-card { width: min(560px, 100%); padding: clamp(28px, 6vw, 62px); border: 1px solid var(--line); border-radius: 20px; background: rgba(11, 25, 25, .84); box-shadow: var(--shadow); }
+.login-card .brand { margin-bottom: 58px; }
+.login-card h1 { margin: 0; font-size: clamp(38px, 6vw, 62px); font-weight: 600; line-height: 1; letter-spacing: -.065em; }
+.login-copy { max-width: 430px; margin: 24px 0 30px; color: var(--muted); font-size: 16px; line-height: 1.6; }
+.login-form { display: grid; gap: 9px; }
+.login-form label { color: var(--muted); font: 500 10px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.login-form input { width: 100%; min-height: 48px; margin-bottom: 9px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; outline: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.2 var(--sans); }
+.login-form input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(94, 234, 212, .1); }
+.login-button { width: 100%; }
+.login-button[aria-busy="true"] { cursor: wait; opacity: .72; }
+.login-error { margin: 6px 0 0; color: var(--red); font-size: 13px; }
+.login-note { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 22px; color: var(--subtle); font: 500 10px var(--mono); }

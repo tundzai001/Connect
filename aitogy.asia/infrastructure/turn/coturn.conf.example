@@ -1,0 +1,18 @@
+# Copy to /etc/turnserver.conf on aitogy.asia.
+listening-port=3478
+tls-listening-port=5349
+realm=aitogy.asia
+server-name=aitogy.asia
+fingerprint
+
+# Must match TURN_SHARED_SECRET and AITOGY_TURN_SHARED_SECRET.
+use-auth-secret
+static-auth-secret=REPLACE_COTURN_STATIC_AUTH_SECRET
+
+cert=/etc/coturn/certs/server.crt
+pkey=/etc/coturn/certs/server.key
+external-ip=REPLACE_PUBLIC_IP
+min-port=49152
+max-port=65535
+stale-nonce=600
+no-multicast-peers

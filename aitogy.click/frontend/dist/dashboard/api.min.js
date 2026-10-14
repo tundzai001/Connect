@@ -1,0 +1,45 @@
+const errorTranslations = [
+    [/invalid username or password/i, 'Tên tài khoản hoặc mật khẩu không đúng.'],
+    [/invalid access token|authentication required/i, 'Phiên đăng nhập đã hết hạn.'],
+    [/administrator access required/i, 'Bạn cần quyền quản trị viên để thực hiện thao tác này.'],
+    [/insufficient network permissions/i, 'Bạn không có đủ quyền trong dự án này.'],
+    [/name is required and too long/i, 'Tên không được để trống và không dài quá 160 ký tự.'],
+    [/valid email is required/i, 'Vui lòng nhập địa chỉ email hợp lệ.'],
+    [/network not found/i, 'Không tìm thấy dự án.'],
+    [/group not found/i, 'Không tìm thấy cụm.'],
+    [/device not found/i, 'Không tìm thấy thiết bị.'],
+    [/agent is not connected/i, 'Agent chưa kết nối kênh điều khiển. Vui lòng kiểm tra MQTT và thử lại.'],
+    [/device control channel unavailable/i, 'Không gửi được lệnh tới agent. Vui lòng kiểm tra kết nối MQTT.'],
+    [/command not found/i, 'Không tìm thấy trạng thái lệnh thiết lập.'],
+    [/member not found/i, 'Không tìm thấy thành viên.'],
+    [/invitation not found/i, 'Không tìm thấy lời mời.'],
+    [/invitation expired/i, 'Lời mời đã hết hạn.'],
+    [/user already owns the network/i, 'Người dùng này đã là chủ sở hữu của dự án.'],
+    [/network owner cannot be removed/i, 'Không thể xóa chủ sở hữu dự án.'],
+    [/only the owner can/i, 'Chỉ chủ sở hữu mới có quyền thực hiện thao tác này.'],
+    [/administrators may only manage members/i, 'Quản trị viên chỉ có thể quản lý thành viên thường.'],
+];
+
+function localizeError(message, status) {
+    const value = String(message || '').trim();
+    const match = errorTranslations.find(([pattern]) => pattern.test(value));
+    if (match) return match[1];
+    if (/^request failed/i.test(value)) return `Không thể hoàn tất yêu cầu (${status}).`;
+    return value || 'Đã xảy ra lỗi. Vui lòng thử lại.';
+}
+
+export async function api(path, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    const token = localStorage.getItem('aitogy_access_token');
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    // Dashboard calls stay same-origin; the server's CORS allowlist is only for approved external clients.
+    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+        localStorage.removeItem('aitogy_access_token');
+        window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+    if (!response.ok) throw new Error(localizeError(body.detail || body.message, response.status));
+    return body;
+}

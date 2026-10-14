@@ -1,0 +1,137 @@
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class CommandRequest(BaseModel):
+    type: str = Field(min_length=1, max_length=80)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    ttl_seconds: int = Field(default=30, ge=1, le=300)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=128)
+    password: str = Field(min_length=8, max_length=256)
+
+
+class ProvisionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+
+
+class TagsRequest(BaseModel):
+    tags: dict[str, str] | list[dict[str, Any]]
+
+
+class BulkTagsRequest(BaseModel):
+    device_ids: list[str] = Field(min_length=1, max_length=500)
+    add: dict[str, str] = Field(default_factory=dict)
+    remove: list[str] = Field(default_factory=list, max_length=32)
+
+
+class NetworkRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+
+
+class GroupRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class InvitationRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    role: Literal["viewer", "member", "admin"] = "member"
+
+
+class ProjectUserRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=128)
+    password: str = Field(min_length=8, max_length=256)
+    display_name: str = Field(default="", max_length=160)
+    email: str | None = Field(default=None, max_length=320)
+    role: Literal["viewer", "member", "admin"] = "member"
+
+
+class MemberRoleRequest(BaseModel):
+    role: Literal["viewer", "member", "admin"]
+
+
+class MemberSudoRequest(BaseModel):
+    allowed: bool
+
+
+class TransferOwnershipRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=128)
+
+
+class PairingTokenRequest(BaseModel):
+    network_id: str = Field(min_length=1, max_length=128)
+    group_id: str = Field(min_length=1, max_length=128)
+
+
+class RegisterDeviceRequest(BaseModel):
+    pairing_token: str = Field(min_length=16, max_length=256)
+    device_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(default="", max_length=160)
+
+
+class PairingVerifyRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=256)
+
+
+class MoveDeviceRequest(BaseModel):
+    group_id: str = Field(min_length=1, max_length=128)
+
+
+class AgentMessage(BaseModel):
+    type: Literal[
+        "hello",
+        "heartbeat",
+        "inventory",
+        "result",
+        "event",
+        "signal",
+        "tunnel_ready",
+        "tunnel_output",
+        "tunnel_exit",
+    ]
+    command_id: str | None = None
+    session_id: str | None = None
+    data: str | None = None
+    event_type: str | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class DeviceOut(BaseModel):
+    id: str
+    name: str
+    hostname: str
+    platform: str
+    architecture: str
+    agent_version: str
+    status: str
+    transport: str
+    mqtt_connected: bool
+    websocket_connected: bool
+    provisioned: bool
+    group_id: str | None
+    last_seen_at: datetime | None
+    capabilities: dict[str, Any]
+    inventory: dict[str, Any]
+    tags: dict[str, str]
+    inventory_updated_at: datetime | None
+    is_synced: bool = True
+    expected_agent_version: str = ""
+    sync_errors: list[str] = Field(default_factory=list)
+
+
+class CommandOut(BaseModel):
+    command_id: str
+    device_id: str
+    transport: str
+    status: str
+
+
+class SignalMessage(BaseModel):
+    type: Literal["offer", "answer", "candidate", "bye"]
+    session_id: str | None = None
+    sdp: str | None = None
+    candidate: dict[str, Any] | None = None
