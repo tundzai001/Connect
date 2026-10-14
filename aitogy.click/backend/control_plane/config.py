@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
@@ -12,6 +13,10 @@ class Settings(BaseSettings):
     environment: str = "development"
     host: str = "127.0.0.1"
     port: int = 8002
+    log_level: Literal["critical", "error", "warning", "info", "debug", "trace"] = "info"
+    log_use_colors: bool = False
+    access_log_enabled: bool = True
+    access_log_polling_enabled: bool = False
     database_url: str = "postgresql+asyncpg://aitogy:change-me@localhost:5432/aitogy"
     db_pool_size: int = Field(default=2, ge=1, le=50)
     db_max_overflow: int = Field(default=13, ge=0, le=100)

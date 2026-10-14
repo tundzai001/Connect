@@ -92,6 +92,14 @@ The backend disables Windows console Quick Edit at startup so selecting
 text in CMD does not pause the server. It writes rotating logs to
 `logs/server.log`.
 
+The complete backend configuration is in `aitogy.click/.env.example`.
+`EXPECTED_AGENT_VERSION=1.2.0` is the agent version required for synchronization.
+Successful dashboard polling is quiet by default; failures and control actions
+remain visible. Set `ACCESS_LOG_POLLING_ENABLED=true` to inspect polling traffic,
+or `ACCESS_LOG_ENABLED=false` to disable all HTTP access logs. `LOG_LEVEL=info`
+controls application verbosity, and `LOG_USE_COLORS=false` avoids ANSI escapes
+in Windows CMD. Restart the backend after editing `.env`.
+
 To keep the direct process running after a Windows login session closes, use
 Task Scheduler with `.venv\Scripts\python.exe`, argument `server.py`, and the
 repository root as `Start in`. The application reads `.env` from that root.
