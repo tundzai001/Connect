@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     mqtt_topic_prefix: str = "aitogy/devices"
 
     presence_timeout_seconds: int = 90
-    expected_agent_version: str = "1.2.0"
+    expected_agent_version: str = Field(default="1.2.0", validation_alias="AGENT_VERSION")
 
     stun_urls: str = "stun:aitogy.asia:3478"
     turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     def normalize_expected_agent_version(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("EXPECTED_AGENT_VERSION must not be empty")
+            raise ValueError("AGENT_VERSION must not be empty")
         return value
 
     @property

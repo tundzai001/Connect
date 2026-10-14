@@ -1,4 +1,5 @@
 .env
+!/aitogy.click/.env
 .env.backup-*
 .DS_Store
 *.bak-*
