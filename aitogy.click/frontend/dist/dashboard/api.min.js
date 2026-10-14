@@ -34,8 +34,25 @@ export async function api(path, options = {}) {
     if (token) headers.Authorization = `Bearer ${token}`;
 
     // Dashboard calls stay same-origin; the server's CORS allowlist is only for approved external clients.
-    const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
-    const body = await response.json().catch(() => ({}));
+    const { timeoutMs = 15000, ...fetchOptions } = options;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    let response;
+    let body;
+    try {
+        response = await fetch(path, { ...fetchOptions, headers, credentials: 'same-origin', signal: controller.signal });
+        try {
+            body = await response.json();
+        } catch (cause) {
+            if (controller.signal.aborted) throw cause;
+            body = {};
+        }
+    } catch (cause) {
+        if (controller.signal.aborted) throw new Error('Máy chủ phản hồi quá lâu. Vui lòng thử lại.');
+        throw cause;
+    } finally {
+        window.clearTimeout(timeout);
+    }
     if (response.status === 401) {
         localStorage.removeItem('aitogy_access_token');
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);

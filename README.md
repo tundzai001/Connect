@@ -88,6 +88,10 @@ run the Alembic command once before `python server.py`. If you initialize
 through pgAdmin instead, the SQL script also records revision `0001_initial`
 so the migration remains in sync.
 
+The backend disables Windows console Quick Edit at startup so selecting
+text in CMD does not pause the server. It writes rotating logs to
+`logs/server.log`.
+
 To keep the direct process running after a Windows login session closes, use
 Task Scheduler with `.venv\Scripts\python.exe`, argument `server.py`, and the
 repository root as `Start in`. The application reads `.env` from that root.

@@ -5,6 +5,7 @@ import io
 import json
 import logging
 import secrets
+import sys
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
 
 from .config import Settings, get_settings
 from .auth import authenticate, create_access_token, decode_access_token, ensure_bootstrap_user
@@ -58,6 +59,37 @@ from .turn import credentials as turn_credentials
 from .workspace_routes import build_workspace_router, require_device_role
 
 logger = logging.getLogger(__name__)
+
+
+def disable_windows_quick_edit_mode() -> None:
+    """Keep CMD text selection from blocking the backend's console output."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetStdHandle.argtypes = [wintypes.DWORD]
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        kernel32.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetConsoleMode.restype = wintypes.BOOL
+        kernel32.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.SetConsoleMode.restype = wintypes.BOOL
+        handle = kernel32.GetStdHandle(-10)
+        if handle in (None, 0, ctypes.c_void_p(-1).value):
+            return
+        mode = wintypes.DWORD()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return  # Redirected input and background services have no console.
+        # Windows requires EXTENDED_FLAGS when clearing QUICK_EDIT_MODE.
+        if not kernel32.SetConsoleMode(handle, (mode.value | 0x0080) & ~0x0040):
+            logger.warning("Could not disable Windows Quick Edit: %s", ctypes.get_last_error())
+    except (AttributeError, OSError):
+        logger.warning("Could not configure Windows console mode", exc_info=True)
+
+
+disable_windows_quick_edit_mode()
 
 
 def _strip_nul(value: Any) -> Any:
@@ -162,6 +194,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tunnel_hub = TunnelHub()
 
     async def record_agent_message(device_id: str, message: dict[str, Any], transport: str) -> None:
+        if message.get("type") in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
+            # Shell chunks are routed by receive_loop; heartbeat owns presence.
+            return
         message = _strip_nul(message)
         message_type = message.get("type", "event")
         payload = message.get("payload") or {}
@@ -376,8 +411,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
             raise HTTPException(status_code=403, detail="administrator access required")
 
-    async def revoke_device_sessions(device_id: str, reason: str = "device access revoked") -> None:
-        """Revoke browser grants and tell the agent to erase its device credentials."""
+    async def revoke_device_sessions(
+        device_id: str,
+        reason: str = "device access revoked",
+        revoke_agent: bool = True,
+    ) -> None:
+        """Revoke browser grants and, when requested, the agent credentials."""
         now = utc_now()
         revoke_message = {
             "type": "command",
@@ -406,9 +445,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 remote_session.revoked_at = now
             await session.commit()
 
-        if mqtt_available:
-            await mqtt_control.publish_command(device_id, revoke_message)
-        await registry.disconnect(device_id, reason)
+        if revoke_agent:
+            if mqtt_available:
+                await mqtt_control.publish_command(device_id, revoke_message)
+            await registry.disconnect(device_id, reason)
         await signal_hub.close_device(device_id, reason)
 
     app.include_router(
@@ -835,12 +875,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await session.commit()
             raise HTTPException(status_code=503, detail="device control channel unavailable")
         async with database.sessions() as session:
+            # An agent can return a result before publish_command/send finishes.
+            # Only advance queued commands so a fast result is never overwritten.
+            await session.execute(
+                update(Command)
+                .where(Command.id == command_id)
+                .values(
+                    transport=transport,
+                    status=case((Command.status == "queued", "sent"), else_=Command.status),
+                )
+            )
+            await session.commit()
             command = await session.get(Command, command_id)
-            if command is not None:
-                command.transport = transport
-                command.status = "sent"
-                await session.commit()
-        return {"command_id": command_id, "transport": transport, "status": "sent"}
+            command_status = command.status if command is not None else "sent"
+        return {"command_id": command_id, "transport": transport, "status": command_status}
 
     @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED)
     async def provision_device(
@@ -1024,12 +1072,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sender = asyncio.create_task(send_loop())
         receiver = asyncio.create_task(receive_loop())
         try:
-            await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
         except (WebSocketDisconnect, ValueError):
             logger.info("Agent WebSocket disconnected: %s", device_id)
         finally:
             sender.cancel()
             receiver.cancel()
+            await asyncio.gather(sender, receiver, return_exceptions=True)
             removed = await registry.unregister(connection)
             if removed:
                 async with database.sessions() as session:

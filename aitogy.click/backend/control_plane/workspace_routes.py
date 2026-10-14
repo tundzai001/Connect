@@ -137,11 +137,13 @@ def build_workspace_router(
 ):
     router = APIRouter(prefix="/api")
 
-    async def revoke_devices(device_ids: list[str], reason: str) -> None:
+    async def revoke_devices(
+        device_ids: list[str], reason: str, revoke_agent: bool = True
+    ) -> None:
         if revoke_device_sessions is None:
             return
         for device_id in set(device_ids):
-            await revoke_device_sessions(device_id, reason)
+            await revoke_device_sessions(device_id, reason, revoke_agent=revoke_agent)
 
     @router.get("/networks")
     async def list_networks(user=Depends(current_user)) -> dict[str, Any]:
@@ -583,7 +585,7 @@ def build_workspace_router(
             record.used_at = utc_now()
             record.device_id = request.device_id
             await session.commit()
-        await revoke_devices([request.device_id], "device re-paired")
+        await revoke_devices([request.device_id], "device re-paired", revoke_agent=False)
         return {
             "device_id": request.device_id,
             "network_id": record.network_id,

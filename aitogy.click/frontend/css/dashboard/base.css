@@ -22,8 +22,8 @@ body.dashboard-page {
 .connect-header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--dash-line); background: rgba(6, 16, 16, .88); backdrop-filter: blur(18px); }
 .header-main { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 76px; }
 .connect-brand { display: inline-flex; align-items: center; gap: 11px; color: var(--dash-ink); text-decoration: none; }
-.connect-brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid rgba(94, 234, 212, .72); border-radius: 11px 11px 11px 4px; background: linear-gradient(145deg, rgba(94, 234, 212, .2), rgba(199, 230, 93, .08)); box-shadow: 0 0 24px rgba(94, 234, 212, .12); transform: rotate(-7deg); }
-.connect-brand-mark i { color: var(--dash-teal); font-size: 17px; transform: rotate(7deg); }
+.connect-brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid rgba(242, 138, 50, .72); border-radius: 11px 11px 11px 4px; background: linear-gradient(145deg, rgba(242, 138, 50, .2), rgba(199, 230, 93, .08)); box-shadow: 0 0 24px rgba(242, 138, 50, .12); transform: rotate(-7deg); }
+.connect-brand-mark i { color: #f28a32; font-size: 17px; transform: rotate(7deg); }
 .connect-brand-name { display: grid; gap: 2px; line-height: 1; }
 .connect-brand-name strong { font-size: 20px; font-weight: 600; letter-spacing: -.04em; }
 .connect-brand-name small { color: var(--dash-muted); font: 500 9px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; }

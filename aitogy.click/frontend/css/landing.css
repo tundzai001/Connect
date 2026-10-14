@@ -76,9 +76,9 @@ body.landing-page button { cursor: pointer; }
 .site-header.scrolled { background: rgba(7, 19, 35, .9); border-color: var(--landing-line); box-shadow: 0 8px 30px rgba(0, 0, 0, .22); backdrop-filter: blur(18px); }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 76px; }
 .landing-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--landing-text); text-decoration: none; }
-.landing-brand-mark { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(0, 242, 255, .7); border-radius: 12px 12px 12px 4px; background: linear-gradient(145deg, rgba(0, 242, 255, .15), rgba(79, 172, 254, .12)); box-shadow: 0 0 24px rgba(0, 242, 255, .15); transform: rotate(-8deg); }
-.landing-brand-mark::before { content: ""; width: 17px; height: 17px; border: 1px solid var(--landing-cyan); border-radius: 50%; }
-.landing-brand-mark::after { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--landing-gold); box-shadow: 0 0 10px var(--landing-gold); }
+.landing-brand-mark { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(242, 138, 50, .7); border-radius: 12px 12px 12px 4px; background: linear-gradient(145deg, rgba(242, 138, 50, .2), rgba(79, 172, 254, .12)); box-shadow: 0 0 24px rgba(242, 138, 50, .15); transform: rotate(-8deg); }
+.landing-brand-mark::before { content: ""; width: 17px; height: 17px; border: 1px solid #f28a32; border-radius: 50%; }
+.landing-brand-mark::after { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #f28a32; box-shadow: 0 0 10px rgba(242, 138, 50, .7); }
 .landing-brand-copy { display: grid; gap: 2px; line-height: 1; }
 .landing-brand-copy strong { font-size: 20px; letter-spacing: -.04em; }
 .landing-brand-copy small { color: var(--landing-muted); font: 500 9px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; }

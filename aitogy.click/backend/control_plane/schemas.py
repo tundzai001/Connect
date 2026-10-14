@@ -16,6 +16,7 @@ class LoginRequest(BaseModel):
 
 
 class ProvisionRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
     name: str = Field(min_length=1, max_length=160)
 
 
