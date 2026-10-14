@@ -25,11 +25,10 @@ print(json.dumps({'version': module['AGENT_VERSION'], 'reported': agent._invento
 """
 
 
-class AgentEnvironmentTests(unittest.TestCase):
+class AgentVersionTests(unittest.TestCase):
     def probe(self, directory, version=None, script=AGENT):
         environment = dict(os.environ)
         environment.pop("AGENT_VERSION", None)
-        environment.pop("PYTHON_DOTENV_DISABLED", None)
         if version is not None:
             environment["AGENT_VERSION"] = version
         return subprocess.run(
@@ -37,26 +36,26 @@ class AgentEnvironmentTests(unittest.TestCase):
             env=environment, capture_output=True, text=True, timeout=15,
         )
 
-    def test_agent_loads_its_own_env_independently_of_working_directory(self):
+    def test_local_env_cannot_change_reported_release_version(self):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, ".env").write_text("AGENT_VERSION=9.9.9\n")
             result = self.probe(directory)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"version": "1.2.0", "reported": "1.2.0"})
 
-    def test_exported_version_overrides_file_and_reaches_inventory(self):
+    def test_exported_version_cannot_override_release_version(self):
         with tempfile.TemporaryDirectory() as directory:
             result = self.probe(directory, version=" 1.2.3 ")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"version": "1.2.3", "reported": "1.2.3"})
+        self.assertEqual(json.loads(result.stdout), {"version": "1.2.0", "reported": "1.2.0"})
 
-    def test_blank_version_fails_instead_of_reporting_an_empty_version(self):
+    def test_blank_environment_version_does_not_break_agent_startup(self):
         with tempfile.TemporaryDirectory() as directory:
             result = self.probe(directory, version="   ")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("AGENT_VERSION must not be empty", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"version": "1.2.0", "reported": "1.2.0"})
 
-    def test_single_file_install_without_env_uses_release_default(self):
+    def test_single_file_install_reports_source_release(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory, "agent.py")
             shutil.copy2(AGENT, script)

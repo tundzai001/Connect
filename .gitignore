@@ -1,6 +1,5 @@
 .env
 !/aitogy.click/.env
-!/agent/.env
 .env.backup-*
 .DS_Store
 *.bak-*

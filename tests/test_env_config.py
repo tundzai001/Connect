@@ -2,7 +2,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 from dotenv import dotenv_values
 from pydantic import ValidationError
@@ -14,7 +13,7 @@ from backend.control_plane.config import Settings
 
 class EnvironmentConfigTests(unittest.TestCase):
     def test_agent_version_is_loaded_from_env_and_trimmed(self):
-        with patch.dict("os.environ", {}, clear=True), tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env"
             path.write_text('AGENT_VERSION=" 1.2.3 "\n')
             self.assertEqual(Settings(_env_file=path).expected_agent_version, "1.2.3")

@@ -146,12 +146,10 @@ one-time `pairing.token`). On upgrade, it copies an existing
 `/var/lib/agent_connect` state directory into `/agent_connect` once, so the
 device keeps its existing credentials.
 
-Each edge agent reads `.env` beside its own `agent.py`. The tracked
-`agent/.env` contains `AGENT_VERSION=1.2.0`; this value is reported in agent
-inventory and heartbeat messages. Exported variables and settings in
-`/etc/agent_connect.env` override that file. Restart `agent_connect` after
-changing the edge configuration. Updating only the backend `.env` does not
-update an installed edge agent.
+The edge release version is declared directly in `agent/agent.py` as
+`AGENT_VERSION = "1.2.0"` and reported in inventory and heartbeat messages.
+Environment variables cannot override this version. Update the source code
+and restart `agent_connect` on each edge device to deploy a new release.
 
 Set `AITOGY_MQTT_PASSWORD` in `/etc/agent_connect.env` before starting the
 service. The installer loads that file; keep it outside the repository and
@@ -169,7 +167,7 @@ is whatever directory was created by `git clone`:
 ```bash
 git clone https://github.com/tundzai001/Connect.git
 
-cd Connect/agent                # agent.py, .env, requirements.txt, venv
+cd Connect/agent                # agent.py, requirements.txt, venv
 cd /agent_connect                # agent.json, device.token, command.key
 ```
 

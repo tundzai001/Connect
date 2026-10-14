@@ -23,8 +23,6 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from dotenv import load_dotenv
-
 if os.name == "posix":
     import fcntl
     import pty
@@ -47,10 +45,6 @@ except ImportError:  # pragma: no cover - exercised on minimal agent installs
     RTCConfiguration = RTCIceServer = RTCPeerConnection = RTCSessionDescription = None
 
 
-# Each edge device loads its own config, never the backend's environment.
-# Exported variables (including systemd's /etc/agent_connect.env) take priority.
-load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
-
 for _name, _value in {
     "AITOGY_CONTROL_URL": "https://connect.aitogy.com",
     "AITOGY_MQTT_HOST": "aitogy.asia",
@@ -66,9 +60,7 @@ for _name, _value in {
 logging.basicConfig(level=os.getenv("AITOGY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("agent")
 
-AGENT_VERSION = os.getenv("AGENT_VERSION", "1.2.0").strip()
-if not AGENT_VERSION:
-    raise ValueError("AGENT_VERSION must not be empty")
+AGENT_VERSION = "1.2.0"
 HEARTBEAT_INTERVAL_SECONDS = max(
     5, min(int(os.getenv("AITOGY_HEARTBEAT_INTERVAL_SECONDS", "30")), 300)
 )
