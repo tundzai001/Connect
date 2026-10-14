@@ -43,10 +43,12 @@ def build_with_esbuild(esbuild_bin: str) -> None:
         check=True,
     )
 
-    # 2. Bundle landing.css + public-header.css -> landing.min.css
+    # 2. Bundle landing.css + public-header.css + theme-transition.css -> landing.min.css
     css_files = [FRONTEND / "css" / "landing.css"]
     if (FRONTEND / "css" / "public-header.css").exists():
         css_files.append(FRONTEND / "css" / "public-header.css")
+    if (FRONTEND / "css" / "theme-transition.css").exists():
+        css_files.append(FRONTEND / "css" / "theme-transition.css")
 
     css_combined = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
     css_temp = DIST / "landing-combined.css"
@@ -98,6 +100,8 @@ if (root) {{
     css_files = [FRONTEND / "css" / "landing.css"]
     if (FRONTEND / "css" / "public-header.css").exists():
         css_files.append(FRONTEND / "css" / "public-header.css")
+    if (FRONTEND / "css" / "theme-transition.css").exists():
+        css_files.append(FRONTEND / "css" / "theme-transition.css")
     combined_css = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
     (DIST / "landing.min.css").write_text(combined_css, encoding="utf-8")
 

@@ -1,0 +1,62 @@
+/* Smooth theme switching */
+body {
+    transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body :where(
+    .site-header, .header-inner, .desktop-nav a,
+    .access-card, .metric-grid, .metric-card, .about-link, .site-footer,
+    .mobile-menu, .button, .icon-button, .theme-switch, .menu-button,
+    .hero-capabilities span, .visual-label, .visual-footer,
+    input, select, textarea, button, a
+) {
+    transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+                box-shadow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Theme switch moon and sun icons transition */
+.theme-switch {
+    position: relative;
+    overflow: hidden;
+}
+.theme-switch svg {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s ease;
+}
+.theme-switch .theme-moon {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+}
+.theme-switch .theme-sun {
+    opacity: 0;
+    transform: rotate(-70deg) scale(0.45);
+}
+[data-theme="dark"] .theme-switch .theme-moon {
+    opacity: 0;
+    transform: rotate(70deg) scale(0.45);
+}
+[data-theme="dark"] .theme-switch .theme-sun {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+}
+.theme-switch:active {
+    transform: scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-switch svg,
+    body,
+    body :where(.site-header, .header-inner, .desktop-nav a, .access-card, .metric-grid, .metric-card, .about-link, .site-footer, .mobile-menu, .button, .icon-button, .theme-switch, .menu-button, input, select, textarea, button, a) {
+        transition: none !important;
+    }
+}

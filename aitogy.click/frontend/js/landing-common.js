@@ -1,19 +1,22 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
-function setTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    try {
-        localStorage.setItem('theme', theme);
-    } catch (_) {}
-    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+function setTheme(theme, persist = true) {
+    const validTheme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = validTheme;
+    if (persist) {
+        try {
+            localStorage.setItem('theme', validTheme);
+        } catch (_) {}
+    }
+    const themeColor = validTheme === 'dark' ? '#071a1c' : '#f4f8f7';
     $('meta[name="theme-color"]')?.setAttribute('content', themeColor);
     const toggle = $('#theme-toggle');
     if (toggle) {
-        toggle.setAttribute('aria-label', theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối');
-        toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+        toggle.setAttribute('aria-label', validTheme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối');
+        toggle.setAttribute('aria-pressed', String(validTheme === 'dark'));
     }
-    window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme } }));
+    window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: validTheme } }));
 }
 
 function setupAuthLinks() {
@@ -32,16 +35,11 @@ function setupAuthLinks() {
             if (response.ok) {
                 const data = await response.json();
                 const user = data.user || data;
-                if (user && (user.username || user.email)) {
-                    label = user.full_name || user.username || 'Tài khoản';
-                    href = '/dashboard';
-                } else {
-                    label = 'Đăng nhập';
-                    href = '/login?next=%2Fdashboard';
-                }
+                label = user.full_name || user.username || 'Tài khoản';
+                href = '/management';
             } else if (response.status === 401 || response.status === 403) {
                 label = 'Đăng nhập';
-                href = '/login?next=%2Fdashboard';
+                href = '/login?return_to=%2Fmap';
             } else return;
             for (const link of links) {
                 link.textContent = label;
@@ -59,7 +57,27 @@ function setupAuthLinks() {
 }
 
 function setupHeader() {
-    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    const stored = localStorage.getItem('theme');
+    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const initialTheme = stored || (systemDark ? 'dark' : 'light');
+    setTheme(initialTheme, false);
+
+    // Watch for OS theme changes if user has not explicitly set a preference
+    if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+            if (!localStorage.getItem('theme')) {
+                setTheme(e.matches ? 'dark' : 'light', false);
+            }
+        });
+    }
+
+    // Sync across browser tabs
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+            setTheme(e.newValue, false);
+        }
+    });
+
     setupAuthLinks();
 
     const header = $('.site-header');
@@ -109,7 +127,8 @@ function setupHeader() {
     });
 
     $('#theme-toggle')?.addEventListener('click', () => {
-        setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        setTheme(next, true);
     });
 
     let headerScrolled = false;
@@ -122,20 +141,6 @@ function setupHeader() {
     };
     window.addEventListener('scroll', syncHeader, { passive: true });
     syncHeader();
-
-    // Smooth scroll for internal in-page anchors
-    document.addEventListener('click', (event) => {
-        const anchor = event.target.closest('a[href^="#"]');
-        if (!anchor) return;
-        const targetId = anchor.getAttribute('href');
-        if (targetId && targetId !== '#') {
-            const targetEl = document.querySelector(targetId);
-            if (targetEl) {
-                event.preventDefault();
-                targetEl.scrollIntoView({ behavior: 'smooth' });
-            }
-        }
-    });
 }
 
 function setupMetrics() {

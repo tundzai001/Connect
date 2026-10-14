@@ -13,7 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "aitogy.click"))
-from backend.control_plane.schemas import ProvisionRequest
+from backend.control_plane.schemas import ProvisionRequest, CommandOut
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 
@@ -24,6 +25,7 @@ def load_runtime_function(name, namespace):
         node for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
     )
+    function.decorator_list = []
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(ROOT / name), "exec"), namespace)
     return namespace[name]
 
@@ -151,6 +153,51 @@ class AgentTelemetryTests(unittest.TestCase):
                     self.assertEqual(mqtt.publish_command.await_count, int(revoke_agent))
                     self.assertEqual(registry.disconnect.await_count, int(revoke_agent))
         asyncio.run(scenario())
+
+
+    def test_command_status_reports_expiry_without_overwriting_an_ack(self):
+        async def scenario():
+            now = datetime.now(timezone.utc)
+            command = SimpleNamespace(id="one", device_id="pi", transport="mqtt", expires_at=now - timedelta(seconds=1))
+            status = load_runtime_function("command_status", {
+                "Depends": lambda value: None, "current_user": Mock(),
+                "CommandOut": CommandOut, "database": self.database,
+                "Command": Mock(), "Device": Mock(), "HTTPException": HTTPException,
+                "require_device_role": AsyncMock(), "settings": SimpleNamespace(auth_enabled=True),
+                "utc_now": lambda: now,
+            })
+            for original, expected in (("queued", "expired"), ("sent", "expired"), ("completed", "completed"), ("failed", "failed")):
+                command.status = original
+                self.session.get.side_effect = [command, self.device]
+                result = await status("one", Mock())
+                self.assertEqual(result.status, expected)
+                self.assertEqual(command.status, original)
+            command.status = "sent"
+            command.expires_at = now + timedelta(seconds=60)
+            self.session.get.side_effect = [command, self.device]
+            self.assertEqual((await status("one", Mock())).status, "sent")
+        asyncio.run(scenario())
+
+    def test_already_provisioned_device_never_rotates_credentials(self):
+        dispatch = AsyncMock()
+        token_hash = Mock()
+        provision = load_runtime_function("provision_device", {
+            "Depends": lambda value: None, "current_user": Mock(),
+            "ProvisionRequest": ProvisionRequest, "Any": Any,
+            "database": self.database, "Device": Mock(), "HTTPException": HTTPException,
+            "require_device_role": AsyncMock(), "settings": SimpleNamespace(auth_enabled=True),
+            "secrets": SimpleNamespace(token_urlsafe=lambda size: "new-token"),
+            "derive_device_command_key": Mock(return_value="key"),
+            "_hash_device_token": token_hash, "dispatch_command": dispatch,
+        })
+        self.device.device_token_hash = "existing-token-hash"
+        with self.assertRaises(HTTPException) as error:
+            asyncio.run(provision("pi", ProvisionRequest(name="Pi office"), Mock()))
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(self.device.device_token_hash, "existing-token-hash")
+        token_hash.assert_not_called()
+        dispatch.assert_not_awaited()
+        self.session.commit.assert_not_awaited()
 
 
 if __name__ == "__main__":

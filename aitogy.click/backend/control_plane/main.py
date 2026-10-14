@@ -501,6 +501,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/devices", include_in_schema=False)
     @app.get("/management", include_in_schema=False)
+    @app.get("/map", include_in_schema=False)
     async def dashboard_page() -> FileResponse:
         return FileResponse(public_root / "app.html")
 
@@ -933,6 +934,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
             await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            if device.provisioned:
+                raise HTTPException(status_code=409, detail="device is already provisioned")
             if not device.mqtt_connected and not device.websocket_connected:
                 raise HTTPException(status_code=503, detail="agent is not connected")
             device.name = name
@@ -1014,7 +1017,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             command_id=command.id,
             device_id=command.device_id,
             transport=command.transport,
-            status=command.status,
+            status=(
+                "expired" if command.status in {"queued", "sent"}
+                and command.expires_at <= utc_now() else command.status
+            ),
         )
 
     @app.get("/api/devices/{device_id}/session")

@@ -9,11 +9,13 @@ import { mountDashboard } from './view.js';
 import { bindWorkspaceFilters, loadWorkspaceFilters } from './workspace.js';
 
 const PROVISION_POLL_INTERVAL_MS = 800;
-const PROVISION_TIMEOUT_MS = 30000;
+const PROVISION_TIMEOUT_MS = 65000;
+let provisionBusy = false;
+const pendingProvisions = new Map();
 
 const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-async function waitForCommandCompletion(commandId) {
+async function waitForCommandCompletion(commandId, deviceId) {
     const deadline = Date.now() + PROVISION_TIMEOUT_MS;
     while (Date.now() < deadline) {
         await wait(PROVISION_POLL_INTERVAL_MS);
@@ -21,10 +23,12 @@ async function waitForCommandCompletion(commandId) {
         if (remaining <= 0) break;
         const command = await api(`/api/commands/${encodeURIComponent(commandId)}`, {timeoutMs: Math.min(15000, remaining)});
         if (command.status === 'completed') return command;
+        if (['failed', 'unavailable', 'expired'].includes(command.status)) pendingProvisions.delete(deviceId);
         if (command.status === 'failed') throw new Error('Agent từ chối lệnh thiết lập. Vui lòng kiểm tra log agent.');
+        if (command.status === 'expired') throw new Error('Lệnh đã hết hạn. Bạn có thể gửi lại yêu cầu thiết lập.');
         if (command.status === 'unavailable') throw new Error('Kênh điều khiển agent không khả dụng. Vui lòng kiểm tra kết nối MQTT.');
     }
-    throw new Error('Đã gửi lệnh nhưng agent chưa xác nhận. Vui lòng kiểm tra kết nối MQTT và log agent.');
+    throw new Error('Chưa nhận được xác nhận. Chọn Kiểm tra lại để xem kết quả lệnh cũ, không gửi thêm lệnh.');
 }
 
 function renderAccount(user) {
@@ -46,10 +50,14 @@ async function loadAccount() {
 }
 
 function openProvision(deviceId) {
+    if (provisionBusy) return;
     state.provisioningDeviceId = deviceId;
     const device = state.devices.find((item) => item.id === deviceId);
     const error = $('#provisionError');
-    $('#provisionName').value = device?.name && device.name !== device.id ? device.name : '';
+    $('#provisionName').disabled = pendingProvisions.has(deviceId);
+    $('#submitProvision').textContent = pendingProvisions.has(deviceId) ? 'Kiểm tra lại' : 'Kích hoạt agent';
+    $('#provisionStatus').hidden = true;
+    $('#provisionName').value = pendingProvisions.get(deviceId)?.name || (device?.name && device.name !== device.id ? device.name : '');
     error.classList.remove('is-warning');
     error.hidden = true;
     if (device && !device.mqtt_connected && !device.websocket_connected) {
@@ -58,10 +66,11 @@ function openProvision(deviceId) {
         error.hidden = false;
     }
     $('#provisionDialog').showModal();
-    $('#provisionName').focus();
+    (pendingProvisions.has(deviceId) ? $('#submitProvision') : $('#provisionName')).focus();
 }
 
-function closeProvision() {
+function closeProvision(event) {
+    if (provisionBusy) { event?.preventDefault(); return; }
     const dialog = $('#provisionDialog');
     if (dialog?.open) dialog.close();
     state.provisioningDeviceId = null;
@@ -72,32 +81,69 @@ async function submitProvision(event) {
     const name = $('#provisionName').value.trim();
     const error = $('#provisionError');
     const button = $('#submitProvision');
-    if (!name || !state.provisioningDeviceId) return;
+    if (provisionBusy || !state.provisioningDeviceId) return;
+    if (!name) {
+        error.textContent = 'Vui lòng nhập tên thiết bị.';
+        error.hidden = false;
+        $('#provisionName').focus();
+        return;
+    }
     const deviceId = state.provisioningDeviceId;
-    const idleLabel = button.textContent;
-    button.disabled = true;
+    const form = $('#provisionForm');
+    const progress = $('#provisionStatus');
+    let completed = false;
+    provisionBusy = true;
+    const controls = [...form.querySelectorAll('input, button')];
+    controls.forEach((control) => { control.disabled = true; });
+    form.setAttribute('aria-busy', 'true');
     button.setAttribute('aria-busy', 'true');
-    button.textContent = 'Đang gửi lệnh…';
+    button.textContent = 'Đang kiểm tra…';
+    progress.textContent = 'Đang kiểm tra trạng thái agent.';
+    progress.hidden = false;
     error.classList.remove('is-warning');
     error.hidden = true;
     try {
-        const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/provision`, {
-            method: 'POST',
-            body: JSON.stringify({name}),
-        });
-        button.textContent = 'Đang chờ agent…';
-        await waitForCommandCompletion(command.command_id);
-        await refresh();
-        const device = state.devices.find((item) => item.id === deviceId);
-        if (!device?.provisioned) throw new Error('Agent đã xác nhận nhưng trạng thái thiết lập chưa đồng bộ. Vui lòng làm mới và thử lại.');
-        closeProvision();
+        // Read the device directly: an active list filter may hide it after activation.
+        let {device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
+        if (!device?.provisioned) {
+            let commandId = pendingProvisions.get(deviceId)?.commandId;
+            if (!commandId) {
+                button.textContent = 'Đang gửi lệnh…';
+                progress.textContent = 'Đang gửi yêu cầu thiết lập tới agent.';
+                const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/provision`, {
+                    method: 'POST',
+                    body: JSON.stringify({name}),
+                });
+                if (!command.command_id) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
+                commandId = command.command_id;
+                pendingProvisions.set(deviceId, {commandId, name});
+            }
+            button.textContent = 'Đang chờ agent…';
+            progress.textContent = 'Đã gửi yêu cầu. Đang chờ agent xác nhận, tối đa 65 giây.';
+            await waitForCommandCompletion(commandId, deviceId);
+            progress.textContent = 'Agent đã xác nhận. Đang đồng bộ trạng thái.';
+            ({device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`));
+            if (!device?.provisioned) throw new Error('Agent đã xác nhận nhưng trạng thái chưa đồng bộ. Chọn Kiểm tra lại để cập nhật.');
+        }
+        pendingProvisions.delete(deviceId);
+        progress.textContent = 'Thiết lập thành công.';
+        completed = true;
     } catch (cause) {
-        error.textContent = cause.message;
+        progress.hidden = true;
+        error.textContent = cause.message || 'Không hoàn tất thiết lập. Vui lòng thử lại.';
         error.hidden = false;
+        error.focus();
     } finally {
-        button.disabled = false;
+        provisionBusy = false;
+        controls.forEach((control) => { control.disabled = false; });
+        $('#provisionName').disabled = pendingProvisions.has(deviceId);
+        form.removeAttribute('aria-busy');
         button.removeAttribute('aria-busy');
-        button.textContent = idleLabel;
+        button.textContent = pendingProvisions.has(deviceId) ? 'Kiểm tra lại' : 'Kích hoạt agent';
+    }
+    if (completed) {
+        closeProvision();
+        await refresh();
     }
 }
 
@@ -176,7 +222,8 @@ async function bootDashboard() {
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-close-dialog]');
         const dialog = button && document.getElementById(button.dataset.closeDialog);
-        if (dialog?.open) dialog.close();
+        if (dialog?.id === 'provisionDialog') closeProvision();
+        else if (dialog?.open) dialog.close();
     });
     $('#deviceSearch')?.addEventListener('input', (event) => {
         state.query = event.target.value.trim();

@@ -10,6 +10,7 @@ const errorTranslations = [
     [/device not found/i, 'Không tìm thấy thiết bị.'],
     [/agent is not connected/i, 'Agent chưa kết nối kênh điều khiển. Vui lòng kiểm tra MQTT và thử lại.'],
     [/device control channel unavailable/i, 'Không gửi được lệnh tới agent. Vui lòng kiểm tra kết nối MQTT.'],
+    [/device is already provisioned/i, 'Agent đã được thiết lập. Vui lòng làm mới danh sách thiết bị.'],
     [/command not found/i, 'Không tìm thấy trạng thái lệnh thiết lập.'],
     [/member not found/i, 'Không tìm thấy thành viên.'],
     [/invitation not found/i, 'Không tìm thấy lời mời.'],

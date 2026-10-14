@@ -551,6 +551,7 @@ main {
     background: #80d6ba;
     box-shadow: 0 0 0 4px rgba(128, 214, 186, 0.25);
     display: inline-block;
+    animation: visual-mark-pulse 2s ease-in-out infinite;
 }
 
 .terrain-art {
@@ -561,6 +562,63 @@ main {
     display: block;
     stroke: none;
     border: 0;
+}
+
+/* Telemetry signal flow animation */
+@keyframes signal-flow {
+    from { stroke-dashoffset: 20; }
+    to { stroke-dashoffset: 0; }
+}
+.signal-line {
+    stroke-dasharray: 4 6;
+    animation: signal-flow 1.5s linear infinite;
+}
+
+/* Station radar pulse wave animations */
+@keyframes radar-pulse-1 {
+    0% { r: 8px; opacity: 0.95; stroke-width: 2px; }
+    60% { opacity: 0.35; stroke-width: 1px; }
+    100% { r: 26px; opacity: 0; stroke-width: 0.5px; }
+}
+@keyframes radar-pulse-2 {
+    0% { r: 8px; opacity: 0.95; stroke-width: 2px; }
+    60% { opacity: 0.35; stroke-width: 1px; }
+    100% { r: 26px; opacity: 0; stroke-width: 0.5px; }
+}
+@keyframes radar-pulse-3 {
+    0% { r: 8px; opacity: 0.95; stroke-width: 2px; }
+    60% { opacity: 0.35; stroke-width: 1px; }
+    100% { r: 26px; opacity: 0; stroke-width: 0.5px; }
+}
+.radar-ring-1 {
+    animation: radar-pulse-1 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+.radar-ring-2 {
+    animation: radar-pulse-2 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite 0.9s;
+}
+.radar-ring-3 {
+    animation: radar-pulse-3 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite 1.8s;
+}
+
+@keyframes station-dot-glow {
+    0%, 100% { stroke: #173c42; stroke-width: 3px; }
+    50% { stroke: #2dd4bf; stroke-width: 3.5px; }
+}
+.station-dot {
+    animation: station-dot-glow 3s ease-in-out infinite;
+}
+.station-dot-1 { animation-delay: 0s; }
+.station-dot-2 { animation-delay: 1s; }
+.station-dot-3 { animation-delay: 2s; }
+
+@keyframes visual-mark-pulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(128, 214, 186, 0.5); transform: scale(1); }
+    50% { box-shadow: 0 0 0 7px rgba(128, 214, 186, 0.12); transform: scale(1.1); }
+}
+
+@keyframes float-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
 }
 
 .visual-label {
@@ -579,6 +637,7 @@ main {
     white-space: nowrap;
     box-shadow: 0 4px 12px rgba(7, 28, 32, 0.35);
     backdrop-filter: blur(4px);
+    transition: transform 0.2s ease;
 }
 
 .label-dot {
@@ -591,16 +650,19 @@ main {
 .label-water {
     top: 42%;
     left: 12%;
+    animation: float-bob 4s ease-in-out infinite;
 }
 
 .label-gnss {
     top: 28%;
     right: 26%;
+    animation: float-bob 4.4s ease-in-out infinite 1.2s;
 }
 
 .label-rain {
     top: 57%;
     right: 9%;
+    animation: float-bob 3.8s ease-in-out infinite 0.6s;
 }
 
 .visual-footer {

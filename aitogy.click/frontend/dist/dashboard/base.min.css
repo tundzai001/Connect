@@ -86,6 +86,7 @@ body.dashboard-page {
 .password-requirements li.is-met { color: var(--dash-teal); }
 .password-requirements li.is-met::before { content: '✓'; }
 .password-requirements li.recommendation { color: var(--dash-muted); }
+.provision-status { margin: 0; padding: 12px; border-left: 2px solid var(--dash-teal); color: var(--dash-ink); background: var(--dash-bg); font-size: 14px; line-height: 1.6; }
 .provision-error { margin: 0; color: var(--dash-red); font-size: 13px; }
 .provision-error.is-warning { color: var(--dash-lime); }
 .provision-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
