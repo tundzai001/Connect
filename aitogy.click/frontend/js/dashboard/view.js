@@ -225,7 +225,8 @@ function Dialogs() {
     ];
 }
 
-function DashboardShell() {
+function DashboardShell({onReady}) {
+    React.useLayoutEffect(() => { onReady(); }, [onReady]);
     const management = location.pathname === '/management';
     return h('div', {className: 'dashboard-shell'}, management ? h('main', {className: 'dashboard-main management-main'}, h(ManagementPage)) : h(Header), management ? null : h('main', {className: 'dashboard-main dashboard-container'}, h(DevicesPage)), h(Dialogs));
 }
@@ -233,6 +234,7 @@ function DashboardShell() {
 export function mountDashboard() {
     const mount = document.getElementById('app-root');
     if (!mount || !window.ReactDOM?.createRoot) throw new Error('React runtime unavailable');
-    window.ReactDOM.createRoot(mount).render(h(DashboardShell));
-    return new Promise((resolve) => window.requestAnimationFrame(resolve));
+    return new Promise((resolve) => {
+        window.ReactDOM.createRoot(mount).render(h(DashboardShell, {onReady: resolve}));
+    });
 }
