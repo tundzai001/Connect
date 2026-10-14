@@ -146,6 +146,13 @@ one-time `pairing.token`). On upgrade, it copies an existing
 `/var/lib/agent_connect` state directory into `/agent_connect` once, so the
 device keeps its existing credentials.
 
+Each edge agent reads `.env` beside its own `agent.py`. The tracked
+`agent/.env` contains `AGENT_VERSION=1.2.0`; this value is reported in agent
+inventory and heartbeat messages. Exported variables and settings in
+`/etc/agent_connect.env` override that file. Restart `agent_connect` after
+changing the edge configuration. Updating only the backend `.env` does not
+update an installed edge agent.
+
 Set `AITOGY_MQTT_PASSWORD` in `/etc/agent_connect.env` before starting the
 service. The installer loads that file; keep it outside the repository and
 restrict it with `sudo chmod 600 /etc/agent_connect.env`.
@@ -160,10 +167,9 @@ After installation, the two directories have separate purposes. The code path
 is whatever directory was created by `git clone`:
 
 ```bash
-git clone https://github.com/tundzai001/agent_connect.git
-# creates ./agent_connect; add "geodetic" to the command to create ./geodetic
+git clone https://github.com/tundzai001/Connect.git
 
-cd /home/$USER/pi/geodetic       # example: agent.py, requirements.txt, venv
+cd Connect/agent                # agent.py, .env, requirements.txt, venv
 cd /agent_connect                # agent.json, device.token, command.key
 ```
 
