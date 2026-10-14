@@ -98,18 +98,18 @@ repository root as `Start in`. The application reads `.env` from that root.
 and proxies both HTTP and WebSocket traffic to `127.0.0.1:8002`.
 
 - `aitogy.click`: expose TCP `80` and `443`; keep `8002` bound to loopback.
-- `aitogy.click` outbound: allow TCP `8883` to `aitogy.asia` for MQTT/TLS.
-- `aitogy.asia`: expose TCP `8883`, TCP/UDP `3478`, TCP `5349`, and the
+- `aitogy.click` outbound: allow TCP `1883` to `aitogy.asia` for MQTT.
+- `aitogy.asia`: expose TCP `1883`, TCP/UDP `3478`, TCP `5349`, and the
   coturn UDP relay range `49152-65535`.
 
-Agents connect to `aitogy.asia:8883` for MQTT and to
+Agents connect to `aitogy.asia:1883` for MQTT and to
 `wss://connect.aitogy.com/ws/agent/...` for fallback and signaling. Browser and
 agent attempt WebRTC directly, then use TURN at `aitogy.asia`; if ICE still
 fails, the shell switches to the authenticated WSS tunnel on Connect.
 
 ## Start transport infrastructure on aitogy.asia
 
-The MQTT broker on port `8883` is already provisioned and is intentionally not
+The MQTT broker on port `1883` is already provisioned and is intentionally not
 duplicated here. Start only coturn from the infrastructure folder:
 
 ```bash
@@ -134,7 +134,9 @@ one-time `pairing.token`). On upgrade, it copies an existing
 `/var/lib/agent_connect` state directory into `/agent_connect` once, so the
 device keeps its existing credentials.
 
-Set the broker password in `/etc/agent_connect.env` as `AITOGY_MQTT_PASSWORD=...` before starting the service; `setup-service.sh` loads that file and it stays outside the repository. Create it with `sudoedit` and restrict it with `sudo chmod 600 /etc/agent_connect.env`.
+Set `AITOGY_MQTT_PASSWORD` in `/etc/agent_connect.env` before starting the
+service. The installer loads that file; keep it outside the repository and
+restrict it with `sudo chmod 600 /etc/agent_connect.env`.
 
 ```bash
 cd agent

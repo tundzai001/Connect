@@ -31,11 +31,11 @@ class Settings(BaseSettings):
     frontend_dir: str = "frontend"
 
     mqtt_host: str = "aitogy.asia"
-    mqtt_port: int = 8883
+    mqtt_port: int = 1883
     mqtt_client_id: str = "aitogy-control-plane"
     mqtt_username: str | None = None
     mqtt_password: str | None = Field(default=None, repr=False)
-    mqtt_tls_enabled: bool = True
+    mqtt_tls_enabled: bool = False
     mqtt_ca_file: str | None = None
     mqtt_topic_prefix: str = "aitogy/devices"
 

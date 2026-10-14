@@ -20,5 +20,5 @@ The production flow is:
 
 ```text
 browser / agent → HTTPS connect.aitogy.com → Nginx → 127.0.0.1:8002 → FastAPI
-agent → MQTT aitogy.asia:8883
+agent → MQTT aitogy.asia:1883
 ```

@@ -8,7 +8,7 @@ Deploy this folder on `aitogy.asia` with Docker Compose:
 The shell tunnel fallback is the authenticated WSS path on `connect.aitogy.com`;
 this host does not need a second relay application.
 
-MQTT is already provisioned at `aitogy.asia:8883`; this repository only
+MQTT is already provisioned at `aitogy.asia:1883`; this repository only
 consumes it through the credentials in the control-plane `.env`.
 
 The sibling `../agent` folder contains the Linux agent source and installer;

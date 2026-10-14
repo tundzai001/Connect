@@ -1,5 +1,7 @@
 .env
 .env.backup-*
+.DS_Store
+*.bak-*
 *.db
 *.py[cod]
 __pycache__/
@@ -16,5 +18,3 @@ agent/releases/
 agent/.runtime/
 aitogy.asia/infrastructure/turn/coturn.conf
 aitogy.asia/infrastructure/turn/certs/
-.DS_Store
-*.bak-*
