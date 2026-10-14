@@ -469,6 +469,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def landing_page() -> FileResponse:
         return FileResponse(public_root / "index.html")
 
+    @app.get("/about", include_in_schema=False)
+    async def about_page() -> FileResponse:
+        about_file = public_root / "about.html"
+        if about_file.exists():
+            return FileResponse(about_file)
+        return FileResponse(public_root / "index.html")
+
+    @app.get("/api/public/dashboard-summary", include_in_schema=False)
+    async def public_dashboard_summary() -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            rows = (await session.scalars(select(Device))).all()
+        now = utc_now()
+        counts = {"total": len(rows), "online": 0, "offline": 0, "stale": 0}
+        for item in rows:
+            if item.status == "online":
+                counts["online"] += 1
+            elif item.status == "offline":
+                counts["offline"] += 1
+            else:
+                counts["stale"] += 1
+        return {
+            "stations": counts,
+            "devices": counts,
+            "brand": "Aitogy",
+            "product": "Monitoring & Control",
+            "updated_at": now.isoformat().replace("+00:00", "Z"),
+        }
+
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/devices", include_in_schema=False)
     @app.get("/management", include_in_schema=False)

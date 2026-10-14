@@ -1,23 +1,40 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#061010">
-    <meta name="description" content="Aitogy Connect - quản lý thiết bị Linux tự chủ, bảo mật và ổn định.">
-    <title>Aitogy Connect</title>
-    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="/assets/logo-aitogy.png">
+    <link rel="icon" type="image/png" href="/assets/aitogy.png">
+    <link rel="apple-touch-icon" href="/assets/aitogy.png">
+    <title>Quan trắc công trình, đập và môi trường | Aitogy Monitoring</title>
+    <meta name="description" content="Nền tảng quan trắc đập, công trình và môi trường: theo dõi chuyển vị, GNSS RTK, áp lực thấm, mực nước, rung chấn và dữ liệu đa cảm biến theo thời gian thực.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://aitogy.click/">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:site_name" content="Aitogy Monitoring">
+    <meta property="og:title" content="Quan trắc công trình, đập và môi trường | Aitogy Monitoring">
+    <meta property="og:description" content="Nền tảng quan trắc đập, công trình và môi trường: theo dõi chuyển vị, GNSS RTK, áp lực thấm, mực nước, rung chấn và dữ liệu đa cảm biến theo thời gian thực.">
+    <meta property="og:url" content="https://aitogy.click/">
+    <meta property="og:image" content="/assets/social-card.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Giao diện hệ thống quan trắc Aitogy">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Quan trắc công trình, đập và môi trường | Aitogy Monitoring">
+    <meta name="twitter:description" content="Nền tảng quan trắc đập, công trình và môi trường: theo dõi chuyển vị, GNSS RTK, áp lực thấm, mực nước, rung chấn và dữ liệu đa cảm biến theo thời gian thực.">
+    <meta name="twitter:image" content="/assets/social-card.png">
+    <meta name="twitter:image:alt" content="Giao diện hệ thống quan trắc Aitogy">
+    <meta name="theme-color" content="#f4f8f7">
+    <meta name="color-scheme" content="dark light">
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://aitogy.click/#website","name":"Aitogy Monitoring","alternateName":"Monitoring","url":"https://aitogy.click/","inLanguage":"vi"},{"@type":"WebPage","@id":"https://aitogy.click/#webpage","url":"https://aitogy.click/","name":"Quan trắc công trình, đập và môi trường | Aitogy Monitoring","description":"Nền tảng quan trắc đập, công trình và môi trường: theo dõi chuyển vị, GNSS RTK, áp lực thấm, mực nước, rung chấn và dữ liệu đa cảm biến theo thời gian thực.","isPartOf":{"@id":"https://aitogy.click/#website"},"inLanguage":"vi"},{"@type":"Organization","@id":"https://aitogy.click/#organization","name":"AITOGY .,JSC","legalName":"Aitogy Infrastructure Technology Joint Stock Company","url":"https://aitogy.click/","logo":{"@type":"ImageObject","url":"https://aitogy.click/assets/aitogy.png"},"email":"aitogyaitogy@gmail.com","telephone":"+84-912-844-919","address":{"@type":"PostalAddress","streetAddress":"Số 16B Ngõ 187 phố Mai Dịch, Phường Phú Diễn","addressLocality":"Hà Nội","addressCountry":"VN"},"contactPoint":{"@type":"ContactPoint","telephone":"+84-912-844-919","contactType":"customer service","areaServed":"VN","availableLanguage":"Vietnamese"},"sameAs":["https://www.facebook.com/profile.php?id=100062949955358"]}]}</script>
+    <script>document.documentElement.dataset.theme=localStorage.getItem('theme')==='dark'?'dark':'light'</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fira+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="/assets/app-base.css">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/landing.min.css">
 </head>
-<body class="landing-page">
-    <div id="landing-app"></div>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
-    <script src="/assets/landing.min.js" defer></script>
+<body>
+    <div id="landing-root"></div>
+    <script src="/assets/landing.min.js"></script>
 </body>
 </html>

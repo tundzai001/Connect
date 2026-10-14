@@ -1,13 +1,105 @@
-"""Copy browser source into the only public frontend directory."""
+"""Copy, bundle, and minify browser source into the public frontend directory."""
 
 from pathlib import Path
+import os
 import re
 import shutil
+import subprocess
+import sys
 
 
-FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+FRONTEND = PROJECT_ROOT / "frontend"
 DIST = FRONTEND / "dist"
 MODULE_IMPORT = re.compile(r"(from\s+['\"]\./[^'\"]+)\.js(['\"])")
+
+
+def find_esbuild() -> str | None:
+    candidates = [
+        shutil.which("esbuild"),
+        "/Users/tun/Desktop/tun/land_slide_web/node_modules/.bin/esbuild",
+        PROJECT_ROOT.parent / "land_slide_web" / "node_modules" / ".bin" / "esbuild",
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file() and os.access(str(candidate), os.X_OK):
+            return str(candidate)
+    return None
+
+
+def build_with_esbuild(esbuild_bin: str) -> None:
+    # 1. Bundle landing.js -> landing.min.js
+    landing_entry = FRONTEND / "js" / "landing.js"
+    landing_out = DIST / "landing.min.js"
+    subprocess.run(
+        [
+            esbuild_bin,
+            str(landing_entry),
+            "--bundle",
+            "--minify",
+            "--format=iife",
+            "--target=es2019",
+            f"--outfile={landing_out}",
+        ],
+        check=True,
+    )
+
+    # 2. Bundle landing.css + public-header.css -> landing.min.css
+    css_files = [FRONTEND / "css" / "landing.css"]
+    if (FRONTEND / "css" / "public-header.css").exists():
+        css_files.append(FRONTEND / "css" / "public-header.css")
+
+    css_combined = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
+    css_temp = DIST / "landing-combined.css"
+    css_temp.write_text(css_combined, encoding="utf-8")
+    try:
+        subprocess.run(
+            [
+                esbuild_bin,
+                str(css_temp),
+                "--minify",
+                f"--outfile={DIST / 'landing.min.css'}",
+            ],
+            check=True,
+        )
+    finally:
+        if css_temp.exists():
+            css_temp.unlink()
+
+
+def fallback_bundle() -> None:
+    # Pure Python fallback if esbuild binary is missing
+    landing_template = ""
+    template_path = FRONTEND / "js" / "templates" / "landing-template.js"
+    if template_path.exists():
+        landing_template = template_path.read_text(encoding="utf-8")
+        landing_template = re.sub(r"export\s+function\s+", "function ", landing_template)
+
+    landing_common = ""
+    common_path = FRONTEND / "js" / "landing-common.js"
+    if common_path.exists():
+        landing_common = common_path.read_text(encoding="utf-8")
+        landing_common = re.sub(r"export\s+\{[^}]*\};?", "", landing_common)
+
+    bundled_js = f"""(() => {{
+'use strict';
+{landing_template}
+{landing_common}
+const root = document.getElementById('landing-root') || document.getElementById('landing-app');
+const logo = document.querySelector('link[rel="icon"]')?.getAttribute('href') || '/assets/aitogy.png';
+if (root) {{
+    root.innerHTML = renderLandingTemplate(logo);
+    setupHeader();
+    setupMetrics();
+}}
+}})();
+"""
+    (DIST / "landing.min.js").write_text(bundled_js, encoding="utf-8")
+
+    css_files = [FRONTEND / "css" / "landing.css"]
+    if (FRONTEND / "css" / "public-header.css").exists():
+        css_files.append(FRONTEND / "css" / "public-header.css")
+    combined_css = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
+    (DIST / "landing.min.css").write_text(combined_css, encoding="utf-8")
 
 
 def main() -> None:
@@ -18,18 +110,41 @@ def main() -> None:
         else:
             child.unlink()
 
-    for name in ("index.html", "app.html", "login.html", "shell.html"):
-        shutil.copy2(FRONTEND / name, DIST / name)
+    # Copy HTML shells
+    for name in ("index.html", "app.html", "login.html", "shell.html", "about.html"):
+        source_path = FRONTEND / name
+        if source_path.exists():
+            shutil.copy2(source_path, DIST / name)
+
+    # Assets
+    for source in (FRONTEND / "assets").rglob("*"):
+        if source.is_file():
+            target = DIST / source.relative_to(FRONTEND / "assets")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+
+    # Bundle Landing JS & CSS
+    esbuild_bin = find_esbuild()
+    if esbuild_bin:
+        build_with_esbuild(esbuild_bin)
+    else:
+        fallback_bundle()
+
+    # Public single files
     public_files = {
         "css/tokens.css": "app-base.css",
         "css/login.css": "login.css",
-        "css/landing.css": "landing.min.css",
         "js/login.js": "login.js",
-        "js/landing.js": "landing.min.js",
     }
     for source_name, public_name in public_files.items():
-        shutil.copy2(FRONTEND / source_name, DIST / public_name)
+        src = FRONTEND / source_name
+        if src.exists():
+            shutil.copy2(src, DIST / public_name)
+
+    # Dashboard modules
     for source_root in (FRONTEND / "css" / "dashboard", FRONTEND / "js" / "dashboard"):
+        if not source_root.exists():
+            continue
         target_root = DIST / source_root.name
         for source in source_root.rglob("*"):
             if source.is_file():
@@ -44,11 +159,6 @@ def main() -> None:
                     target.write_text(content, encoding="utf-8")
                 else:
                     shutil.copy2(source, target)
-    for source in (FRONTEND / "assets").rglob("*"):
-        if source.is_file():
-            target = DIST / source.relative_to(FRONTEND / "assets")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
 
 
 if __name__ == "__main__":

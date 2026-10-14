@@ -14,9 +14,9 @@ function Header() {
         ['/management', 'sliders', 'Quản trị', management],
     ];
     return h('header', {className: 'connect-header'}, h('div', {className: 'dashboard-container header-main'},
-        h('a', {className: 'connect-brand', href: '/', 'aria-label': 'Aitogy Connect - Trang chủ'},
-            h('span', {className: 'connect-brand-mark'}, icon('broadcast-pin')),
-            h('span', {className: 'connect-brand-name'}, h('strong', null, 'Aitogy'), h('small', null, 'Connect')),
+        h('a', {className: 'connect-brand', href: '/', 'aria-label': 'Aitogy Monitoring — Trang chủ'},
+            h('span', {className: 'brand-plate', style: {width: '76px', display: 'block', flex: '0 0 auto'}}, h('img', {src: '/assets/aitogy.png', width: '759', height: '329', alt: 'Aitogy', style: {width: '100%', height: 'auto', display: 'block'}})),
+            h('span', {className: 'connect-brand-name', style: {marginLeft: '10px'}}, h('strong', null, 'Aitogy'), h('small', null, 'Monitoring')),
         ),
         h('nav', {className: 'dashboard-nav', 'aria-label': 'Điều hướng chính'},
             ...nav.map(([href, glyph, label, active]) => h('a', {

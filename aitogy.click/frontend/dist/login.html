@@ -4,25 +4,26 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#061010">
-    <title>Aitogy Connect</title>
-    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="/assets/logo-aitogy.png">
+    <title>Đăng nhập | Aitogy Monitoring</title>
+    <link rel="icon" type="image/png" href="/assets/aitogy.png">
+    <link rel="apple-touch-icon" href="/assets/aitogy.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/app-base.css">
     <link rel="stylesheet" href="/assets/login.css">
 </head>
 <body>
     <main class="login-shell">
         <section class="login-card">
-            <a class="brand" href="/" aria-label="Aitogy Connect - Trang chủ">
-                <span class="brand-mark" aria-hidden="true"><span></span></span>
-                <span class="brand-copy"><strong>Aitogy</strong><small>Connect</small></span>
+            <a class="brand" href="/" aria-label="Aitogy Monitoring — Trang chủ">
+                <span class="brand-plate"><img src="/assets/aitogy.png" width="759" height="329" alt="Aitogy"></span>
+                <span class="brand-rule" aria-hidden="true"></span>
+                <span class="brand-product"><strong>Monitoring</strong><small>Quan trắc &amp; Điều khiển</small></span>
             </a>
             <p class="eyebrow"><span class="eyebrow-line"></span>Bảng điều khiển riêng tư</p>
             <h1>Chào mừng trở lại <em>control plane.</em></h1>
-            <p class="login-copy">Đăng nhập để quản lý Linux agent và mở các phiên WebRTC riêng tư.</p>
+            <p class="login-copy">Đăng nhập để quản lý hệ thống trạm quan trắc, thiết bị Linux và mở các phiên điều khiển an toàn.</p>
             <form class="login-form" id="loginForm" method="post" action="/api/auth/login" autocomplete="on">
                 <label for="username">Tên tài khoản</label>
                 <input id="username" name="username" type="text" autocomplete="username" placeholder="Nhập tên tài khoản" required>
@@ -34,7 +35,7 @@
                 </button>
                 <p class="login-error" id="loginError" role="alert" hidden></p>
             </form>
-            <div class="login-note"><span class="status-dot online"></span><span>Tự lưu trữ tại <code>connect.aitogy.com</code></span></div>
+            <div class="login-note"><span class="status-dot online"></span><span>Tự lưu trữ tại <code>aitogy.click</code></span></div>
         </section>
     </main>
     <script src="/assets/login.js" defer></script>
