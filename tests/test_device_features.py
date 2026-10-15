@@ -25,7 +25,7 @@ def device(**changes):
         "hostname": "raspberrypi",
         "platform": "linux",
         "architecture": "aarch64",
-        "agent_version": "1.2.7",
+        "agent_version": "1.2.8",
         "status": "online",
         "last_seen_at": datetime.now(timezone.utc),
         "tags": {"site": "hanoi"},

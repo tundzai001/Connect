@@ -13,10 +13,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 
 from .auth import hash_password
 from .entities import (
     Device,
+    Command,
     DeviceGroup,
     Invitation,
     Network,
@@ -566,35 +568,46 @@ def build_workspace_router(
     async def register_device(request: RegisterDeviceRequest) -> dict[str, Any]:
         token_hash = _hash_token(request.pairing_token)
         credentials = (
-            issue_device_credentials(request.device_id)
+            issue_device_credentials(request.device_id, request.pairing_token)
             if issue_device_credentials is not None
-            else {"device_token": secrets.token_urlsafe(32), "command_signing_key": ""}
+            else {"device_token": _hash_token(request.pairing_token + ":" + request.device_id), "command_signing_key": ""}
         )
         device_token = credentials["device_token"]
         async with database.sessions() as session:
             record = await session.scalar(
                 select(PairingToken)
-                .where(PairingToken.token_hash == token_hash, PairingToken.used_at.is_(None))
+                .where(PairingToken.token_hash == token_hash)
                 .with_for_update()
             )
             if record is None:
                 raise HTTPException(status_code=404, detail="pairing token not found")
             if record.expires_at < utc_now():
                 raise HTTPException(status_code=410, detail="pairing token expired")
-            device = await session.get(Device, request.device_id)
+            device = await session.get(Device, request.device_id, with_for_update=True)
+            if record.used_at is not None:
+                if (device is None or record.device_id != request.device_id or not device.provisioned
+                        or device.group_id != record.group_id or device.device_token_hash != _hash_token(device_token)):
+                    raise HTTPException(status_code=409, detail="pairing token already used or credentials superseded")
+                return {"device_id": device.id, "network_id": record.network_id, "group_id": record.group_id,
+                        "name": device.name, "status": "registered", **credentials}
             if device is None:
-                device = Device(
+                await session.execute(insert(Device).values(
                     id=request.device_id,
                     name=_name(request.name, 160) if request.name.strip() else request.device_id,
                     group_id=record.group_id,
-                )
-                session.add(device)
-            else:
-                if device.group_id and device.group_id != record.group_id:
-                    raise HTTPException(status_code=409, detail="device is already assigned to another group")
-                device.group_id = record.group_id
-                if request.name.strip():
-                    device.name = _name(request.name, 160)
+                ).on_conflict_do_nothing(index_elements=[Device.id]))
+                device = await session.get(Device, request.device_id, with_for_update=True)
+            active = await session.scalar(select(Command.id).where(
+                Command.device_id == request.device_id, Command.command_type == "device.provision",
+                Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > utc_now(),
+            ).limit(1))
+            if active is not None:
+                raise HTTPException(status_code=409, detail="another activation is already in progress")
+            if device.group_id and device.group_id != record.group_id:
+                raise HTTPException(status_code=409, detail="device is already assigned to another group")
+            device.group_id = record.group_id
+            if request.name.strip():
+                device.name = _name(request.name, 160)
             device.device_token_hash = _hash_token(device_token)
             device.provisioned = True
             device.status = "online" if (device.mqtt_connected or device.websocket_connected) else "offline"

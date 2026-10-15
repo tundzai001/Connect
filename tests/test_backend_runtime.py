@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "aitogy.click"))
 from backend.control_plane.schemas import ProvisionRequest, CommandOut
 from fastapi import HTTPException
+from sqlalchemy import select
+from backend.control_plane.entities import Command
 from pydantic import ValidationError
 
 
@@ -95,6 +97,7 @@ class AgentTelemetryTests(unittest.TestCase):
         self.device = SimpleNamespace(provisioned=True)
         self.session.get = AsyncMock(return_value=self.device)
         self.session.commit = AsyncMock()
+        self.session.scalar = AsyncMock(return_value=None)
         context = MagicMock()
         context.__aenter__ = AsyncMock(return_value=self.session)
         context.__aexit__ = AsyncMock(return_value=False)
@@ -102,7 +105,7 @@ class AgentTelemetryTests(unittest.TestCase):
         self.strip = Mock(side_effect=lambda value: value)
         self.record = load_runtime_function("record_agent_message", {
             "Any": Any, "database": self.database, "Device": Mock(),
-            "AgentEvent": Mock(), "Command": Mock(), "_strip_nul": self.strip,
+            "AgentEvent": Mock(), "Command": Command, "select": select, "_strip_nul": self.strip,
             "utc_now": lambda: datetime.now(timezone.utc),
         })
 
@@ -188,7 +191,8 @@ class AgentTelemetryTests(unittest.TestCase):
             "require_device_role": AsyncMock(), "settings": SimpleNamespace(auth_enabled=True),
             "secrets": SimpleNamespace(token_urlsafe=lambda size: "new-token"),
             "derive_device_command_key": Mock(return_value="key"),
-            "_hash_device_token": token_hash, "dispatch_command": dispatch,
+            "_hash_device_token": token_hash, "deliver_command": dispatch,
+            "utc_now": lambda: datetime.now(timezone.utc), "select": select, "Command": Command,
         })
         self.device.device_token_hash = "existing-token-hash"
         with self.assertRaises(HTTPException) as error:
@@ -220,7 +224,7 @@ class AgentTelemetryTests(unittest.TestCase):
         for ok in (True, None):
             with self.subTest(ok=ok):
                 self.device.name = "Old name"
-                command = SimpleNamespace(device_id="pi-office", status="sent", command_type="device.rename", payload={"name": "New name"})
+                command = SimpleNamespace(device_id="pi-office", status="sent", command_type="device.rename", payload={"name": "New name"}, issued_at=datetime.now(timezone.utc))
                 self.session.get.side_effect = [command, self.device]
                 asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": ok}}, "mqtt"))
                 self.assertEqual(command.status, "completed" if ok is True else "failed")

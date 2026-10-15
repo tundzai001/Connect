@@ -11,6 +11,8 @@ const errorTranslations = [
     [/agent is not connected/i, 'Agent chưa kết nối kênh điều khiển. Vui lòng kiểm tra MQTT và thử lại.'],
     [/device control channel unavailable/i, 'Không gửi được lệnh tới agent. Vui lòng kiểm tra kết nối MQTT.'],
     [/shell access requires explicit permission/i, 'Bạn chưa được cấp quyền mở shell. Hãy liên hệ quản trị viên dự án.'],
+    [/activation request is no longer current/i, 'Yêu cầu kích hoạt cũ không còn hiệu lực. Vui lòng gửi yêu cầu mới.'],
+    [/another activation is already in progress/i, 'Agent đang được kích hoạt bằng tên khác. Vui lòng chờ hoàn tất rồi làm mới.'],
     [/device is already provisioned/i, 'Agent đã được thiết lập. Vui lòng làm mới danh sách thiết bị.'],
     [/command not found/i, 'Không tìm thấy trạng thái lệnh thiết lập.'],
     [/member not found/i, 'Không tìm thấy thành viên.'],
@@ -51,6 +53,7 @@ export async function api(path, options = {}) {
         }
     } catch (cause) {
         if (controller.signal.aborted) throw new Error('Máy chủ phản hồi quá lâu. Vui lòng thử lại.');
+        if (cause instanceof TypeError) throw new Error('Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.');
         throw cause;
     } finally {
         window.clearTimeout(timeout);
@@ -59,7 +62,11 @@ export async function api(path, options = {}) {
         localStorage.removeItem('aitogy_access_token');
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }
-    if (!response.ok) throw new Error(localizeError(body.detail || body.message, response.status));
+    if (!response.ok) {
+        const error = new Error(localizeError(body.detail || body.message, response.status));
+        error.status = response.status;
+        throw error;
+    }
     return body;
 }
 
@@ -80,6 +87,7 @@ export async function waitForCommand(commandId, {timeoutMs = 65000} = {}) {
         if (errors[command.status]) {
             const error = new Error(errors[command.status]);
             error.terminal = true;
+            error.commandStatus = command.status;
             throw error;
         }
         await new Promise(resolve => window.setTimeout(resolve, Math.min(800, Math.max(0, deadline - Date.now()))));

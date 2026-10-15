@@ -34,3 +34,9 @@ test('timeout also covers a response body that never finishes', {timeout: 2000},
     });
     await assert.rejects(api('/api/devices', {timeoutMs: 20}), /Máy chủ phản hồi quá lâu/);
 });
+
+
+test('network failures show a readable message without claiming the action was not applied', async () => {
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await assert.rejects(api('/api/devices'), /Không kết nối được máy chủ/);
+});

@@ -22,6 +22,12 @@ def derive_device_command_key(settings: Any, device_id: str) -> str:
     ).hexdigest()
 
 
+
+def derive_pairing_device_token(settings: Any, device_id: str, pairing_token: str) -> str:
+    key = derive_device_command_key(settings, device_id)
+    return hmac.new(key.encode(), f"aitogy:pairing:v1:{pairing_token}".encode(), hashlib.sha256).hexdigest()
+
+
 def _canonical_command(command: dict[str, Any]) -> bytes:
     fields = {
         key: command.get(key)

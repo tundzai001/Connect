@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from .config import Settings, get_settings
 from .auth import authenticate, create_access_token, decode_access_token, ensure_bootstrap_user
@@ -43,7 +44,7 @@ from .entities import (
 )
 from .mqtt_control import MqttControl
 from .registry import AgentConnection, AgentRegistry
-from .security import derive_device_command_key, hash_token, sign_command
+from .security import derive_device_command_key, derive_pairing_device_token, hash_token, sign_command
 from .schemas import (
     AgentMessage,
     CommandOut,
@@ -213,15 +214,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 device = Device(
                     id=device_id,
                     name=str(payload.get("name") or payload.get("hostname") or device_id),
-                    provisioned=bool(payload.get("provisioned", False)),
+                    provisioned=False,
                 )
-                session.add(device)
-                await session.flush()
+                await session.execute(insert(Device).values(
+                    id=device_id, name=device.name, provisioned=False,
+                ).on_conflict_do_nothing(index_elements=[Device.id]))
+                device = await session.get(Device, device_id)
+            if command is not None and command.command_type == "device.provision" and _hash_device_token(command.payload.get("device_token", "")) != device.device_token_hash:
+                command.status = "failed"
+                command.result = {"ok": False, "error": "activation superseded"}
+                command.acknowledged_at = utc_now()
+                await session.commit()
+                return
+            fingerprint = str(payload.get("token_fingerprint") or "")
+            expected = str(getattr(device, "device_token_hash", None) or "")
+            authenticated = transport == "websocket" or (len(fingerprint) == 16 and hmac.compare_digest(fingerprint, expected[:16]))
             reported_name = str(payload.get("name") or "").strip()
-            if reported_name and (device.provisioned or not device.name or device.name == device.hostname):
+            if message_type != "result" and reported_name and ((device.provisioned and authenticated) or not device.name or device.name == device.hostname):
                 device.name = reported_name[:160]
             if "provisioned" in payload:
-                device.provisioned = bool(payload["provisioned"])
+                activation_ack = command is not None and command.command_type == "device.provision" and payload.get("ok") is True
+                if authenticated or activation_ack:
+                    device.provisioned = bool(payload["provisioned"])
             device.last_seen_at = utc_now()
             device.status = "online" if device.provisioned else "unprovisioned"
             if transport == "mqtt":
@@ -258,9 +272,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 succeeded = payload.get("ok") is True
                 command.status = "completed" if succeeded else "failed"
                 command.acknowledged_at = utc_now()
+                command.transport = transport
                 command.result = payload
-                if succeeded and command.command_type == "device.rename":
-                    device.name = str(command.payload.get("name") or device.name)[:160]
+                if succeeded and command.command_type in {"device.rename", "device.provision"}:
+                    newer = await session.scalar(select(Command.id).where(
+                        Command.device_id == device_id,
+                        Command.command_type.in_(("device.rename", "device.provision")),
+                        Command.status == "completed", Command.issued_at > command.issued_at,
+                    ).limit(1))
+                    if newer is None:
+                        device.name = str(command.payload.get("name") or device.name)[:160]
             await session.commit()
         if message_type == "signal":
             await signal_hub.broadcast(device_id, {"type": "signal", "payload": payload})
@@ -465,8 +486,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             add_audit=add_audit,
             auth_enabled=settings.auth_enabled,
             revoke_device_sessions=revoke_device_sessions,
-            issue_device_credentials=lambda device_id: {
-                "device_token": secrets.token_urlsafe(32),
+            issue_device_credentials=lambda device_id, pairing_token: {
+                "device_token": derive_pairing_device_token(settings, device_id, pairing_token),
                 "command_signing_key": derive_device_command_key(settings, device_id),
             },
         )
@@ -857,6 +878,56 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "turn": settings.turn_url_list,
         }
 
+    async def deliver_command(command_id: str) -> dict[str, Any]:
+        """Deliver an already committed command; retry always uses its original ID."""
+        async with database.sessions() as session:
+            command = await session.get(Command, command_id)
+            if command is None:
+                raise HTTPException(status_code=404, detail="command not found")
+            device = await session.get(Device, command.device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail="device not found")
+            if command.status in {"completed", "failed"}:
+                return {"command_id": command.id, "transport": command.transport, "status": command.status}
+            if command.expires_at <= utc_now():
+                return {"command_id": command.id, "transport": command.transport, "status": "expired"}
+            device_id = command.device_id
+            payload = command.payload
+            envelope = {
+                "type": "command", "command_id": command.id, "device_id": device_id,
+                "command_type": command.command_type, "payload": payload,
+                "issued_at": int(command.issued_at.timestamp()),
+                "expires_at": int(command.expires_at.timestamp()),
+            }
+            mqtt_available = bool(device and device.mqtt_connected)
+        key = payload["device_token"] if envelope["command_type"] == "device.provision" else derive_device_command_key(settings, device_id)
+        envelope["signature"] = sign_command(envelope, key)
+        if mqtt_available and await mqtt_control.publish_command(device_id, envelope):
+            transport = "mqtt"
+        elif await registry.send(device_id, envelope):
+            transport = "websocket"
+        else:
+            async with database.sessions() as session:
+                await session.execute(
+                    update(Command).where(Command.id == command_id, Command.status.in_(("queued", "sent", "unavailable")))
+                    .values(status="unavailable")
+                )
+                await session.commit()
+                command = await session.get(Command, command_id)
+                if command is not None and command.status in {"completed", "failed"}:
+                    return {"command_id": command.id, "transport": command.transport, "status": command.status}
+            raise HTTPException(status_code=503, detail="device control channel unavailable")
+        async with database.sessions() as session:
+            await session.execute(
+                update(Command).where(Command.id == command_id).values(
+                    transport=transport,
+                    status=case((Command.status.in_(("queued", "unavailable")), "sent"), else_=Command.status),
+                )
+            )
+            await session.commit()
+            command = await session.get(Command, command_id)
+            return {"command_id": command.id, "transport": command.transport, "status": command.status}
+
     async def dispatch_command(
         device_id: str,
         command_type: str,
@@ -864,68 +935,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ttl_seconds: int,
         user: User | None = None,
         minimum_role: str = "member",
-        signing_key: str | None = None,
     ) -> dict[str, Any]:
         await reconcile_presence()
         now = utc_now()
         command_id = secrets.token_urlsafe(18)
-        expires_at = now + timedelta(seconds=ttl_seconds)
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
             await require_device_role(session, device, user, settings.auth_enabled, minimum_role)
-            mqtt_available = device.mqtt_connected
-            session.add(
-                Command(
-                    id=command_id,
-                    device_id=device_id,
-                    command_type=command_type,
-                    payload=payload,
-                    expires_at=expires_at,
-                )
-            )
+            session.add(Command(
+                id=command_id, device_id=device_id, command_type=command_type,
+                payload=payload, issued_at=now, expires_at=now + timedelta(seconds=ttl_seconds),
+            ))
             await session.commit()
-
-        envelope = {
-            "type": "command",
-            "command_id": command_id,
-            "device_id": device_id,
-            "command_type": command_type,
-            "payload": payload,
-            "issued_at": int(now.timestamp()),
-            "expires_at": int(expires_at.timestamp()),
-        }
-        envelope["signature"] = sign_command(
-            envelope,
-            signing_key or derive_device_command_key(settings, device_id),
-        )
-        if mqtt_available and await mqtt_control.publish_command(device_id, envelope):
-            transport = "mqtt"
-        elif await registry.send(device_id, envelope):
-            transport = "websocket"
-        else:
-            async with database.sessions() as session:
-                command = await session.get(Command, command_id)
-                if command is not None:
-                    command.status = "unavailable"
-                    await session.commit()
-            raise HTTPException(status_code=503, detail="device control channel unavailable")
-        async with database.sessions() as session:
-            # An agent can return a result before publish_command/send finishes.
-            # Only advance queued commands so a fast result is never overwritten.
-            await session.execute(
-                update(Command)
-                .where(Command.id == command_id)
-                .values(
-                    transport=transport,
-                    status=case((Command.status == "queued", "sent"), else_=Command.status),
-                )
-            )
-            await session.commit()
-            command = await session.get(Command, command_id)
-            command_status = command.status if command is not None else "sent"
-        return {"command_id": command_id, "transport": transport, "status": command_status}
+        return await deliver_command(command_id)
 
     @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED)
     async def provision_device(
@@ -934,45 +958,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user=Depends(current_user),
     ) -> dict[str, Any]:
         name = request.name.strip()
-        device_token = secrets.token_urlsafe(32)
-        command_signing_key = derive_device_command_key(settings, device_id)
         async with database.sessions() as session:
-            device = await session.get(Device, device_id)
+            # Serialize all activations for this device, including other workers.
+            device = await session.get(Device, device_id, with_for_update=True)
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
             await require_device_role(session, device, user, settings.auth_enabled, "admin")
-            if device.provisioned:
-                raise HTTPException(status_code=409, detail="device is already provisioned")
-            if not device.mqtt_connected and not device.websocket_connected:
-                raise HTTPException(status_code=503, detail="agent is not connected")
-            device.name = name
-            device.device_token_hash = _hash_device_token(device_token)
-            device.provisioned = False
-            add_audit(session, "device.provision_requested", user, device_id, {"name": name})
+            now = utc_now()
+            command = None
+            base_query = select(Command).where(Command.device_id == device_id, Command.command_type == "device.provision")
+            if request.request_id:
+                command = await session.scalar(base_query.where(Command.payload["request_id"].as_string() == request.request_id))
+            if command is None:
+                if device.provisioned:
+                    raise HTTPException(status_code=409, detail="device is already provisioned")
+                command = await session.scalar(base_query.where(
+                    Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > now,
+                ).order_by(Command.issued_at.desc()).limit(1))
+            if command is not None:
+                if command.status == "completed" and not device.provisioned:
+                    raise HTTPException(status_code=409, detail="activation request is no longer current")
+                if command.payload.get("name") != name:
+                    raise HTTPException(status_code=409, detail="another activation is already in progress")
+            else:
+                if not device.mqtt_connected and not device.websocket_connected:
+                    raise HTTPException(status_code=503, detail="agent is not connected")
+                device_token = secrets.token_urlsafe(32)
+                command = Command(
+                    id=secrets.token_urlsafe(18), device_id=device_id, command_type="device.provision",
+                    payload={"name": name, "device_token": device_token,
+                             "command_signing_key": derive_device_command_key(settings, device_id),
+                             "request_id": request.request_id},
+                    issued_at=now, expires_at=now + timedelta(seconds=60),
+                )
+                session.add(command)
+                device.device_token_hash = _hash_device_token(device_token)
+                add_audit(session, "device.provision_requested", user, device_id, {"name": name})
+            command_id = command.id
             await session.commit()
-        try:
-            result = await dispatch_command(
-                device_id,
-                "device.provision",
-                {
-                    "name": name,
-                    "device_token": device_token,
-                    "command_signing_key": command_signing_key,
-                },
-                60,
-                user,
-                "admin",
-                signing_key=device_token,
-            )
-        except HTTPException:
-            async with database.sessions() as session:
-                device = await session.get(Device, device_id)
-                if device is not None:
-                    device.device_token_hash = None
-                    device.provisioned = False
-                    await session.commit()
-            raise
-        return {"device_id": device_id, "name": name, "status": "provisioning", **result}
+        result = await deliver_command(command_id)
+        return {"device_id": device_id, "name": name, **result}
 
     @app.put("/api/devices/{device_id}/name")
     @app.post("/api/devices/{device_id}/rename")

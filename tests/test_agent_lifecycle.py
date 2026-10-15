@@ -116,7 +116,7 @@ class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
         agent.device_token = "token"
         agent.command_signing_key = "key"
         agent.provisioned = True
-        agent._journal = SimpleNamespace(seen=lambda command_id: False, add=Mock())
+        agent._journal = SimpleNamespace(seen=lambda command_id: False, add=Mock(), result=lambda command_id: None, complete=Mock())
         agent._save_state = Mock(side_effect=OSError("disk full"))
         agent._send_command_result = AsyncMock()
         with patch("agent.agent._verify_command", return_value=True), self.assertLogs("agent", level="ERROR"):
@@ -140,6 +140,34 @@ class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(agent.provisioned)
         agent._close_shell.assert_awaited_once_with("one")
         self.assertTrue(agent._stop.is_set())
+
+    async def test_socket_failure_cancels_a_blocked_result_replay(self):
+        started = asyncio.Event()
+        finished = asyncio.Event()
+        async def replay():
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                finished.set()
+        control = AitogyWebSocketControl("wss://fixture", AsyncMock(), replay)
+        async def failing_sender(socket):
+            await started.wait()
+            raise OSError("socket lost")
+        control._send_loop = failing_sender
+        control._receive_loop = lambda socket: asyncio.Event().wait()
+        socket = SimpleNamespace(close=AsyncMock())
+        class Context:
+            async def __aenter__(self):
+                return socket
+            async def __aexit__(self, *args):
+                return False
+        with patch("agent.agent.websockets", SimpleNamespace(connect=lambda *args, **kwargs: Context())), self.assertLogs("agent", level="WARNING"):
+            task = asyncio.create_task(control.run())
+            await asyncio.wait_for(finished.wait(), timeout=0.5)
+            await control.close()
+            await asyncio.wait_for(task, timeout=0.5)
+        self.assertFalse(control.connected)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ class LoginRequest(BaseModel):
 class ProvisionRequest(BaseModel):
     model_config = {"str_strip_whitespace": True}
     name: str = Field(min_length=1, max_length=160)
+    request_id: str | None = Field(default=None, min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class TagsRequest(BaseModel):

@@ -98,8 +98,8 @@ for (const status of ['failed', 'unavailable', 'expired']) {
         await ui.submit();
         assert.equal(ui.node('#provisionDialog').open, true);
         assert.equal(ui.node('#provisionError').hidden, false);
-        assert.equal(ui.node('#submitProvision').textContent, 'Kích hoạt agent');
-        assert.equal(ui.node('#provisionName').disabled, false);
+        assert.equal(ui.node('#submitProvision').textContent, status === 'unavailable' ? 'Kiểm tra lại' : 'Kích hoạt agent');
+        assert.equal(ui.node('#provisionName').disabled, status === 'unavailable');
     });
 }
 
@@ -148,4 +148,35 @@ test('missing command IDs never poll undefined or report success', async () => {
     assert.equal(paths.some(path => path.startsWith('/api/commands/')), false);
     assert.equal(ui.node('#provisionDialog').open, true);
     assert.match(ui.node('#provisionError').textContent, /mã lệnh/);
+});
+
+test('lost POST response keeps the request ID across a page reload', async () => {
+    const saved = new Map();
+    globalThis.sessionStorage = {getItem: key => saved.get(key) || null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key)};
+    const requestIds = [];
+    let done = false;
+    const server = async (path, options) => {
+        if (options?.method === 'POST') {
+            requestIds.push(JSON.parse(options.body).request_id);
+            if (requestIds.length === 1) throw new Error('Response lost after commit');
+            return {command_id: 'original-command'};
+        }
+        if (path.startsWith('/api/commands/')) { done = true; return {status: 'completed'}; }
+        return {device: {provisioned: done}};
+    };
+    try {
+        const firstPage = await scenario(server);
+        await firstPage.submit();
+        assert.equal(firstPage.node('#provisionDialog').open, true);
+        const reloadedPage = await scenario(server);
+        reloadedPage.openProvision('pi');
+        assert.equal(reloadedPage.node('#provisionName').value, 'Pi office');
+        await reloadedPage.submit();
+        assert.equal(requestIds.length, 2);
+        assert.equal(requestIds[0], requestIds[1]);
+        assert.equal(reloadedPage.node('#provisionDialog').open, false);
+        assert.equal(saved.size, 0);
+    } finally {
+        delete globalThis.sessionStorage;
+    }
 });

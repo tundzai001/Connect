@@ -93,7 +93,7 @@ text in CMD does not pause the server. It writes rotating logs to
 `logs/server.log`.
 
 The complete backend configuration is in `aitogy.click/.env.example`.
-`AGENT_VERSION=1.2.7` is the agent version required for synchronization.
+`AGENT_VERSION=1.2.8` is the agent version required for synchronization.
 Successful dashboard polling is quiet by default; failures and control actions
 remain visible. Set `ACCESS_LOG_POLLING_ENABLED=true` to inspect polling traffic,
 or `ACCESS_LOG_ENABLED=false` to disable all HTTP access logs. `LOG_LEVEL=info`
@@ -141,13 +141,15 @@ web-server outage does not stop the Asia container.
 The setup script runs code from the directory that contains the cloned agent
 repository, creates the venv there, installs the Python dependencies, and
 creates/starts the simple `agent_connect.service`. Runtime state is separate
-in `/agent_connect` (`agent.json`, `device.token`, `command.key`, and the
-one-time `pairing.token`). On upgrade, it copies an existing
+in `/agent_connect`. `credentials.json` is the private atomic credential bundle;
+`agent.json`, `device.token`, and `command.key` remain compatibility mirrors.
+`commands.json` stores bounded command intents and results; `pairing.token`
+is consumed once during registration. On upgrade, it copies an existing
 `/var/lib/agent_connect` state directory into `/agent_connect` once, so the
 device keeps its existing credentials.
 
 The edge release version is declared directly in `agent/agent.py` as
-`AGENT_VERSION = "1.2.7"` and reported in inventory and heartbeat messages.
+`AGENT_VERSION = "1.2.8"` and reported in inventory and heartbeat messages.
 Environment variables cannot override this version. Update the source code
 and restart `agent_connect` on each edge device to deploy a new release.
 
