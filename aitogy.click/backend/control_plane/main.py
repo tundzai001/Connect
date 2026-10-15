@@ -203,7 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with database.sessions() as session:
             command = None
             if message_type == "result":
-                command = await session.get(Command, message.get("command_id"))
+                command = await session.get(Command, message.get("command_id"), with_for_update=True)
                 if command is None or command.device_id != device_id:
                     return
                 if command.status in {"completed", "failed"}:

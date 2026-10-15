@@ -213,6 +213,7 @@ class AgentTelemetryTests(unittest.TestCase):
         self.session.get.return_value = command
         asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": False}}, "mqtt"))
         self.assertEqual(command.status, "completed")
+        self.session.get.assert_awaited_once_with(self.record.__globals__["Command"], "one", with_for_update=True)
         self.session.commit.assert_not_awaited()
 
     def test_rename_is_committed_from_ack_and_missing_ok_is_not_success(self):
