@@ -176,6 +176,9 @@ def main() -> None:
                     content = STATIC_IMPORT.sub(r"\1.min.js\2", content)
                     content = DYNAMIC_IMPORT.sub(r"\1.min.js\2", content)
                     target.write_text(content, encoding="utf-8")
+                    if source.stem != "main":
+                        compat_shim = target.with_name(f"{source.stem}.js")
+                        compat_shim.write_text(f"export * from './{source.stem}.min.js';\n", encoding="utf-8")
                 else:
                     shutil.copy2(source, target)
 
