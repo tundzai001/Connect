@@ -128,18 +128,92 @@ function renderPagination(totalPages) {
     pagination.innerHTML = previous + pages + next;
 }
 
+export function renderOverview() {
+    const total = state.devices.length;
+    const onlineDevices = state.devices.filter(deviceOnline);
+    const onlineCount = onlineDevices.length;
+    const mismatched = state.devices.filter((device) => device.is_synced === false).length;
+
+    const sampleCount = $('#ovFleetSampleCount');
+    if (sampleCount) sampleCount.textContent = `${onlineCount} thiết bị online`;
+
+    // Calculate Fleet average resource telemetry
+    const cpuVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.cpu?.usage_percent)).filter((v) => v !== null);
+    const ramVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.memory?.percent)).filter((v) => v !== null);
+    const tempVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.temperature?.celsius)).filter((v) => v !== null);
+    const diskVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.disk?.percent)).filter((v) => v !== null);
+
+    const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+    const avgCpu = avg(cpuVals);
+    const avgRam = avg(ramVals);
+    const avgTemp = avg(tempVals);
+    const avgDisk = avg(diskVals);
+
+    const updateMeter = (idVal, idBar, val, unit) => {
+        const textEl = $(`#${idVal}`);
+        const barEl = $(`#${idBar}`);
+        if (textEl) textEl.textContent = val !== null ? `${Math.round(val)}${unit}` : `—${unit}`;
+        if (barEl) barEl.style.width = val !== null ? `${Math.max(0, Math.min(100, Math.round(val)))}%` : '0%';
+    };
+
+    updateMeter('ovAvgCpu', 'ovAvgCpuBar', avgCpu, '%');
+    updateMeter('ovAvgRam', 'ovAvgRamBar', avgRam, '%');
+    updateMeter('ovAvgTemp', 'ovAvgTempBar', avgTemp, '°C');
+    updateMeter('ovAvgDisk', 'ovAvgDiskBar', avgDisk, '%');
+
+    // Render Recent Active Devices Preview
+    const recentList = $('#overviewRecentList');
+    if (recentList) {
+        if (!state.devices.length) {
+            recentList.innerHTML = '<tr><td class="table-message" colspan="5">Chưa có thiết bị nào trong fleet. Hãy kích hoạt agent mới.</td></tr>';
+        } else {
+            const sorted = [...state.devices].sort((a, b) => {
+                const ta = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+                const tb = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
+                return tb - ta;
+            }).slice(0, 5);
+
+            recentList.innerHTML = sorted.map((device) => {
+                const online = deviceOnline(device);
+                const name = device.name || device.hostname || device.id;
+                const hardware = hardwareLabel(device);
+                const seenText = online ? 'Đang online' : (device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập');
+                const action = device.provisioned
+                    ? `<button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${online ? '' : ' disabled'}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>`
+                    : `<button class="connect-button provision-button" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}">Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
+                return `<tr>
+                    <td>
+                        <div class="device-identity">
+                            <span class="device-icon" aria-hidden="true">${escapeHtml(platformLabel(device))}</span>
+                            <div>
+                                <div class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                                <div class="device-id">${escapeHtml(device.id)}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td><span class="hardware-summary">${escapeHtml(hardware)}</span></td>
+                    <td><span class="device-last-seen${online ? ' is-online' : ''}"><i class="status-dot${online ? ' online' : ''}" aria-hidden="true"></i>${escapeHtml(seenText)}</span></td>
+                    <td>${escapeHtml(relativeTime(device.last_seen_at))}</td>
+                    <td class="action-column">${action}</td>
+                </tr>`;
+            }).join('');
+        }
+    }
+}
+
 export function renderDevices() {
     const list = $('#deviceList');
-    if (!list) return;
     const total = state.devices.length;
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
     state.page = Math.min(state.page, totalPages);
     const start = (state.page - 1) * state.pageSize;
     const visible = state.devices.slice(start, start + state.pageSize);
-    if (!visible.length) {
-        list.innerHTML = emptyRow('Chưa có agent nào được đăng ký', 'Cài đặt Aitogy Linux agent trên thiết bị để hiển thị tại đây.');
-    } else {
-        list.innerHTML = visible.map(deviceRow).join('');
+    if (list) {
+        if (!visible.length) {
+            list.innerHTML = emptyRow('Chưa có agent nào được đăng ký', 'Cài đặt Aitogy Linux agent trên thiết bị để hiển thị tại đây.');
+        } else {
+            list.innerHTML = visible.map(deviceRow).join('');
+        }
     }
     const end = Math.min(start + visible.length, total);
     const pageSummary = $('#pageSummary');
@@ -153,6 +227,7 @@ export function renderDevices() {
     if (metricMismatch) metricMismatch.textContent = mismatched;
     document.querySelector('.metric-card-version')?.classList.toggle('is-warning', mismatched > 0);
     renderPagination(totalPages);
+    renderOverview();
 }
 
 export function showDeviceError(error) {

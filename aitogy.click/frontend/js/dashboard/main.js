@@ -202,7 +202,9 @@ async function refresh() {
         }
         state.devices = devicesResult.value?.devices || [];
         state.page = Math.min(state.page, Math.max(1, Math.ceil(state.devices.length / state.pageSize)));
-        $('#lastUpdated').textContent = `Đồng bộ lúc ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
+        const syncTime = `Đồng bộ lúc ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
+        if ($('#lastUpdated')) $('#lastUpdated').textContent = syncTime;
+        if ($('#overviewLastUpdated')) $('#overviewLastUpdated').textContent = syncTime;
         renderDevices();
         await refreshOpenHealth();
     } finally {
@@ -210,8 +212,66 @@ async function refresh() {
     }
 }
 
+
+function initThemeToggle() {
+    const applyTheme = (theme, persist = true) => {
+        const validTheme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = validTheme;
+        if (persist) {
+            try { localStorage.setItem('theme', validTheme); } catch (_) {}
+        }
+        const themeColor = validTheme === 'dark' ? '#071114' : '#f4f8f7';
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+        document.querySelectorAll('#theme-toggle').forEach((btn) => {
+            btn.setAttribute('aria-label', validTheme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối');
+            btn.setAttribute('aria-pressed', String(validTheme === 'dark'));
+        });
+        window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: validTheme } }));
+    };
+
+    const stored = localStorage.getItem('theme');
+    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(stored || (systemDark ? 'dark' : 'light'), false);
+
+    document.addEventListener('click', (e) => {
+        const toggle = e.target.closest('#theme-toggle');
+        if (toggle) {
+            const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+            applyTheme(current === 'dark' ? 'light' : 'dark', true);
+        }
+    });
+
+    if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+            if (!localStorage.getItem('theme')) applyTheme(e.matches ? 'dark' : 'light', false);
+        });
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+            applyTheme(e.newValue, false);
+        }
+    });
+}
+
 async function bootDashboard() {
     await mountDashboard();
+    initThemeToggle();
+    $('#overviewRefreshButton')?.addEventListener('click', refresh);
+    $('#overviewPairingBtn')?.addEventListener('click', () => $('#pairingDialog')?.showModal());
+    $('#overviewAddAgentBtn')?.addEventListener('click', () => $('#pairingDialog')?.showModal());
+    document.addEventListener('click', async (event) => {
+        const navLink = event.target.closest('[data-nav-href]');
+        if (navLink) {
+            const href = navLink.dataset.navHref || navLink.getAttribute('href');
+            if (href === '/dashboard' || href === '/devices') {
+                event.preventDefault();
+                const targetView = href === '/dashboard' ? 'overview' : 'devices';
+                const { navigateView } = await import('./admin.js');
+                await navigateView(targetView, loadAudit);
+            }
+        }
+    });
     bindDeviceActions((deviceId) => openShellWindow(deviceId, state.devices), openProvision, openInventory, openHealth, openTags, (deviceId) => openManageDevice(deviceId).catch((error) => window.alert(error.message)));
     bindManagement(refresh);
     $('#refreshButton')?.addEventListener('click', refresh);

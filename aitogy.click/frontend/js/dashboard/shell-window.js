@@ -1,5 +1,36 @@
 import { closeShell, openShell } from './shell.js';
 
+function setTheme(theme, persist = true) {
+    const validTheme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = validTheme;
+    if (persist) {
+        try { localStorage.setItem('theme', validTheme); } catch (_) {}
+    }
+    const themeColor = validTheme === 'dark' ? '#071114' : '#f4f8f7';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+    const toggle = document.querySelector('#theme-toggle');
+    if (toggle) {
+        toggle.setAttribute('aria-label', validTheme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối');
+        toggle.setAttribute('aria-pressed', String(validTheme === 'dark'));
+    }
+    window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: validTheme } }));
+}
+
+const storedTheme = localStorage.getItem('theme');
+const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+setTheme(storedTheme || (systemDark ? 'dark' : 'light'), false);
+
+document.querySelector('#theme-toggle')?.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    setTheme(next, true);
+});
+
+window.addEventListener('storage', (e) => {
+    if (e.key === 'theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+        setTheme(e.newValue, false);
+    }
+});
+
 const closeButton = document.getElementById('closeTerminal');
 const dialog = document.getElementById('terminalDialog');
 const trustedOrigin = location.origin;

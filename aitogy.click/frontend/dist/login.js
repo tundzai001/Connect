@@ -1,4 +1,41 @@
 (() => {
+    function setTheme(theme, persist = true) {
+        const validTheme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = validTheme;
+        if (persist) {
+            try { localStorage.setItem('theme', validTheme); } catch (_) {}
+        }
+        const themeColor = validTheme === 'dark' ? '#071a1c' : '#f4f8f7';
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+        const toggle = document.querySelector('#theme-toggle');
+        if (toggle) {
+            toggle.setAttribute('aria-label', validTheme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối');
+            toggle.setAttribute('aria-pressed', String(validTheme === 'dark'));
+        }
+        window.dispatchEvent(new CustomEvent('themeChanged', { detail: { theme: validTheme } }));
+    }
+
+    const storedTheme = localStorage.getItem('theme');
+    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    setTheme(storedTheme || (systemDark ? 'dark' : 'light'), false);
+
+    document.querySelector('#theme-toggle')?.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        setTheme(next, true);
+    });
+
+    if (window.matchMedia) {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+            if (!localStorage.getItem('theme')) setTheme(e.matches ? 'dark' : 'light', false);
+        });
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+            setTheme(e.newValue, false);
+        }
+    });
+
     const form = document.querySelector('#loginForm');
     if (!form) return;
 
@@ -9,7 +46,6 @@
     const redirect = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
 
     // Remove credentials accidentally supplied by old clients or password-manager autofill.
-    // This cannot erase already-created server logs, but prevents continued browser/referrer leakage.
     const sensitiveParams = ['email', 'password', 'username', 'pass', 'token', 'access_token', 'refresh_token'];
     let hadSensitiveParams = false;
     for (const name of sensitiveParams) {

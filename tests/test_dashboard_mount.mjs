@@ -32,3 +32,53 @@ test('dashboard readiness waits for the React commit before form handlers bind',
         for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
     }
 });
+
+test('/dashboard renders overview view and /devices renders devices view with distinct visibility', async () => {
+    const source = await readFile(new URL('../aitogy.click/frontend/js/dashboard/view.js', import.meta.url), 'utf8');
+    let shellNode;
+    globalThis.React = {
+        createElement: (type, props, ...children) => ({type, props, children}),
+        useLayoutEffect: (effect) => { effect(); },
+    };
+    globalThis.document = {getElementById: () => ({id: 'app-root'})};
+    globalThis.window = {
+        ReactDOM: {
+            createRoot: () => ({
+                render: (el) => { shellNode = el.type(el.props); },
+            }),
+        },
+    };
+
+    // Test /dashboard
+    globalThis.location = {pathname: '/dashboard'};
+    try {
+        const {mountDashboard: mountDashboardView} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#dash`);
+        await mountDashboardView();
+        const main = shellNode.children.find((c) => c && c.props && c.props.className && c.props.className.includes('dashboard-main'));
+        assert.ok(main, 'main container found');
+        const overviewComponent = main.children[0];
+        const devicesComponent = main.children[1];
+        const ovDOM = overviewComponent.type(overviewComponent.props);
+        const devDOM = devicesComponent.type(devicesComponent.props);
+        assert.equal(ovDOM.props['data-view-panel'], 'overview');
+        assert.equal(overviewComponent.props.hidden, false, '/dashboard overview should NOT be hidden');
+        assert.equal(devDOM.props['data-view-panel'], 'devices');
+        assert.equal(devicesComponent.props.hidden, true, '/dashboard devices should be hidden');
+
+        // Test /devices
+        globalThis.location = {pathname: '/devices'};
+        const {mountDashboard: mountDevicesView} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#dev`);
+        await mountDevicesView();
+        const devMain = shellNode.children.find((c) => c && c.props && c.props.className && c.props.className.includes('dashboard-main'));
+        const ovComp = devMain.children[0];
+        const devComp = devMain.children[1];
+        const ovCompDOM = ovComp.type(ovComp.props);
+        const devCompDOM = devComp.type(devComp.props);
+        assert.equal(ovCompDOM.props['data-view-panel'], 'overview');
+        assert.equal(ovComp.props.hidden, true, '/devices overview should be hidden');
+        assert.equal(devCompDOM.props['data-view-panel'], 'devices');
+        assert.equal(devComp.props.hidden, false, '/devices devices should NOT be hidden');
+    } finally {
+        for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
+    }
+});

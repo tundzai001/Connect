@@ -144,30 +144,58 @@ export async function loadUsers() {
 }
 
 function switchView(view) {
-    document.querySelectorAll('[data-view-panel]').forEach((panel) => { panel.hidden = panel.dataset.viewPanel !== view; panel.classList.toggle('is-active', panel.dataset.viewPanel === view); });
+    document.querySelectorAll('[data-view-panel]').forEach((panel) => {
+        const match = panel.dataset.viewPanel === view;
+        panel.hidden = !match;
+        panel.classList.toggle('is-active', match);
+    });
     document.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('is-active', button.dataset.view === view));
-    const label = {projects: 'Dự án', users: 'Người dùng', audit: 'Nhật ký'}[view] || 'Dự án';
+    document.querySelectorAll('.dashboard-nav .nav-button').forEach((link) => {
+        const href = link.getAttribute('href') || link.dataset.navHref;
+        const isActive = (view === 'overview' && href === '/dashboard') ||
+                         (view === 'devices' && href === '/devices') ||
+                         (['projects', 'users', 'audit'].includes(view) && href === '/management');
+        link.classList.toggle('is-active', isActive);
+    });
+    const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', audit: 'Nhật ký'}[view] || 'Dashboard';
     if ($('#managementBreadcrumb')) $('#managementBreadcrumb').textContent = label;
     state.managementView = view;
 }
 
-const viewForPath = {'/dashboard': 'devices', '/devices': 'devices', '/management': 'projects'};
+const viewForPath = {'/dashboard': 'overview', '/devices': 'devices', '/management': 'projects', '/': 'overview'};
 
 export async function navigateView(view, loadAudit) {
-    const next = ['projects', 'users', 'audit'].includes(view) ? view : 'devices';
+    const valid = ['overview', 'devices', 'projects', 'users', 'audit'];
+    const next = valid.includes(view) ? view : 'overview';
     switchView(next);
-    if (location.pathname === '/management') history.pushState({view: next}, '', `/management#${next}`);
-    if (next === 'audit') await loadAudit();
+    const pathMap = {
+        overview: '/dashboard',
+        devices: '/devices',
+        projects: '/management',
+        users: '/management#users',
+        audit: '/management#audit',
+    };
+    if (pathMap[next] && location.pathname !== pathMap[next]) {
+        history.pushState({view: next}, '', pathMap[next]);
+    }
+    if (next === 'audit' && loadAudit) await loadAudit();
     if (next === 'users') await loadUsers();
 }
 
 export async function setInitialView(loadAudit) {
     const hash = location.hash.replace(/^#/, '').replace(/^tab=/, '').replace(/^tab-/, '');
-    const view = location.pathname === '/management' ? (['projects', 'users', 'audit'].includes(hash) ? hash : 'projects') : (viewForPath[location.pathname] || 'devices');
+    const view = location.pathname === '/management'
+        ? (['projects', 'users', 'audit'].includes(hash) ? hash : 'projects')
+        : (viewForPath[location.pathname] || 'overview');
     switchView(view);
-    if (view === 'audit') await loadAudit();
+    if (view === 'audit' && loadAudit) await loadAudit();
     if (view === 'users') await loadUsers();
 }
+
+window.addEventListener('popstate', (e) => {
+    const view = e.state?.view || viewForPath[location.pathname] || 'overview';
+    switchView(view);
+});
 
 export function renderAdminWorkspace() {
     renderProjects();
