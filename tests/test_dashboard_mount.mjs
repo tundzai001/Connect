@@ -78,6 +78,22 @@ test('/dashboard renders overview view and /devices renders devices view with di
         assert.equal(ovComp.props.hidden, true, '/devices overview should be hidden');
         assert.equal(devCompDOM.props['data-view-panel'], 'devices');
         assert.equal(devComp.props.hidden, false, '/devices devices should NOT be hidden');
+
+        // Verify header nav buttons reflect route
+        const headerComponent = shellNode.children.find((c) => c && c.type && typeof c.type === 'function' && c.type.name === 'Header');
+        if (headerComponent) {
+            const headerDOM = headerComponent.type(headerComponent.props);
+            const container = headerDOM.children.find((c) => c && c.props && c.props.className && c.props.className.includes('header-main'));
+            const nav = container.children.find((c) => c && c.props && c.props.className && c.props.className.includes('dashboard-nav'));
+            assert.ok(nav, 'dashboard nav found in header');
+            const [dashBtn, devBtn, mgmtBtn] = nav.children;
+            assert.equal(dashBtn.props.className.includes('is-active'), false, 'dashboard btn should not be active on /devices');
+            assert.equal(devBtn.props.className.includes('is-active'), true, 'devices btn should be active on /devices');
+            assert.equal(mgmtBtn.props.className.includes('is-active'), false, 'mgmt btn should not be active on /devices');
+            assert.equal(dashBtn.props['data-nav-href'], '/dashboard');
+            assert.equal(devBtn.props['data-nav-href'], '/devices');
+            assert.equal(mgmtBtn.props['data-nav-href'], '/management');
+        }
     } finally {
         for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
     }

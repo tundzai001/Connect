@@ -127,6 +127,22 @@ async def require_device_role(
     return role
 
 
+
+async def require_shell_access(session, device: Device, user: User | None, auth_enabled: bool) -> None:
+    role = await require_device_role(session, device, user, auth_enabled, "member")
+    if role in {"owner", "admin"}:
+        return
+    group = await _group(session, device.group_id)
+    membership = await session.scalar(
+        select(NetworkMember).where(
+            NetworkMember.network_id == group.network_id,
+            NetworkMember.user_id == user.id,
+        )
+    )
+    if membership is None or not membership.sudo_allowed:
+        raise HTTPException(status_code=403, detail="shell access requires explicit permission")
+
+
 def build_workspace_router(
     database,
     current_user,
@@ -446,7 +462,7 @@ def build_workspace_router(
                 ] if group_ids else []
             add_audit(session, "member.role_updated", user, details={"network_id": network.id, "user_id": target_user_id, "role": request.role})
             await session.commit()
-        await revoke_devices(revoke_device_ids, "network membership permissions changed")
+        await revoke_devices(revoke_device_ids, "network membership permissions changed", revoke_agent=False)
         return {"user_id": target_user_id, "role": request.role}
 
     @router.put("/networks/{network_id}/members/{target_user_id}/sudo")
@@ -468,7 +484,7 @@ def build_workspace_router(
                 ] if group_ids else []
             add_audit(session, "member.sudo_updated", user, details={"network_id": network.id, "user_id": target_user_id, "allowed": request.allowed})
             await session.commit()
-        await revoke_devices(revoke_device_ids, "privileged access changed")
+        await revoke_devices(revoke_device_ids, "privileged access changed", revoke_agent=False)
         return {"user_id": target_user_id, "sudo_allowed": request.allowed}
 
     @router.delete("/networks/{network_id}/members/{target_user_id}")
@@ -491,7 +507,7 @@ def build_workspace_router(
             await session.delete(member)
             add_audit(session, "member.removed", user, details={"network_id": network.id, "user_id": target_user_id})
             await session.commit()
-        await revoke_devices(revoke_device_ids, "network membership revoked")
+        await revoke_devices(revoke_device_ids, "network membership revoked", revoke_agent=False)
         return {"removed": True}
 
     @router.post("/networks/{network_id}/transfer-ownership")

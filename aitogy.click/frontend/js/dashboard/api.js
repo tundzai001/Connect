@@ -10,6 +10,7 @@ const errorTranslations = [
     [/device not found/i, 'Không tìm thấy thiết bị.'],
     [/agent is not connected/i, 'Agent chưa kết nối kênh điều khiển. Vui lòng kiểm tra MQTT và thử lại.'],
     [/device control channel unavailable/i, 'Không gửi được lệnh tới agent. Vui lòng kiểm tra kết nối MQTT.'],
+    [/shell access requires explicit permission/i, 'Bạn chưa được cấp quyền mở shell. Hãy liên hệ quản trị viên dự án.'],
     [/device is already provisioned/i, 'Agent đã được thiết lập. Vui lòng làm mới danh sách thiết bị.'],
     [/command not found/i, 'Không tìm thấy trạng thái lệnh thiết lập.'],
     [/member not found/i, 'Không tìm thấy thành viên.'],
@@ -60,4 +61,28 @@ export async function api(path, options = {}) {
     }
     if (!response.ok) throw new Error(localizeError(body.detail || body.message, response.status));
     return body;
+}
+
+
+export async function waitForCommand(commandId, {timeoutMs = 65000} = {}) {
+    if (!commandId) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const command = await api(`/api/commands/${encodeURIComponent(commandId)}`, {
+            timeoutMs: Math.min(15000, deadline - Date.now()),
+        });
+        if (command.status === 'completed') return command;
+        const errors = {
+            failed: 'Agent không hoàn tất lệnh. Vui lòng kiểm tra agent và thử lại.',
+            unavailable: 'Không gửi được lệnh tới agent. Vui lòng kiểm tra kết nối.',
+            expired: 'Lệnh đã hết hạn. Bạn có thể gửi lại yêu cầu.',
+        };
+        if (errors[command.status]) {
+            const error = new Error(errors[command.status]);
+            error.terminal = true;
+            throw error;
+        }
+        await new Promise(resolve => window.setTimeout(resolve, Math.min(800, Math.max(0, deadline - Date.now()))));
+    }
+    throw new Error('Chưa nhận được xác nhận từ agent. Vui lòng kiểm tra lại trạng thái.');
 }

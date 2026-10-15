@@ -56,7 +56,7 @@ from .schemas import (
     TagsRequest,
 )
 from .turn import credentials as turn_credentials
-from .workspace_routes import build_workspace_router, require_device_role
+from .workspace_routes import build_workspace_router, require_device_role, require_shell_access
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         message_type = message.get("type", "event")
         payload = message.get("payload") or {}
         async with database.sessions() as session:
+            command = None
+            if message_type == "result":
+                command = await session.get(Command, message.get("command_id"))
+                if command is None or command.device_id != device_id:
+                    return
+                if command.status in {"completed", "failed"}:
+                    return  # QoS1 duplicates must not change a terminal result.
             device = await session.get(Device, device_id)
             if device is None:
                 device = Device(
@@ -247,13 +254,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 device.inventory_updated_at = utc_now()
             if message_type not in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
                 session.add(AgentEvent(device_id=device_id, event_type=message_type, payload=message))
-            command_id = message.get("command_id")
-            if command_id and message_type == "result":
-                command = await session.get(Command, command_id)
-                if command is not None and command.device_id == device_id:
-                    command.status = "completed" if payload.get("ok", True) else "failed"
-                    command.acknowledged_at = utc_now()
-                    command.result = payload
+            if command is not None:
+                succeeded = payload.get("ok") is True
+                command.status = "completed" if succeeded else "failed"
+                command.acknowledged_at = utc_now()
+                command.result = payload
+                if succeeded and command.command_type == "device.rename":
+                    device.name = str(command.payload.get("name") or device.name)[:160]
             await session.commit()
         if message_type == "signal":
             await signal_hub.broadcast(device_id, {"type": "signal", "payload": payload})
@@ -980,17 +987,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
             await require_device_role(session, device, user, settings.auth_enabled, "member")
-            device.name = name
-            add_audit(session, "device.renamed", user, device_id, {"name": name})
+            if not device.provisioned:
+                raise HTTPException(status_code=409, detail="device is not provisioned")
+            add_audit(session, "device.rename_requested", user, device_id, {"name": name})
             await session.commit()
-        try:
-            result = await dispatch_command(device_id, "device.rename", {"name": name}, 60, user)
-        except HTTPException:
-            raise
+        result = await dispatch_command(device_id, "device.rename", {"name": name}, 60, user)
         return {"device_id": device_id, "name": name, **result}
 
     @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED)
     async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
+        if request.type not in {"ping", "agent.info", "system.info"}:
+            raise HTTPException(status_code=400, detail="use the dedicated device operation endpoint")
         result = await dispatch_command(
             device_id,
             request.type,
@@ -1033,7 +1040,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             device = await session.get(Device, device_id)
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
-            await require_device_role(session, device, _user, settings.auth_enabled, "member")
+            await require_shell_access(session, device, _user, settings.auth_enabled)
             if device.status != "online":
                 raise HTTPException(status_code=503, detail="device is offline")
             session.add(
@@ -1143,7 +1150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     browser_user = await session.get(User, claims.get("sub"))
                     if browser_user is None:
                         raise ValueError("user not found")
-                    await require_device_role(session, device, browser_user, settings.auth_enabled, "member")
+                    await require_shell_access(session, device, browser_user, settings.auth_enabled)
                 remote_session = await session.scalar(
                     select(RemoteSession).where(
                         RemoteSession.id == remote_session_id,

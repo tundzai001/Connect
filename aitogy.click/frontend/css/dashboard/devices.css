@@ -443,6 +443,145 @@
 .table-footer { min-height: 60px; padding: 12px 20px; border-top-color: var(--dash-line); font-family: var(--sans); }
 .page-button { min-width: 32px; height: 32px; border-radius: 8px; }
 
+/* Devices page light theme */
+html[data-theme="light"] .devices-page::before {
+    background: radial-gradient(circle, rgba(15, 118, 110, .08), transparent 68%);
+}
+html[data-theme="light"] .devices-page .page-heading {
+    border-color: var(--dash-line);
+    background:
+        linear-gradient(110deg, rgba(230, 245, 243, .92), rgba(244, 248, 247, .98) 62%),
+        radial-gradient(circle at 91% 18%, rgba(15, 118, 110, .08), transparent 28%);
+    box-shadow: 0 14px 36px rgba(15, 42, 46, .08), inset 0 1px #ffffff;
+}
+html[data-theme="light"] .devices-page .page-heading::after {
+    border-color: rgba(15, 118, 110, .14);
+}
+html[data-theme="light"] .devices-page .page-heading h1 {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .devices-page .page-description {
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .devices-page .sync-label {
+    border-color: var(--dash-line);
+    background: rgba(15, 118, 110, .06);
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .devices-page .refresh-button {
+    border-color: var(--dash-line);
+    background: #ffffff;
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .devices-page .primary-button.compact-button {
+    box-shadow: 0 4px 14px rgba(15, 118, 110, .2);
+}
+html[data-theme="light"] .metric-card {
+    border-color: var(--dash-line);
+    background: #ffffff;
+    box-shadow: 0 4px 18px rgba(15, 42, 46, .06), inset 0 1px #ffffff;
+}
+html[data-theme="light"] .metric-card:hover {
+    border-color: var(--dash-line-strong);
+    background: var(--dash-surface-raised);
+}
+html[data-theme="light"] .metric-card-head {
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .metric-card-head i {
+    color: var(--dash-subtle);
+}
+html[data-theme="light"] .metric-value {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .metric-value-text {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .metric-note {
+    color: var(--dash-subtle);
+}
+html[data-theme="light"] .device-filters {
+    border-color: var(--dash-line);
+    background: rgba(238, 245, 244, .95);
+    box-shadow: 0 6px 20px rgba(15, 42, 46, .05);
+}
+html[data-theme="light"] .search-box {
+    border-color: var(--dash-line);
+    background: #ffffff;
+}
+html[data-theme="light"] .search-box input {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .search-box input::placeholder {
+    color: var(--dash-subtle);
+}
+html[data-theme="light"] .status-filter {
+    border-color: var(--dash-line);
+    background: #ffffff;
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .filter-field select {
+    border-color: var(--dash-line);
+    background: #ffffff;
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .device-table-card {
+    border-color: var(--dash-line);
+    background: #ffffff;
+    box-shadow: 0 14px 38px rgba(15, 42, 46, .08);
+}
+html[data-theme="light"] .device-table th {
+    border-bottom-color: var(--dash-line);
+    background: #f8faf9;
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .device-table td {
+    border-bottom-color: var(--dash-line);
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .device-table tbody tr:hover {
+    background: rgba(15, 118, 110, .04);
+}
+html[data-theme="light"] .device-icon {
+    border-color: rgba(15, 118, 110, .24);
+    background: rgba(15, 118, 110, .08);
+    color: var(--dash-teal);
+}
+html[data-theme="light"] .device-name {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .device-id,
+html[data-theme="light"] .version-label {
+    color: var(--dash-subtle);
+}
+html[data-theme="light"] .device-tag {
+    border-color: rgba(15, 118, 110, .18);
+    background: rgba(15, 118, 110, .06);
+    color: var(--dash-teal);
+}
+html[data-theme="light"] .device-version {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .health-mini {
+    border-color: var(--dash-line);
+    background: rgba(15, 118, 110, .04);
+}
+html[data-theme="light"] .health-mini strong {
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .table-footer {
+    border-top-color: var(--dash-line);
+    color: var(--dash-subtle);
+}
+html[data-theme="light"] .table-action {
+    border-color: var(--dash-line-strong);
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .table-action:hover {
+    border-color: var(--dash-teal);
+    color: var(--dash-teal);
+}
+
 @media (max-width: 1040px) {
     .devices-page .page-heading { align-items: flex-start; min-height: 0; }
     .devices-page .page-actions { align-self: flex-start; }

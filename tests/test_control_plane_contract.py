@@ -117,7 +117,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         view = (CLICK_ROOT / "frontend" / "js" / "dashboard" / "view.js").read_text(encoding="utf-8")
         self.assertNotIn("device.mqtt_connected ? '' : ' disabled'", devices)
         self.assertIn("waitForCommandCompletion", main)
-        self.assertIn("/api/commands/", main)
+        self.assertIn("/api/commands/", (CLICK_ROOT / "frontend/js/dashboard/api.js").read_text())
         self.assertIn("button.setAttribute('aria-busy', 'true')", main)
         self.assertIn("'aria-live': 'polite'", view)
 

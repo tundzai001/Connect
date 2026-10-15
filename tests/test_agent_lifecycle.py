@@ -1,0 +1,146 @@
+import asyncio
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from agent.agent import Agent, AitogyWebSocketControl
+
+
+class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_replacement_stops_without_revoking_credentials(self):
+        agent = Agent.__new__(Agent)
+        agent._stop = asyncio.Event()
+        agent._revoke_local_credentials = AsyncMock()
+        await agent._handle_ws_message({"type": "disconnect", "reason": "replaced"})
+        self.assertTrue(agent._stop.is_set())
+        agent._revoke_local_credentials.assert_not_awaited()
+        await agent._handle_ws_message({"type": "disconnect", "reason": "revoked"})
+        agent._revoke_local_credentials.assert_awaited_once()
+
+    async def test_shutdown_without_websocket_still_cleans_up_mqtt_and_shells(self):
+        agent = Agent.__new__(Agent)
+        agent._stop = asyncio.Event()
+        agent._stop.set()
+        agent.provisioned = True
+        agent._mqtt = Mock()
+        agent._ws = None
+        agent._ws_task = None
+        agent._start_websocket = Mock()
+        agent._heartbeat_loop = AsyncMock()
+        agent._webrtc = SimpleNamespace(close=AsyncMock())
+        agent._shells = {"session": Mock()}
+        agent._close_shell = AsyncMock()
+        with patch.object(asyncio.get_running_loop(), "add_signal_handler"):
+            await agent.run()
+        agent._mqtt.disconnect.assert_called_once()
+        agent._mqtt.loop_stop.assert_called_once()
+        agent._close_shell.assert_awaited_once_with("session")
+        agent._webrtc.close.assert_awaited_once()
+
+    async def test_restart_joins_old_websocket_task(self):
+        agent = Agent.__new__(Agent)
+        started = asyncio.Event()
+        finished = asyncio.Event()
+
+        async def old_connection():
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                finished.set()
+
+        agent._ws = SimpleNamespace(close=AsyncMock())
+        previous = agent._ws
+        agent._ws_task = asyncio.create_task(old_connection())
+        task = agent._ws_task
+        agent._start_websocket = Mock()
+        await started.wait()
+        await agent._restart_websocket()
+        self.assertTrue(task.done())
+        self.assertTrue(finished.is_set())
+        previous.close.assert_awaited_once()
+        agent._start_websocket.assert_called_once()
+
+    async def test_cancelling_websocket_joins_both_io_tasks(self):
+        control = AitogyWebSocketControl("wss://fixture", AsyncMock())
+        started = [asyncio.Event(), asyncio.Event()]
+        finished = [asyncio.Event(), asyncio.Event()]
+
+        async def io_task(index):
+            try:
+                started[index].set()
+                await asyncio.Event().wait()
+            finally:
+                finished[index].set()
+
+        control._send_loop = lambda socket: io_task(0)
+        control._receive_loop = lambda socket: io_task(1)
+        context = SimpleNamespace()
+
+        class SocketContext:
+            async def __aenter__(self):
+                return context
+
+            async def __aexit__(self, *args):
+                return False
+
+        with patch("agent.agent.websockets", SimpleNamespace(connect=lambda *args, **kwargs: SocketContext())):
+            task = asyncio.create_task(control.run())
+            await asyncio.gather(*(event.wait() for event in started))
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertTrue(all(event.is_set() for event in finished))
+        self.assertFalse(control.connected)
+
+    async def test_close_interrupts_reconnect_backoff(self):
+        control = AitogyWebSocketControl("wss://fixture", AsyncMock())
+        attempted = asyncio.Event()
+
+        def unavailable(*args, **kwargs):
+            attempted.set()
+            raise OSError("offline")
+
+        with patch("agent.agent.websockets", SimpleNamespace(connect=unavailable)):
+            task = asyncio.create_task(control.run())
+            await attempted.wait()
+            await control.close()
+            await asyncio.wait_for(task, timeout=0.2)
+
+    async def test_persistence_failure_reports_failed_command_and_restores_memory(self):
+        agent = Agent.__new__(Agent)
+        agent.device_name = "Old name"
+        agent.device_token = "token"
+        agent.command_signing_key = "key"
+        agent.provisioned = True
+        agent._journal = SimpleNamespace(seen=lambda command_id: False, add=Mock())
+        agent._save_state = Mock(side_effect=OSError("disk full"))
+        agent._send_command_result = AsyncMock()
+        with patch("agent.agent._verify_command", return_value=True), self.assertLogs("agent", level="ERROR"):
+            await agent._handle_command({"command_id": "one", "command_type": "device.rename", "payload": {"name": "New name"}}, "mqtt")
+        self.assertEqual(agent.device_name, "Old name")
+        result = agent._send_command_result.await_args.args[1]
+        self.assertFalse(result["ok"])
+        self.assertIn("disk space", result["error"])
+
+    async def test_revocation_still_closes_sessions_when_disk_cannot_be_updated(self):
+        agent = Agent.__new__(Agent)
+        agent._save_state = Mock(side_effect=OSError("read-only filesystem"))
+        agent._webrtc = SimpleNamespace(close=AsyncMock())
+        agent._shells = {"one": Mock()}
+        agent._close_shell = AsyncMock()
+        agent._stop = asyncio.Event()
+        with self.assertLogs("agent", level="ERROR"):
+            await agent._revoke_local_credentials()
+        self.assertEqual(agent.device_token, "")
+        self.assertEqual(agent.command_signing_key, "")
+        self.assertFalse(agent.provisioned)
+        agent._close_shell.assert_awaited_once_with("one")
+        self.assertTrue(agent._stop.is_set())
+
+
+if __name__ == "__main__":
+    unittest.main()

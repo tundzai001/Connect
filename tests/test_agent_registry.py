@@ -28,6 +28,20 @@ class AgentRegistryTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_full_outbox_is_bounded_and_disconnect_takes_priority(self):
+        async def scenario():
+            registry = AgentRegistry()
+            connection = AgentConnection("pi")
+            await registry.register(connection)
+            for _ in range(connection.outbox.maxsize):
+                self.assertTrue(await registry.send("pi", {"type": "command"}))
+            self.assertFalse(await registry.send("pi", {"type": "command"}))
+            self.assertEqual(connection.outbox.qsize(), 256)
+            self.assertTrue(await registry.disconnect("pi", "revoked"))
+            self.assertEqual(connection.outbox.qsize(), 1)
+            self.assertEqual(await connection.outbox.get(), {"type": "disconnect", "reason": "revoked"})
+        asyncio.run(scenario())
+
 
 if __name__ == "__main__":
     unittest.main()

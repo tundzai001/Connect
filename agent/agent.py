@@ -427,7 +427,7 @@ class AitogyWebSocketControl:
     def __init__(self, url: str, on_message: MessageHandler) -> None:
         self.url = url
         self.on_message = on_message
-        self._outbox: asyncio.Queue[dict] = asyncio.Queue()
+        self._outbox: asyncio.Queue[dict] = asyncio.Queue(maxsize=256)
         self._stop = asyncio.Event()
         self.connected = False
         self._socket = None
@@ -459,13 +459,16 @@ class AitogyWebSocketControl:
                     delay = 1
                     sender = asyncio.create_task(self._send_loop(socket_connection))
                     receiver = asyncio.create_task(self._receive_loop(socket_connection))
-                    done, pending = await asyncio.wait(
-                        {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
-                    )
-                    for task in pending:
-                        task.cancel()
-                    for task in done:
-                        task.result()
+                    try:
+                        done, _ = await asyncio.wait(
+                            {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        for task in done:
+                            task.result()
+                    finally:
+                        sender.cancel()
+                        receiver.cancel()
+                        await asyncio.gather(sender, receiver, return_exceptions=True)
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # pragma: no cover - network dependent
@@ -474,7 +477,10 @@ class AitogyWebSocketControl:
                 self.connected = False
                 self._socket = None
             if not self._stop.is_set():
-                await asyncio.sleep(delay)
+                try:
+                    await asyncio.wait_for(self._stop.wait(), timeout=delay)
+                except asyncio.TimeoutError:
+                    pass
                 delay = min(delay * 2, 30)
 
     async def _send_loop(self, socket_connection) -> None:
@@ -674,6 +680,7 @@ class Agent:
             int(os.getenv("AITOGY_TURN_TTL_SECONDS", "3600")),
         )
         self._mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"agent-{self.device_id}")
+        self._mqtt.max_queued_messages_set(256)
         self._mqtt.enable_logger(logger)
         self._mqtt.reconnect_delay_set(min_delay=1, max_delay=30)
         self._mqtt.on_connect = self._on_mqtt_connect
@@ -768,10 +775,14 @@ class Agent:
 
     async def _restart_websocket(self) -> None:
         previous = self._ws
+        previous_task = self._ws_task
         self._ws = None
         self._ws_task = None
         if previous is not None:
             await previous.close()
+        if previous_task is not None:
+            previous_task.cancel()
+            await asyncio.gather(previous_task, return_exceptions=True)
         self._start_websocket()
 
     def _ws_url(self) -> str:
@@ -806,10 +817,10 @@ class Agent:
         try:
             await self._stop.wait()
         finally:
-            if self._ws_task:
-                self._ws_task.cancel()
-            heartbeat_task.cancel()
-            await asyncio.gather(self._ws_task, heartbeat_task, return_exceptions=True)
+            tasks = [task for task in (self._ws_task, heartbeat_task) if task is not None]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await self._webrtc.close()
             for session_id in list(self._shells):
                 await self._close_shell(session_id)
@@ -895,6 +906,11 @@ class Agent:
         elif message.get("type") == "command":
             await self._handle_command(message, "websocket")
         elif message.get("type") == "disconnect":
+            if message.get("reason") == "replaced":
+                # Another connection owns this identity; replacement is not revocation.
+                logger.warning("Agent connection replaced; stopping without deleting credentials")
+                self._stop.set()
+                return
             logger.warning("Control plane revoked this agent session: %s", message.get("reason", "unknown"))
             await self._revoke_local_credentials()
         elif message.get("type") == "tunnel_open":
@@ -912,7 +928,10 @@ class Agent:
         self.device_token = ""
         self.command_signing_key = ""
         self.provisioned = False
-        self._save_state()
+        try:
+            self._save_state()
+        except OSError:
+            logger.exception("Could not clear credentials on disk; agent is stopping")
         await self._webrtc.close()
         for session_id in list(self._shells):
             await self._close_shell(session_id)
@@ -996,10 +1015,23 @@ class Agent:
         except (UnicodeDecodeError, json.JSONDecodeError):
             logger.warning("Ignoring malformed MQTT message")
             return
-        if self._loop is not None:
-            asyncio.run_coroutine_threadsafe(
+        if not isinstance(payload, dict) or not isinstance(payload.get("payload", {}), dict):
+            logger.warning("Ignoring MQTT message with invalid envelope")
+            return
+        if self._loop is not None and not self._loop.is_closed():
+            future = asyncio.run_coroutine_threadsafe(
                 self._handle_transport_message(payload), self._loop
             )
+            future.add_done_callback(self._observe_transport_callback)
+
+    @staticmethod
+    def _observe_transport_callback(future) -> None:
+        if future.cancelled():
+            return
+        try:
+            future.result()
+        except Exception:
+            logger.exception("Agent command handling failed")
 
     async def _handle_transport_message(self, message: dict) -> None:
         if message.get("device_id") not in {None, self.device_id}:
@@ -1037,42 +1069,47 @@ class Agent:
             )
             return
         self._journal.add(command_id)
-        if command_type in {"device.provision", "provision_device"}:
-            name = str(payload.get("name") or "").strip()
-            token = str(payload.get("device_token") or payload.get("token") or "").strip()
-            command_signing_key = str(payload.get("command_signing_key") or "").strip()
-            if not name or len(token) < 32 or not command_signing_key:
-                result = {"ok": False, "error": "name, device token and command key are required"}
-            else:
-                self.device_name = name[:160]
-                self.device_token = token
-                self.command_signing_key = command_signing_key
-                self.provisioned = True
-                self._save_state()
-                await self._restart_websocket()
-                result = {"ok": True, "name": self.device_name, "provisioned": True}
-        elif command_type == "device.revoke":
-            result = {"ok": True, "revoked": True}
-            await self._send_command_result(command_id, result, transport)
+        if command_type == "device.revoke":
             await self._revoke_local_credentials()
+            await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
             return
-        elif command_type == "device.rename":
-            name = str(payload.get("name") or "").strip()
-            if not self.provisioned or not name:
-                result = {"ok": False, "error": "device is not provisioned"}
+        previous_state = (self.device_name, self.device_token, self.command_signing_key, self.provisioned)
+        try:
+            if command_type in {"device.provision", "provision_device"}:
+                name = str(payload.get("name") or "").strip()
+                token = str(payload.get("device_token") or payload.get("token") or "").strip()
+                command_signing_key = str(payload.get("command_signing_key") or "").strip()
+                if not name or len(token) < 32 or not command_signing_key:
+                    result = {"ok": False, "error": "name, device token and command key are required"}
+                else:
+                    self.device_name = name[:160]
+                    self.device_token = token
+                    self.command_signing_key = command_signing_key
+                    self.provisioned = True
+                    self._save_state()
+                    await self._restart_websocket()
+                    result = {"ok": True, "name": self.device_name, "provisioned": True}
+            elif command_type == "device.rename":
+                name = str(payload.get("name") or "").strip()
+                if not self.provisioned or not name:
+                    result = {"ok": False, "error": "device is not provisioned"}
+                else:
+                    self.device_name = name[:160]
+                    self._save_state()
+                    result = {"ok": True, "name": self.device_name}
+            elif command_type in {"agent.info", "system.info"}:
+                result = {"ok": True, **self._inventory()}
+            elif command_type == "webrtc.signal":
+                await self._handle_signal(payload, transport)
+                result = {"ok": True}
+            elif command_type == "ping":
+                result = {"ok": True, "pong": int(time.time())}
             else:
-                self.device_name = name[:160]
-                self._save_state()
-                result = {"ok": True, "name": self.device_name}
-        elif command_type in {"agent.info", "system.info"}:
-            result = {"ok": True, **self._inventory()}
-        elif command_type == "webrtc.signal":
-            await self._handle_signal(payload, transport)
-            result = {"ok": True}
-        elif command_type == "ping":
-            result = {"ok": True, "pong": int(time.time())}
-        else:
-            result = {"ok": False, "error": "unsupported command"}
+                result = {"ok": False, "error": "unsupported command"}
+        except OSError:
+            self.device_name, self.device_token, self.command_signing_key, self.provisioned = previous_state
+            logger.exception("Could not persist agent command state")
+            result = {"ok": False, "error": "could not persist agent state; check disk space and permissions"}
         await self._send_command_result(command_id, result, transport)
 
     async def _send_command_result(

@@ -193,13 +193,60 @@ export async function setInitialView(loadAudit) {
 }
 
 window.addEventListener('popstate', (e) => {
-    const view = e.state?.view || viewForPath[location.pathname] || 'overview';
-    switchView(view);
+    const targetView = e.state?.view || viewForPath[location.pathname] || 'overview';
+    const isManagementRoute = location.pathname === '/management';
+    const isManagementView = ['projects', 'users', 'audit'].includes(targetView);
+    if (isManagementRoute !== isManagementView) {
+        window.location.reload();
+        return;
+    }
+    switchView(targetView);
 });
 
 export function renderAdminWorkspace() {
     renderProjects();
     projectOptions();
+}
+
+export async function updateMemberPermission(event) {
+    const control = event.target;
+    const roleChange = control.matches('[data-member-role]');
+    const shellChange = control.matches('[data-member-sudo]');
+    if ((!roleChange && !shellChange) || control.disabled) return;
+    const projectId = $('#userProjectSelect')?.value;
+    if (!projectId) return;
+    const previous = roleChange
+        ? [...control.options].find(option => option.defaultSelected)?.value
+        : control.defaultChecked;
+    let message = $('#memberError');
+    if (!message) {
+        message = document.createElement('p');
+        message.id = 'memberError';
+        message.className = 'form-message';
+        message.setAttribute('role', 'alert');
+        $('#memberList').before(message);
+    }
+    message.hidden = true;
+    control.disabled = true;
+    control.setAttribute('aria-busy', 'true');
+    let saved = false;
+    try {
+        const userId = roleChange ? control.dataset.memberRole : control.dataset.memberSudo;
+        await api(`/api/networks/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}${shellChange ? '/sudo' : ''}`, {
+            method: roleChange ? 'PATCH' : 'PUT',
+            body: JSON.stringify(roleChange ? {role: control.value} : {allowed: control.checked}),
+        });
+        saved = true;
+    } catch (error) {
+        if (roleChange) control.value = previous;
+        else control.checked = previous;
+        message.textContent = `Không lưu được quyền: ${error.message}`;
+        message.hidden = false;
+    } finally {
+        control.disabled = false;
+        control.removeAttribute('aria-busy');
+    }
+    if (saved) await loadUsers();
 }
 
 export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
@@ -403,9 +450,5 @@ export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
             await loadUsers();
         } catch (error) { message.textContent = error.message; message.hidden = false; }
     });
-    document.addEventListener('change', async (event) => {
-        const projectId = $('#userProjectSelect')?.value;
-        if (event.target.matches('[data-member-role]')) await api(`/api/networks/${encodeURIComponent(projectId)}/members/${encodeURIComponent(event.target.dataset.memberRole)}`, {method: 'PATCH', body: JSON.stringify({role: event.target.value})});
-        if (event.target.matches('[data-member-sudo]')) await api(`/api/networks/${encodeURIComponent(projectId)}/members/${encodeURIComponent(event.target.dataset.memberSudo)}/sudo`, {method: 'PUT', body: JSON.stringify({allowed: event.target.checked})});
-    });
+    document.addEventListener('change', updateMemberPermission);
 }

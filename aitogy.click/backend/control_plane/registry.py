@@ -7,12 +7,18 @@ from typing import Any
 @dataclass
 class AgentConnection:
     device_id: str
-    outbox: asyncio.Queue[dict[str, Any]] = field(default_factory=asyncio.Queue)
+    outbox: asyncio.Queue[dict[str, Any]] = field(default_factory=lambda: asyncio.Queue(maxsize=256))
     connected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     last_seen: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     async def send(self, message: dict[str, Any]) -> None:
-        await self.outbox.put(message)
+        self.outbox.put_nowait(message)
+
+    async def close(self, reason: str) -> None:
+        # A disconnect supersedes buffered traffic and must not wait behind it.
+        while not self.outbox.empty():
+            self.outbox.get_nowait()
+        await self.send({"type": "disconnect", "reason": reason})
 
     def touch(self) -> None:
         self.last_seen = datetime.now(timezone.utc)
@@ -32,7 +38,7 @@ class AgentRegistry:
             previous = self._connections.get(connection.device_id)
             self._connections[connection.device_id] = connection
         if previous is not None and previous is not connection:
-            await previous.send({"type": "disconnect", "reason": "replaced"})
+            await previous.close("replaced")
 
     async def unregister(self, connection: AgentConnection) -> bool:
         async with self._lock:
@@ -49,7 +55,10 @@ class AgentRegistry:
         connection = await self.get(device_id)
         if connection is None:
             return False
-        await connection.send(message)
+        try:
+            await connection.send(message)
+        except asyncio.QueueFull:
+            return False
         return True
 
     async def disconnect(self, device_id: str, reason: str = "revoked") -> bool:
@@ -57,7 +66,7 @@ class AgentRegistry:
         connection = await self.get(device_id)
         if connection is None:
             return False
-        await connection.send({"type": "disconnect", "reason": reason})
+        await connection.close(reason)
         return True
 
     async def snapshot(self) -> list[dict[str, Any]]:

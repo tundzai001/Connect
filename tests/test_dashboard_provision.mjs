@@ -5,6 +5,8 @@ import test from 'node:test';
 const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/^bootDashboard\(\).*;$/m, '');
+const apiSource = await readFile(new URL('../aitogy.click/frontend/js/dashboard/api.js', import.meta.url), 'utf8');
+const waiter = apiSource.slice(apiSource.indexOf('export async function waitForCommand')).replace('export ', '');
 let run = 0;
 
 async function scenario(api) {
@@ -23,7 +25,7 @@ async function scenario(api) {
     let now = 0;
     globalThis.provisionHarness = {api, state, node, now: () => now};
     globalThis.window = {setTimeout: (callback, milliseconds) => { now += milliseconds; queueMicrotask(callback); }};
-    const moduleSource = `const {api, state, node: $, now} = globalThis.provisionHarness; const Date = {now};\n${source}\nrefresh = async () => {}; export {submitProvision, closeProvision, openProvision}; // ${run++}`;
+    const moduleSource = `const {api, state, node: $, now} = globalThis.provisionHarness; const Date = {now};\n${waiter}\n${source}\nrefresh = async () => {}; export {submitProvision, closeProvision, openProvision}; // ${run++}`;
     const actions = await import(`data:text/javascript;base64,${Buffer.from(moduleSource).toString('base64')}`);
     return {node, state, ...actions, submit: () => actions.submitProvision({preventDefault() {}})};
 }

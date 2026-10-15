@@ -2,7 +2,10 @@ from datetime import datetime, timedelta, timezone
 import secrets
 
 import bcrypt
-import jwt
+try:
+    from jose import jwt
+except ImportError:
+    import jwt
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 

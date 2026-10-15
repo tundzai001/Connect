@@ -23,6 +23,7 @@ class MqttControl:
         self._connected = False
         self._event_count = 0
         self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=settings.mqtt_client_id)
+        self._client.max_queued_messages_set(256)
         self._client.enable_logger(logger)
         self._client.reconnect_delay_set(min_delay=1, max_delay=30)
         self._client.on_connect = self._on_connect
@@ -110,7 +111,7 @@ class MqttControl:
         future.add_done_callback(self._observe_callback)
 
     def _on_message(self, client, userdata, message) -> None:
-        if self._loop is None:
+        if self._loop is None or self._loop.is_closed():
             return
         prefix = f"{self.settings.mqtt_topic_prefix}/"
         if not message.topic.startswith(prefix) or not message.topic.endswith("/events"):
@@ -121,6 +122,9 @@ class MqttControl:
         except (UnicodeDecodeError, json.JSONDecodeError):
             logger.warning("Ignoring invalid MQTT event from %s", device_id)
             return
+        if not device_id or "/" in device_id or not isinstance(payload, dict) or not isinstance(payload.get("payload", {}), dict):
+            logger.warning("Ignoring MQTT event with invalid envelope from %s", device_id)
+            return
         if self._event_count == 0:
             logger.info("MQTT event stream active for %s", device_id)
         self._event_count += 1
@@ -129,6 +133,8 @@ class MqttControl:
 
     @staticmethod
     def _observe_callback(future) -> None:
+        if future.cancelled():
+            return
         try:
             future.result()
         except asyncio.CancelledError:

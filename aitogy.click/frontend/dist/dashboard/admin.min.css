@@ -1,4 +1,3 @@
-.dashboard-nav { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(11, 25, 25, .72); }
 .management-tabs { display: flex; align-items: center; gap: 4px; width: max-content; padding: 4px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(11, 25, 25, .72); }
 .management-tabs .nav-button { min-height: 38px; }
 .management-main { width: 100%; max-width: none; margin: 0; padding: 0; }
@@ -34,10 +33,9 @@
 .management-content .project-list { gap: 8px; padding: 10px; }
 .management-content .cluster-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 16px 20px 20px; }
 .management-content .cluster-item { min-height: 142px; padding: 16px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(6, 16, 16, .42); }
-.management-content .users-grid { grid-template-columns: minmax(440px, 1.3fr) minmax(300px, .7fr); }
-.nav-button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 7px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); }
-.nav-button:hover { color: var(--dash-ink); }
-.nav-button.is-active { background: rgba(94, 234, 212, .13); color: var(--dash-teal); }
+.management-tabs .nav-button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 7px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); }
+.management-tabs .nav-button:hover { color: var(--dash-ink); }
+.management-tabs .nav-button.is-active { background: rgba(94, 234, 212, .13); color: var(--dash-teal); }
 .dashboard-view { display: grid; gap: 20px; }
 .dashboard-view[hidden] { display: none; }
 .admin-grid { display: grid; grid-template-columns: minmax(320px, .8fr) minmax(420px, 1.2fr); gap: 18px; align-items: start; }
@@ -113,13 +111,13 @@
 @media (max-width: 1040px) {
     .header-main { flex-wrap: wrap; padding-block: 12px; }
     .dashboard-nav { order: 3; width: 100%; }
-    .nav-button { flex: 1; justify-content: center; }
+    .dashboard-nav .nav-button { flex: 1; justify-content: center; }
     .admin-grid, .users-grid { grid-template-columns: 1fr; }
     .management-sidebar { flex-basis: 190px; }
     .management-content .cluster-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
-    .nav-button span { display: none; }
+    .dashboard-nav .nav-button span { display: none; }
     .account-email, .header-health { display: none; }
     .member-item { grid-template-columns: 34px 1fr; }
     .member-controls { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
@@ -145,4 +143,60 @@
     .inline-form { align-items: stretch; flex-direction: column; }
     .inline-form .secondary-button { width: 100%; }
     .settings-actions .danger-button { margin-right: 0; }
+}
+
+/* Light theme overrides for management workspace */
+html[data-theme="light"] .management-sidebar {
+    background: #ffffff;
+    border-right-color: var(--dash-line);
+}
+html[data-theme="light"] .management-topbar {
+    background: rgba(255, 255, 255, .92);
+    border-bottom-color: var(--dash-line);
+}
+html[data-theme="light"] .management-nav-item:hover {
+    border-color: var(--dash-line);
+    background: rgba(15, 118, 110, .04);
+}
+html[data-theme="light"] .management-nav-item.is-active {
+    border-color: rgba(15, 118, 110, .35);
+    background: rgba(15, 118, 110, .08);
+    color: var(--dash-teal);
+}
+html[data-theme="light"] .project-item {
+    background: #ffffff;
+    border-color: var(--dash-line);
+}
+html[data-theme="light"] .project-item:hover {
+    border-color: var(--dash-line-strong);
+    background: rgba(15, 118, 110, .03);
+}
+html[data-theme="light"] .management-content .cluster-item {
+    background: #ffffff;
+    border-color: var(--dash-line);
+}
+html[data-theme="light"] .project-action-button {
+    background: #ffffff;
+    border-color: var(--dash-line);
+    color: var(--dash-muted);
+}
+html[data-theme="light"] .project-action-button:hover {
+    border-color: var(--dash-teal);
+    color: var(--dash-teal);
+}
+html[data-theme="light"] .project-item-icon,
+html[data-theme="light"] .cluster-icon {
+    border-color: rgba(15, 118, 110, .2);
+    background: rgba(15, 118, 110, .06);
+    color: var(--dash-teal);
+}
+html[data-theme="light"] .operations-strip {
+    background: #ffffff;
+    border-color: var(--dash-line);
+    box-shadow: 0 4px 16px rgba(15, 42, 46, .05);
+}
+html[data-theme="light"] .admin-card {
+    background: #ffffff;
+    border-color: var(--dash-line);
+    box-shadow: 0 8px 28px rgba(15, 42, 46, .06);
 }

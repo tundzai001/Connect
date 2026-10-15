@@ -105,13 +105,24 @@ html[data-theme="light"] .dashboard-nav {
     transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 .nav-button:hover { color: var(--dash-ink); }
+.dashboard-nav .nav-button:hover:not(.is-active) {
+    background: rgba(94, 224, 194, .08);
+    color: var(--dash-ink);
+}
+html[data-theme="light"] .dashboard-nav .nav-button:hover:not(.is-active) {
+    background: rgba(15, 118, 110, .08);
+    color: var(--dash-ink);
+}
+.dashboard-nav .nav-button.is-active,
 .nav-button.is-active {
     background: var(--dash-teal); color: #05221f;
-    box-shadow: 0 5px 16px rgba(94, 224, 194, .16);
+    box-shadow: 0 4px 14px rgba(94, 224, 194, .25);
 }
+html[data-theme="light"] .dashboard-nav .nav-button.is-active,
 html[data-theme="light"] .nav-button.is-active {
+    background: var(--dash-teal);
     color: #ffffff;
-    box-shadow: 0 4px 14px rgba(15, 118, 110, .2);
+    box-shadow: 0 4px 14px rgba(15, 118, 110, .25);
 }
 
 .header-tools, .account-controls, .header-health { display: flex; align-items: center; }

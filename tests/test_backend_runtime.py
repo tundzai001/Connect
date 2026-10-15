@@ -102,7 +102,7 @@ class AgentTelemetryTests(unittest.TestCase):
         self.strip = Mock(side_effect=lambda value: value)
         self.record = load_runtime_function("record_agent_message", {
             "Any": Any, "database": self.database, "Device": Mock(),
-            "AgentEvent": Mock(), "_strip_nul": self.strip,
+            "AgentEvent": Mock(), "Command": Mock(), "_strip_nul": self.strip,
             "utc_now": lambda: datetime.now(timezone.utc),
         })
 
@@ -198,6 +198,44 @@ class AgentTelemetryTests(unittest.TestCase):
         token_hash.assert_not_called()
         dispatch.assert_not_awaited()
         self.session.commit.assert_not_awaited()
+
+
+    def test_unknown_result_and_result_for_another_device_do_not_change_presence(self):
+        for command in (None, SimpleNamespace(device_id="another-pi", status="sent")):
+            with self.subTest(command=command):
+                self.session.get.return_value = command
+                asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": True, "provisioned": False}}, "mqtt"))
+                self.assertTrue(self.device.provisioned)
+                self.session.commit.assert_not_awaited()
+
+    def test_terminal_results_cannot_be_overwritten_by_duplicates(self):
+        command = SimpleNamespace(device_id="pi-office", status="completed")
+        self.session.get.return_value = command
+        asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": False}}, "mqtt"))
+        self.assertEqual(command.status, "completed")
+        self.session.commit.assert_not_awaited()
+
+    def test_rename_is_committed_from_ack_and_missing_ok_is_not_success(self):
+        for ok in (True, None):
+            with self.subTest(ok=ok):
+                self.device.name = "Old name"
+                command = SimpleNamespace(device_id="pi-office", status="sent", command_type="device.rename", payload={"name": "New name"})
+                self.session.get.side_effect = [command, self.device]
+                asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": ok}}, "mqtt"))
+                self.assertEqual(command.status, "completed" if ok is True else "failed")
+                self.assertEqual(self.device.name, "New name" if ok is True else "Old name")
+
+    def test_generic_commands_cannot_bypass_sensitive_operation_permissions(self):
+        dispatch = AsyncMock()
+        send = load_runtime_function("send_command", {
+            "CommandRequest": Mock(), "Any": Any, "Depends": lambda value: None,
+            "current_user": Mock(), "HTTPException": HTTPException, "dispatch_command": dispatch,
+        })
+        for command_type in ("device.provision", "device.revoke", "device.rename", "webrtc.signal", "unknown"):
+            with self.subTest(command=command_type), self.assertRaises(HTTPException) as error:
+                asyncio.run(send("pi", SimpleNamespace(type=command_type), Mock()))
+            self.assertEqual(error.exception.status_code, 400)
+        dispatch.assert_not_awaited()
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ import sys
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = PROJECT_ROOT / "frontend"
 DIST = FRONTEND / "dist"
-MODULE_IMPORT = re.compile(r"(from\s+['\"]\./[^'\"]+)\.js(['\"])")
+STATIC_IMPORT = re.compile(r"(from\s+['\"]\./[^'\"]+)\.js(['\"])")
+DYNAMIC_IMPORT = re.compile(r"(import\s*\(\s*['\"]\./[^'\"]+)\.js(['\"]\s*\))")
 
 
 def find_esbuild() -> str | None:
@@ -171,7 +172,9 @@ def main() -> None:
                     target = target.with_name(f"{source.stem}.min.js")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if source.suffix == ".js":
-                    content = MODULE_IMPORT.sub(r"\1.min.js\2", source.read_text(encoding="utf-8"))
+                    content = source.read_text(encoding="utf-8")
+                    content = STATIC_IMPORT.sub(r"\1.min.js\2", content)
+                    content = DYNAMIC_IMPORT.sub(r"\1.min.js\2", content)
                     target.write_text(content, encoding="utf-8")
                 else:
                     shutil.copy2(source, target)
