@@ -494,7 +494,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "stations": counts,
             "devices": counts,
             "brand": "Aitogy",
-            "product": "Monitoring & Control",
+            "product": "Aitogy Connect",
             "updated_at": now.isoformat().replace("+00:00", "Z"),
         }
 

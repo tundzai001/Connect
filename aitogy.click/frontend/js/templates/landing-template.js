@@ -1,136 +1,140 @@
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>';
 const dashboard = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
-const map = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z M9 3v15M15 6v15"/></svg>';
+const terminal = '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>';
 
 export function renderLandingTemplate(logoUrl = '/assets/aitogy.png') {
     return `
     <a class="skip-link" href="#main">Bỏ qua đến nội dung chính</a>
     <header class="site-header"><div class="header-inner">
-        <a class="brand" href="/" aria-label="Aitogy Monitoring — Trang chủ">
+        <a class="brand" href="/" aria-label="Aitogy Connect — Trang chủ">
             <span class="brand-plate"><img src="${logoUrl}" width="759" height="329" alt="Aitogy"></span>
             <span class="brand-rule" aria-hidden="true"></span>
-            <span class="brand-product"><strong>Monitoring</strong><small>Quan trắc</small></span>
+            <span class="brand-product"><strong>Connect</strong><small>Điều khiển từ xa</small></span>
         </a>
         <nav class="desktop-nav" aria-label="Điều hướng chính">
             <a href="/" aria-current="page">Trang chủ</a>
             <a href="/about">Giới thiệu</a>
-            <a href="/management">Dashboard</a>
-            <a href="/map">Bản đồ</a>
+            <a href="/devices">Thiết bị</a>
+            <a href="/dashboard">Dashboard</a>
         </nav>
         <div class="header-actions">
             <button class="icon-button theme-switch" id="theme-toggle" type="button" aria-label="Chuyển giao diện tối" aria-pressed="false">
                 <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.6A8.6 8.6 0 0 1 8.4 3.8 8.6 8.6 0 1 0 20.2 15.6Z"/></svg>
                 <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
             </button>
-            <a class="button button-ghost login-link" id="auth-link" href="/login?return_to=%2Fmap">Tài khoản</a>
-            <a class="button button-primary header-cta" href="/map">Mở bản đồ ${arrow}</a>
+            <a class="button button-ghost login-link" id="auth-link" href="/login?next=%2Fdashboard">Tài khoản</a>
+            <a class="button button-primary header-cta" href="/dashboard">Vào Dashboard ${arrow}</a>
             <button class="menu-button" id="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Mở trình đơn"><span></span><span></span><span></span></button>
         </div>
         <nav class="mobile-menu" id="mobile-menu" aria-label="Điều hướng di động" hidden>
             <a href="/" aria-current="page">Trang chủ</a>
             <a href="/about">Giới thiệu</a>
-            <a href="/management">Dashboard</a>
-            <a href="/map">Bản đồ</a>
-            <a id="mobile-auth-link" href="/login?return_to=%2Fmap">Tài khoản</a>
+            <a href="/devices">Thiết bị</a>
+            <a href="/dashboard">Dashboard</a>
+            <a id="mobile-auth-link" href="/login?next=%2Fdashboard">Tài khoản</a>
         </nav>
     </div></header>
     <main id="main">
         <section class="hero" aria-labelledby="hero-title">
             <div class="hero-copy">
-                <p class="eyebrow">AITOGY MONITORING <span class="eyebrow-rule" aria-hidden="true"></span> HẠ TẦNG DỮ LIỆU</p>
-                <h1 id="hero-title">Hệ thống quan trắc.<br><span>Hiểu rõ từng biến động.</span></h1>
-                <p class="hero-lead">Dữ liệu từ các trạm quan trắc được kết nối trên một bản đồ — để bạn nắm tình trạng công trình và môi trường ngay khi cần.</p>
-                <div class="hero-capabilities" aria-label="Lĩnh vực quan trắc">
-                    <span>Đập &amp; hồ chứa</span>
-                    <span>Công trình</span>
-                    <span>Môi trường</span>
+                <p class="eyebrow">AITOGY CONNECT <span class="eyebrow-rule" aria-hidden="true"></span> ĐIỀU KHIỂN &amp; QUẢN TRỊ TỪ XA</p>
+                <h1 id="hero-title">Quản lý thiết bị Linux từ xa.<br><span>Kết nối trực tiếp, không cần mở port.</span></h1>
+                <p class="hero-lead">Tương tự Raspberry Pi Connect — mở WebRTC terminal trực tiếp trong trình duyệt, theo dõi tài nguyên phần cứng và điều khiển fleet thiết bị Linux an toàn từ bất kỳ đâu.</p>
+                <div class="hero-capabilities" aria-label="Tính năng chính">
+                    <span>WebRTC P2P Shell</span>
+                    <span>Không cần mở port</span>
+                    <span>Giám sát Fleet</span>
+                    <span>Mã hóa đầu cuối</span>
                 </div>
             </div>
-            <div class="hero-visual" aria-label="Minh họa hệ thống kết nối trạm quan trắc quanh hồ chứa" role="img">
-                <div class="visual-topline"><span class="visual-mark"><i aria-hidden="true"></i> MẠNG QUAN TRẮC</span><span>SƠ ĐỒ HỆ THỐNG</span></div>
+            <div class="hero-visual" aria-label="Sơ đồ luồng kết nối WebRTC P2P từ trình duyệt đến các thiết bị Linux" role="img">
+                <div class="visual-topline"><span class="visual-mark"><i aria-hidden="true"></i> MẠNG THIẾT BỊ</span><span>LUỒNG KẾT NỐI P2P</span></div>
                 <svg class="terrain-art" viewBox="0 0 620 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                     <defs>
                         <pattern id="terrain-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" stroke="#ffffff" stroke-opacity=".055" fill="none"/></pattern>
-                        <linearGradient id="reservoir-fill" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#62b5ae" stop-opacity=".55"/><stop offset="1" stop-color="#183e4d" stop-opacity=".7"/></linearGradient>
+                        <linearGradient id="network-flow-fill" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0f766e" stop-opacity=".35"/><stop offset="1" stop-color="#0b2427" stop-opacity=".6"/></linearGradient>
                     </defs>
                     <rect width="620" height="350" fill="url(#terrain-grid)"/>
-                    <g fill="none" stroke="#93b8ad" stroke-opacity=".23" stroke-width="1.25">
-                        <path d="M-53 84C47 69 73 150 153 131c92-22 126-111 214-88 69 18 92 79 169 52 44-15 89-19 139-1"/>
-                        <path d="M-39 116C48 107 83 182 160 161c89-24 129-110 216-86 66 18 95 72 165 47 56-20 96-13 139 5"/>
-                        <path d="M-43 146C49 140 93 206 165 188c86-21 134-110 222-85 68 19 99 71 164 46 54-21 100-8 130 12"/>
-                        <path d="M-45 180C44 169 96 236 175 213c90-26 138-107 224-82 62 18 93 74 159 47 51-21 91-10 122 6"/>
-                        <path d="M-40 212C54 200 101 267 185 239c89-29 140-106 227-78 62 20 89 75 156 48 46-18 79-8 114 11"/>
-                        <path d="M-42 245C53 230 115 299 197 267c92-36 141-106 230-76 62 21 90 78 159 48 38-16 69-3 96 11"/>
-                        <path d="M-34 276C53 263 121 332 214 295c91-37 144-104 230-75 60 20 88 76 151 50 37-15 62-5 89 9"/>
+                    <!-- Network grid & bus connections -->
+                    <g fill="none" stroke="#93b8ad" stroke-opacity=".2" stroke-width="1.2">
+                        <path d="M40 80h540M40 140h540M40 200h540M40 260h540"/>
+                        <path d="M120 40v270M240 40v270M360 40v270M480 40v270"/>
                     </g>
-                    <path d="M-10 292C65 246 115 297 181 257c68-42 127-78 196-60 82 21 94 97 164 65 47-21 69-22 89-16v104H-10Z" fill="url(#reservoir-fill)"/>
-                    <path d="M-10 292C65 246 115 297 181 257c68-42 127-78 196-60 82 21 94 97 164 65 47-21 69-22 89-16" fill="none" stroke="#9ad6cc" stroke-width="2"/>
-                    <path d="M224 233c52-17 93-15 132-5" stroke="#f4e2ac" stroke-width="7" stroke-linecap="round" fill="none"/>
-                    <path d="M225 240c52-17 93-15 132-5" stroke="#d2aa68" stroke-width="2" fill="none"/>
-                    <path class="signal-line" d="M168 155 258 220M390 105 331 216M473 202 360 229" fill="none" stroke="#b9e6d6" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="4 6"/>
+                    <!-- Mesh tunnel backdrop -->
+                    <path d="M-10 300C80 250 160 280 260 230c100-50 180-20 260 40 50 30 70 20 110 30v60H-10Z" fill="url(#network-flow-fill)"/>
+                    <path d="M-10 300C80 250 160 280 260 230c100-50 180-20 260 40 50 30 70 20 110 30" fill="none" stroke="#2dd4bf" stroke-opacity=".4" stroke-width="1.5"/>
+                    <!-- Control bus line -->
+                    <path d="M140 230c80-20 150-10 240 20" stroke="#f4e2ac" stroke-width="6" stroke-linecap="round" fill="none"/>
+                    <path d="M140 230c80-20 150-10 240 20" stroke="#0f766e" stroke-width="2" fill="none"/>
+                    <!-- WebRTC P2P Data streams -->
+                    <path class="signal-line" d="M166 140 280 215M391 100 280 215M475 190 280 215" fill="none" stroke="#5eead4" stroke-opacity=".7" stroke-width="1.8" stroke-dasharray="4 6"/>
+                    <!-- Device Node Circles (Pi / Linux Edge) -->
                     <g fill="#d4f1e7" stroke="#173c42" stroke-width="3">
-                        <circle class="station-dot station-dot-1" cx="166" cy="153" r="8"/>
-                        <circle class="station-dot station-dot-2" cx="391" cy="105" r="8"/>
-                        <circle class="station-dot station-dot-3" cx="475" cy="202" r="8"/>
+                        <circle class="station-dot station-dot-1" cx="166" cy="140" r="8"/>
+                        <circle class="station-dot station-dot-2" cx="391" cy="100" r="8"/>
+                        <circle class="station-dot station-dot-3" cx="475" cy="190" r="8"/>
+                        <!-- Central Web Controller Node -->
+                        <circle cx="280" cy="215" r="11" fill="#2dd4bf" stroke="#0b2427" stroke-width="3"/>
                     </g>
-                    <g class="radar-rings" fill="none" stroke="#d4f1e7" stroke-opacity=".42">
-                        <circle class="radar-ring-1" cx="166" cy="153" r="17"/>
-                        <circle class="radar-ring-2" cx="391" cy="105" r="17"/>
-                        <circle class="radar-ring-3" cx="475" cy="202" r="17"/>
+                    <!-- Radar / Ping Rings -->
+                    <g class="radar-rings" fill="none" stroke="#5eead4" stroke-opacity=".45">
+                        <circle class="radar-ring-1" cx="166" cy="140" r="17"/>
+                        <circle class="radar-ring-2" cx="391" cy="100" r="17"/>
+                        <circle class="radar-ring-3" cx="475" cy="190" r="17"/>
                     </g>
                 </svg>
-                <span class="visual-label label-water"><span class="label-dot" aria-hidden="true"></span>Mực nước</span>
-                <span class="visual-label label-gnss"><span class="label-dot" aria-hidden="true"></span>GNSS</span>
-                <span class="visual-label label-rain"><span class="label-dot" aria-hidden="true"></span>Lượng mưa</span>
-                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Quan sát toàn cảnh</strong><small>Trạm · Cảm biến · Dữ liệu</small></span></div>
+                <span class="visual-label label-water"><span class="label-dot" aria-hidden="true"></span>WebRTC Shell</span>
+                <span class="visual-label label-gnss"><span class="label-dot" aria-hidden="true"></span>Raspberry Pi</span>
+                <span class="visual-label label-rain"><span class="label-dot" aria-hidden="true"></span>Linux Edge</span>
+                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Phiên làm việc bảo mật</strong><small>Trình duyệt · WebRTC P2P · Linux Agent</small></span></div>
             </div>
         </section>
         <section class="access-section" aria-labelledby="access-title">
             <div class="section-heading"><h2 id="access-title">Truy cập nhanh</h2><span>Chọn không gian làm việc</span></div>
             <div class="access-grid">
-                <a class="access-card access-map" href="/map">
-                    <div class="card-heading"><span class="access-icon">${map}</span><span class="destination">Giám sát trực tuyến</span><span class="card-arrow">${arrow}</span></div>
-                    <h3>Bản đồ quan trắc</h3>
-                    <p>Xem vị trí và trạng thái các điểm quan trắc.<br>Tra cứu dữ liệu theo từng khu vực.</p>
-                    <div class="card-bottom"><span>Vị trí · Trạng thái · Dữ liệu</span><strong>Mở bản đồ ${arrow}</strong></div>
+                <a class="access-card access-map" href="/devices">
+                    <div class="card-heading"><span class="access-icon">${terminal}</span><span class="destination">Truy cập trực tuyến</span><span class="card-arrow">${arrow}</span></div>
+                    <h3>Thiết bị &amp; Terminal</h3>
+                    <p>Xem danh sách Raspberry Pi và thiết bị Linux.<br>Mở phiên WebRTC Terminal tương tác trực tiếp qua trình duyệt.</p>
+                    <div class="card-bottom"><span>Terminal · Phần cứng · Mạng</span><strong>Mở danh sách thiết bị ${arrow}</strong></div>
                 </a>
-                <a class="access-card access-management" href="/management">
-                    <div class="card-heading"><span class="access-icon">${dashboard}</span><span class="destination">Quản lý &amp; vận hành</span><span class="card-arrow">${arrow}</span></div>
+                <a class="access-card access-management" href="/dashboard">
+                    <div class="card-heading"><span class="access-icon">${dashboard}</span><span class="destination">Quản lý &amp; Vận hành</span><span class="card-arrow">${arrow}</span></div>
                     <h3>Dashboard</h3>
-                    <p>Quản lý dự án, trạm quan trắc và thiết bị.<br>Theo dõi dữ liệu và cấu hình hệ thống.</p>
-                    <div class="card-bottom"><span>Dự án · Trạm · Thiết bị</span><strong>Mở Dashboard ${arrow}</strong></div>
+                    <p>Quản lý dự án, phân quyền người dùng và cấp token.<br>Theo dõi tài nguyên CPU, RAM, lưu lượng của toàn fleet.</p>
+                    <div class="card-bottom"><span>Dự án · Người dùng · Nhật ký</span><strong>Mở Dashboard ${arrow}</strong></div>
                 </a>
             </div>
         </section>
         <section class="network-section" id="network" aria-labelledby="network-title">
             <div class="section-heading">
-                <h2 id="network-title">Trạng thái mạng quan trắc</h2>
+                <h2 id="network-title">Trạng thái fleet thiết bị</h2>
                 <div class="updated" id="metrics-status" role="status" aria-live="polite">
                     <span class="status-dot" aria-hidden="true"></span>
-                    <span>Đang tải trạng thái mạng…</span>
+                    <span>Đang tải trạng thái fleet…</span>
                     <button type="button" id="metrics-retry" hidden>Thử lại</button>
                 </div>
             </div>
             <div class="metric-grid" id="metric-grid" aria-busy="true">
-                <article class="metric-card"><span>Tổng số trạm</span><strong id="stations-total">—</strong><p>trạm trong hệ thống</p></article>
-                <article class="metric-card"><span><i class="dot online" aria-hidden="true"></i>Trực tuyến</span><strong id="stations-online">—</strong><p>đang gửi dữ liệu</p></article>
+                <article class="metric-card"><span>Tổng số thiết bị</span><strong id="stations-total">—</strong><p>thiết bị trong hệ thống</p></article>
+                <article class="metric-card"><span><i class="dot online" aria-hidden="true"></i>Trực tuyến</span><strong id="stations-online">—</strong><p>sẵn sàng nhận lệnh</p></article>
                 <article class="metric-card"><span><i class="dot stale" aria-hidden="true"></i>Dữ liệu chậm</span><strong id="stations-stale">—</strong><p>cần kiểm tra kết nối</p></article>
                 <article class="metric-card"><span><i class="dot offline" aria-hidden="true"></i>Ngoại tuyến</span><strong id="stations-offline">—</strong><p>chưa có tín hiệu</p></article>
             </div>
         </section>
         <section class="about-link" aria-labelledby="about-title">
             <div>
-                <h2 id="about-title">Về Aitogy Monitoring</h2>
-                <p>Tìm hiểu hệ thống, các loại cảm biến và quy trình thu thập dữ liệu quan trắc.</p>
+                <h2 id="about-title">Về Aitogy Connect</h2>
+                <p>Khám phá kiến trúc truyền tải WebRTC, cơ chế bảo mật không cần mở port và quản lý fleet Linux.</p>
             </div>
-            <a class="button button-secondary" href="/about">Xem giới thiệu ${arrow}</a>
+            <a class="button button-secondary" href="/about">Xem giới thiệu chi tiết ${arrow}</a>
         </section>
     </main>
     <footer class="site-footer">
         <div class="footer-inner">
             <div>
                 <strong>AITOGY .,JSC</strong>
-                <p>Công nghệ hạ tầng &amp; quan trắc</p>
+                <p>Công nghệ hạ tầng &amp; Điều khiển thiết bị Linux từ xa</p>
             </div>
             <address class="footer-contact" aria-label="Thông tin liên hệ Aitogy">
                 <a href="tel:+84912844919">+84 912 844 919</a>

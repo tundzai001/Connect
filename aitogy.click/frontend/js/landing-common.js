@@ -36,10 +36,10 @@ function setupAuthLinks() {
                 const data = await response.json();
                 const user = data.user || data;
                 label = user.full_name || user.username || 'Tài khoản';
-                href = '/management';
+                href = '/dashboard';
             } else if (response.status === 401 || response.status === 403) {
                 label = 'Đăng nhập';
-                href = '/login?return_to=%2Fmap';
+                href = '/login?next=%2Fdashboard';
             } else return;
             for (const link of links) {
                 link.textContent = label;
@@ -162,7 +162,7 @@ function setupMetrics() {
     const load = async () => {
         controller?.abort();
         controller = new AbortController();
-        setState('loading', 'Đang tải trạng thái mạng…');
+        setState('loading', 'Đang tải trạng thái fleet…');
         keys.forEach((key) => {
             const el = $(`#stations-${key}`);
             if (el) el.textContent = '—';
@@ -185,7 +185,7 @@ function setupMetrics() {
                     const el = $(`#stations-${key}`);
                     if (el) el.textContent = '0';
                 });
-                setState('ready', 'Chưa có trạm quan trắc trong mạng');
+                setState('ready', 'Chưa có thiết bị nào trong fleet');
                 return;
             }
 
@@ -206,7 +206,7 @@ function setupMetrics() {
                 const el = $(`#stations-${key}`);
                 if (el && el.textContent === '—') el.textContent = '0';
             });
-            setState('error', error.name === 'AbortError' ? 'Không thể tải trạng thái mạng' : 'Mất kết nối dữ liệu trực tiếp', true);
+            setState('error', error.name === 'AbortError' ? 'Không thể tải trạng thái fleet' : 'Mất kết nối với dịch vụ điều khiển', true);
         } finally {
             clearTimeout(timeout);
         }
