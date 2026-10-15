@@ -18,7 +18,7 @@ def find_esbuild() -> str | None:
     candidates = [
         shutil.which("esbuild"),
         "/Users/tun/Desktop/tun/land_slide_web/node_modules/.bin/esbuild",
-        PROJECT_ROOT.parent / "land_slide_web" / "node_modules" / ".bin" / "esbuild",
+        PROJECT_ROOT.parent.parent / "land_slide_web" / "node_modules" / ".bin" / "esbuild",
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file() and os.access(str(candidate), os.X_OK):
@@ -30,6 +30,17 @@ def build_with_esbuild(esbuild_bin: str) -> None:
     # 1. Bundle landing.js -> landing.min.js
     landing_entry = FRONTEND / "js" / "landing.js"
     landing_out = DIST / "landing.min.js"
+    env = os.environ.copy()
+    node_candidates = [
+        Path("/Users/tun/Desktop/tun/land_slide_web/node_modules"),
+        PROJECT_ROOT.parent.parent / "land_slide_web" / "node_modules",
+        PROJECT_ROOT.parent / "land_slide_web" / "node_modules",
+    ]
+    node_modules_dir = next((c for c in node_candidates if c.exists()), None)
+    if node_modules_dir:
+        existing_node_path = env.get("NODE_PATH", "")
+        env["NODE_PATH"] = f"{node_modules_dir}:{existing_node_path}" if existing_node_path else str(node_modules_dir)
+
     subprocess.run(
         [
             esbuild_bin,
@@ -41,6 +52,7 @@ def build_with_esbuild(esbuild_bin: str) -> None:
             f"--outfile={landing_out}",
         ],
         check=True,
+        env=env,
     )
 
     # 2. Bundle landing.css + public-header.css + theme-transition.css -> landing.min.css

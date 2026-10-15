@@ -496,26 +496,306 @@ main {
     border-radius: 50%;
 }
 
+/* Storytelling Stepper & Cards */
+.story-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 22px;
+}
+
+.story-step-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.story-step-btn:hover {
+    border-color: var(--teal);
+    color: var(--ink);
+    transform: translateY(-1px);
+}
+
+.story-step-btn.is-active {
+    border-color: var(--teal);
+    background: rgba(45, 212, 191, 0.08);
+    color: var(--teal);
+    box-shadow: 0 0 0 1px var(--teal), 0 4px 14px rgba(45, 212, 191, 0.16);
+}
+
+[data-theme="dark"] .story-step-btn.is-active {
+    background: rgba(45, 212, 191, 0.14);
+}
+
+.story-step-btn .step-num {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    opacity: 0.75;
+}
+
+.story-step-btn .step-label {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.story-card {
+    margin-top: 14px;
+    padding: 16px 18px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+    transition: all 0.24s ease;
+}
+
+[data-theme="dark"] .story-card {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.story-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.story-badge {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--teal);
+    text-transform: uppercase;
+    background: rgba(45, 212, 191, 0.12);
+    border: 1px solid rgba(45, 212, 191, 0.25);
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+.story-card-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-3d-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    background: var(--bg);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-3d-tool svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2;
+}
+
+.btn-3d-tool:hover {
+    color: var(--ink);
+    border-color: var(--teal);
+}
+
+.btn-3d-tool.is-active {
+    color: var(--teal);
+    border-color: var(--teal);
+    background: rgba(45, 212, 191, 0.1);
+}
+
+.story-title {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.35;
+    margin-bottom: 6px;
+}
+
+.story-desc {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 10px;
+}
+
+.story-telemetry {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--teal);
+    background: rgba(45, 212, 191, 0.08);
+    border: 1px solid rgba(45, 212, 191, 0.22);
+    padding: 6px 10px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+
 /* Hero Visual Card */
 .hero-visual {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    height: 352px;
+    height: 440px;
     min-width: 0;
     border-radius: 12px;
-    background: #153139;
+    background: #0d1e24;
     color: #edf8f4;
-    border: 1px solid #3a555a;
-    box-shadow: 0 20px 45px rgba(16, 44, 51, 0.28);
+    border: 1px solid #234b52;
+    box-shadow: 0 20px 45px rgba(10, 28, 33, 0.35);
 }
 
 .hero-visual::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(16, 43, 57, 0.78) 0%, transparent 30%, transparent 68%, rgba(16, 43, 57, 0.72) 100%);
+    background: linear-gradient(180deg, rgba(13, 30, 36, 0.72) 0%, transparent 25%, transparent 72%, rgba(13, 30, 36, 0.82) 100%);
     pointer-events: none;
+    z-index: 2;
+}
+
+/* 3D WebGL Canvas Layer */
+.hero-3d-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: grab;
+    pointer-events: auto;
+}
+
+.hero-3d-canvas:active {
+    cursor: grabbing;
+}
+
+.hero-3d-canvas.is-ready {
+    opacity: 1;
+}
+
+.hero-visual.has-3d .terrain-art {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.hero-visual.has-3d .visual-label {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+}
+
+/* 3D Interactive Hotspot Pins */
+.hotspots-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    overflow: hidden;
+}
+
+.hotspot-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate3d(-9999px, -9999px, 0);
+    pointer-events: auto;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    padding: 6px;
+    margin-left: -11px;
+    margin-top: -11px;
+    transition: transform 0.12s ease-out, filter 0.2s ease;
+}
+
+.hotspot-pin:hover {
+    filter: brightness(1.2);
+}
+
+.hotspot-core {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #2dd4bf;
+    border: 2px solid #062428;
+    box-shadow: 0 0 12px rgba(45, 212, 191, 0.95);
+    flex-shrink: 0;
+}
+
+.hotspot-ripple {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid #2dd4bf;
+    animation: hotspot-pulse 2.2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+    pointer-events: none;
+}
+
+@keyframes hotspot-pulse {
+    0% { transform: scale(0.8); opacity: 1; }
+    100% { transform: scale(3.2); opacity: 0; }
+}
+
+.hotspot-tag {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: #ccfbf1;
+    background: rgba(10, 30, 36, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    padding: 3px 9px;
+    border-radius: 6px;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+
+.hotspot-pin:hover .hotspot-tag {
+    border-color: #5eead4;
+    background: rgba(10, 30, 36, 0.96);
+    color: #ffffff;
+}
+
+.visual-badge-live {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #2dd4bf;
+    background: rgba(45, 212, 191, 0.14);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    padding: 3px 8px;
+    border-radius: 4px;
 }
 
 .visual-topline {
@@ -1316,7 +1596,7 @@ main {
         font-size: 64px;
     }
     .hero-visual {
-        height: 394px;
+        height: 480px;
     }
 }
 
@@ -1340,7 +1620,7 @@ main {
         letter-spacing: -1.2px;
     }
     .hero-visual {
-        height: 314px;
+        height: 380px;
     }
     .company-card {
         grid-template-columns: 1fr;
@@ -1376,7 +1656,10 @@ main {
         padding: 44px 0 36px;
     }
     .hero-visual {
-        height: 330px;
+        height: 380px;
+    }
+    .story-stepper {
+        grid-template-columns: repeat(2, 1fr);
     }
     .access-grid {
         grid-template-columns: 1fr;
@@ -1427,7 +1710,19 @@ main {
         font-size: 11px;
     }
     .hero-visual {
-        height: 252px;
+        height: 310px;
+    }
+    .story-step-btn {
+        padding: 8px 10px;
+    }
+    .story-step-btn .step-label {
+        font-size: 11px;
+    }
+    .story-title {
+        font-size: 14.5px;
+    }
+    .story-desc {
+        font-size: 12.5px;
     }
     .visual-topline {
         top: 16px;
