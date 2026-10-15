@@ -169,6 +169,30 @@ class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(task, timeout=0.5)
         self.assertFalse(control.connected)
 
+    def test_system_health_telemetry_includes_disk_and_cpu_metrics(self):
+        import threading
+        agent = Agent.__new__(Agent)
+        agent._health_lock = threading.Lock()
+        agent._health_cache = None
+        agent._health_cached_at = 0.0
+        agent._previous_cpu_times = None
+        health = agent._system_health()
+        self.assertIn("cpu", health)
+        self.assertIn("memory", health)
+        self.assertIn("disk", health)
+        self.assertIn("temperature", health)
+        self.assertIn("uptime_seconds", health)
+        self.assertIn("timestamp", health)
+        disk = health["disk"]
+        self.assertIsInstance(disk, dict)
+        self.assertIn("total_gb", disk)
+        self.assertIn("used_gb", disk)
+        self.assertIn("percent", disk)
+        self.assertGreater(disk["total_gb"], 0)
+        self.assertGreaterEqual(disk["percent"], 0)
+        self.assertIn("frequency_mhz", health["cpu"])
+        self.assertIn("core_volts", health["cpu"])
+
 
 if __name__ == "__main__":
     unittest.main()

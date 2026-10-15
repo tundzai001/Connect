@@ -319,6 +319,42 @@ def _uptime_seconds() -> int | None:
         return None
 
 
+def _disk_health(path: str = "/") -> dict[str, float | int | None]:
+    try:
+        usage = shutil.disk_usage(path)
+        total_gb = round(usage.total / (1024**3), 1)
+        used_gb = round(usage.used / (1024**3), 1)
+        percent = round((usage.used / usage.total) * 100, 1) if usage.total else 0.0
+        return {
+            "total_gb": total_gb,
+            "used_gb": used_gb,
+            "percent": percent,
+        }
+    except (OSError, ValueError):
+        return {}
+
+
+def _core_volts() -> float | None:
+    try:
+        import subprocess
+        out = subprocess.check_output(["vcgencmd", "measure_volts", "core"], text=True, timeout=1)
+        if "volt=" in out:
+            return round(float(out.strip().replace("volt=", "").replace("V", "")), 2)
+    except Exception:
+        pass
+    return None
+
+
+def _cpu_frequency_mhz() -> float | None:
+    try:
+        freq_str = _read_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", 64).strip()
+        if freq_str:
+            return round(float(freq_str) / 1000.0, 0)
+    except Exception:
+        pass
+    return None
+
+
 class AtomicCommitUncertain(OSError):
     """The new generation is visible, but its directory fsync failed."""
 
@@ -995,8 +1031,14 @@ class Agent:
                     pass
 
             sample: dict[str, object] = {
-                "cpu": {"usage_percent": cpu_percent, "count": os.cpu_count()},
+                "cpu": {
+                    "usage_percent": cpu_percent,
+                    "count": os.cpu_count(),
+                    "frequency_mhz": _cpu_frequency_mhz(),
+                    "core_volts": _core_volts(),
+                },
                 "memory": _memory_health(),
+                "disk": _disk_health(),
                 "temperature": {"celsius": _cpu_temperature()},
                 "uptime_seconds": _uptime_seconds(),
                 "timestamp": int(time.time()),

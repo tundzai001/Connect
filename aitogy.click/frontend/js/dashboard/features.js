@@ -14,7 +14,17 @@ function formatBytes(value) {
     return `${amount >= 10 || unit === 0 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
 }
 
+let healthPollTimer = null;
+
+export function stopHealthPoll() {
+    if (healthPollTimer) {
+        clearInterval(healthPollTimer);
+        healthPollTimer = null;
+    }
+}
+
 function closeDialog(id) {
+    if (id === 'healthDialog') stopHealthPoll();
     const dialog = $(`#${id}`);
     if (dialog?.open) dialog.close();
 }
@@ -56,15 +66,25 @@ function renderHealth(response) {
     const info = response.system_info || {};
     const cpu = finiteNumber(info.cpu?.usage_percent);
     const memory = finiteNumber(info.memory?.percent);
+    const disk = finiteNumber(info.disk?.percent);
     const temperature = finiteNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, temperature].some((value) => value !== null);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     const statusClass = response.online ? 'is-online' : 'is-offline';
     const statusText = response.online ? 'Heartbeat bình thường' : 'Đã mất heartbeat';
     const interval = finiteNumber(response.heartbeat_interval_seconds) || 30;
     const staleAfter = finiteNumber(response.stale_after_seconds) || 90;
     const content = $('#healthContent');
     if (!content) return;
-    const missing = hasTelemetry ? '' : '<p class="health-empty"><strong>Agent chưa gửi telemetry.</strong><span>Hãy cập nhật agent lên phiên bản mới; heartbeat kế tiếp sẽ có CPU, RAM và nhiệt độ.</span></p>';
+    const missing = hasTelemetry ? '' : '<p class="health-empty"><strong>Agent chưa gửi telemetry.</strong><span>Hãy cập nhật agent lên phiên bản mới; heartbeat kế tiếp sẽ có CPU, RAM, ổ cứng và nhiệt độ.</span></p>';
+    const diskFact = (info.disk?.total_gb !== undefined && info.disk?.total_gb !== null)
+        ? `<span><small>Dung lượng ổ</small><strong>${info.disk.used_gb ?? '—'} / ${info.disk.total_gb ?? '—'} GB</strong></span>`
+        : '';
+    const freqFact = info.cpu?.frequency_mhz
+        ? `<span><small>Xung nhịp</small><strong>${info.cpu.frequency_mhz} MHz</strong></span>`
+        : '';
+    const voltFact = info.cpu?.core_volts
+        ? `<span><small>Điện áp Pi</small><strong>${info.cpu.core_volts}V</strong></span>`
+        : '';
     content.innerHTML = `<div class="health-overview ${statusClass}">
         <span class="health-live-dot" aria-hidden="true"></span>
         <div><strong>${escapeHtml(statusText)}</strong><small>Lần nhận gần nhất: ${escapeHtml(relativeTime(response.last_seen_at))}</small></div>
@@ -74,10 +94,14 @@ function renderHealth(response) {
     <div class="health-meter-grid">
         ${healthMeter('CPU', 'cpu', cpu, '%', 80, 95)}
         ${healthMeter('RAM', 'memory', memory, '%', 80, 95)}
+        ${healthMeter('Ổ cứng', 'device-hdd', disk, '%', 85, 95)}
         ${healthMeter('Nhiệt độ', 'thermometer-half', temperature, '°C', 70, 80, 100)}
     </div>
     <div class="health-facts">
         <span><small>Uptime</small><strong>${escapeHtml(formatUptime(info.uptime_seconds))}</strong></span>
+        ${diskFact}
+        ${freqFact}
+        ${voltFact}
         <span><small>Nhịp heartbeat</small><strong>${interval} giây</strong></span>
         <span><small>Ngưỡng offline</small><strong>${staleAfter} giây</strong></span>
     </div>
@@ -90,16 +114,36 @@ async function loadHealth(deviceId) {
 }
 
 export async function openHealth(deviceId) {
+    stopHealthPoll();
     state.healthDeviceId = deviceId;
     const device = state.devices.find((item) => item.id === deviceId);
     $('#healthTitle').textContent = `Sức khỏe agent · ${device?.name || deviceId}`;
     $('#healthContent').innerHTML = '<p class="feature-loading">Đang lấy telemetry mới nhất…</p>';
-    $('#healthDialog')?.showModal();
+    const dialog = $('#healthDialog');
+    if (dialog && !dialog.dataset.pollBound) {
+        dialog.dataset.pollBound = 'true';
+        dialog.addEventListener('close', stopHealthPoll);
+        dialog.addEventListener('cancel', stopHealthPoll);
+    }
+    dialog?.showModal();
     try {
         await loadHealth(deviceId);
     } catch (error) {
         $('#healthContent').innerHTML = `<p class="feature-error">${escapeHtml(error.message)}</p>`;
     }
+    stopHealthPoll();
+    healthPollTimer = setInterval(async () => {
+        const curDialog = $('#healthDialog');
+        if (!curDialog?.open || state.healthDeviceId !== deviceId) {
+            stopHealthPoll();
+            return;
+        }
+        try {
+            await loadHealth(deviceId);
+        } catch (_) {
+            // Keep existing UI on intermittent poll errors
+        }
+    }, 3000);
 }
 
 export async function refreshOpenHealth() {
@@ -201,6 +245,7 @@ export async function saveTags(event, refresh) {
 }
 
 export function closeFeatureDialogs() {
+    stopHealthPoll();
     closeDialog('healthDialog');
     closeDialog('inventoryDialog');
     closeDialog('tagsDialog');

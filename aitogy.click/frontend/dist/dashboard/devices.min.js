@@ -63,8 +63,9 @@ function healthMarkup(device) {
     const info = device.inventory?.system_info || {};
     const cpu = healthNumber(info.cpu?.usage_percent);
     const memory = healthNumber(info.memory?.percent);
+    const disk = healthNumber(info.disk?.percent);
     const temperature = healthNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, temperature].some((value) => value !== null);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     if (!hasTelemetry) {
         return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>Chưa có telemetry</span><small>Cập nhật agent để theo dõi</small></button>`;
     }
@@ -74,6 +75,7 @@ function healthMarkup(device) {
         <span class="health-mini-grid">
             ${miniHealthMetric('CPU', cpu, '%', 80, 95)}
             ${miniHealthMetric('RAM', memory, '%', 80, 95)}
+            ${miniHealthMetric('Disk', disk, '%', 85, 95)}
             ${miniHealthMetric('Nhiệt', temperature, '°', 70, 80)}
         </span>
         <small>${escapeHtml(age)} · Xem sức khỏe</small>

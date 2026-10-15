@@ -47,6 +47,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn('AGENT_VERSION = "1.2.8"', agent)
         self.assertIn('"type": "inventory"', agent)
         self.assertIn('"system_info": self._system_health()', agent)
+        self.assertIn('"disk": _disk_health()', agent)
         self.assertIn('"heartbeat_interval_seconds": HEARTBEAT_INTERVAL_SECONDS', agent)
         self.assertIn('"extra_json": {}', agent)
         self.assertIn("self.command_key_path = self.state_dir / \"command.key\"", agent)
