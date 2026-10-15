@@ -60,7 +60,7 @@ for _name, _value in {
 logging.basicConfig(level=os.getenv("AITOGY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("agent")
 
-AGENT_VERSION = "1.2.0"
+AGENT_VERSION = "1.2.7"
 HEARTBEAT_INTERVAL_SECONDS = max(
     5, min(int(os.getenv("AITOGY_HEARTBEAT_INTERVAL_SECONDS", "30")), 300)
 )
