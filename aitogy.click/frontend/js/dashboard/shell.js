@@ -38,6 +38,8 @@ function mountTerminal() {
         fontSize: 14,
         lineHeight: 1.2,
         scrollback: 5000,
+        macOptionIsMeta: true,
+        macOptionClickForcesSelection: true,
         theme: {
             background: '#020808', foreground: '#d8f3ed', cursor: '#98f5c3',
             selectionBackground: '#315d58', green: '#98f5c3', brightGreen: '#b8ffd6',
@@ -52,6 +54,13 @@ function mountTerminal() {
     state.terminalFit = fit;
     state.terminalObserver = new ResizeObserver(() => fit.fit());
     state.terminalObserver.observe($('#terminalOutput'));
+    const textarea = $('#terminalOutput')?.querySelector('.xterm-helper-textarea');
+    if (textarea) {
+        textarea.setAttribute('autocorrect', 'off');
+        textarea.setAttribute('autocapitalize', 'off');
+        textarea.setAttribute('autocomplete', 'off');
+        textarea.setAttribute('spellcheck', 'false');
+    }
     requestAnimationFrame(() => {
         fit.fit();
         terminal.focus();

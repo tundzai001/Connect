@@ -466,7 +466,13 @@ class PtyShell:
                 os.dup2(slave_fd, descriptor)
             if slave_fd > 2:
                 os.close(slave_fd)
-            environment = {**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+            environment = {
+                **os.environ,
+                "TERM": "xterm-256color",
+                "COLORTERM": "truecolor",
+                "LANG": os.environ.get("LANG", "C.UTF-8"),
+                "LC_ALL": os.environ.get("LC_ALL", "C.UTF-8"),
+            }
             try:
                 os.execvpe("/bin/bash", ["/bin/bash", "-l", "-i"], environment)
             finally:
