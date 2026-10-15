@@ -46,76 +46,13 @@ export function renderLandingTemplate(logoUrl = '/assets/aitogy.png') {
                     <span>Giám sát Fleet</span>
                     <span>Mã hóa đầu cuối</span>
                 </div>
-                <div class="story-stepper" role="tablist" aria-label="3D Storytelling: Hành trình kết nối">
-                    <button type="button" class="story-step-btn is-active" data-chapter="0" role="tab" aria-selected="true" aria-controls="story-card">
-                        <span class="step-num">01</span>
-                        <span class="step-label">Edge Node</span>
-                    </button>
-                    <button type="button" class="story-step-btn" data-chapter="1" role="tab" aria-selected="false" aria-controls="story-card">
-                        <span class="step-num">02</span>
-                        <span class="step-label">P2P Tunnel</span>
-                    </button>
-                    <button type="button" class="story-step-btn" data-chapter="2" role="tab" aria-selected="false" aria-controls="story-card">
-                        <span class="step-num">03</span>
-                        <span class="step-label">Relay Gateway</span>
-                    </button>
-                    <button type="button" class="story-step-btn" data-chapter="3" role="tab" aria-selected="false" aria-controls="story-card">
-                        <span class="step-num">04</span>
-                        <span class="step-label">Web Terminal</span>
-                    </button>
-                </div>
-                <div class="story-card" id="story-card" role="tabpanel">
-                    <div class="story-card-top">
-                        <span class="story-badge" id="story-badge">01 / EDGE NODE</span>
-                        <div class="story-card-controls">
-                            <button type="button" class="btn-3d-tool is-active" id="btn-3d-autorotate" aria-pressed="true" title="Bật/Tắt xoay tự động 3D">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                                <span>Xoay 3D</span>
-                            </button>
-                            <button type="button" class="btn-3d-tool" id="btn-3d-reset" title="Đặt lại góc nhìn camera">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
-                                <span>Góc nhìn</span>
-                            </button>
-                        </div>
-                    </div>
-                    <h3 class="story-title" id="story-title">Raspberry Pi 5 &amp; Linux Node</h3>
-                    <p class="story-desc" id="story-desc">Thiết bị biên chạy Aitogy Agent siêu nhẹ (&lt;15MB RAM). Tự động nhận diện mạng, kết nối an toàn qua WebRTC DataChannel.</p>
-                    <div class="story-telemetry" id="story-telemetry" aria-live="polite">
-                        <i class="dot online"></i> CPU 6% · RAM 184MB/4GB · SoC 41.5°C · Linux 6.6
-                    </div>
+                <div class="hero-actions">
+                    <a class="button button-primary button-large" href="#story">Khám phá hành trình 3D ${arrow}</a>
+                    <a class="button button-ghost button-large" href="/devices">Danh sách thiết bị</a>
                 </div>
             </div>
-            <div class="hero-visual" aria-label="Mô hình 3D Digital Twin Aitogy Connect &amp; WebRTC P2P Stream" role="region">
-                <div class="visual-topline">
-                    <span class="visual-mark"><i aria-hidden="true"></i> 3D DIGITAL TWIN</span>
-                    <span class="visual-badge-live">BLENDER INTERACTIVE</span>
-                </div>
-                <!-- 3D WebGL Canvas Layer -->
-                <canvas id="hero-3d-canvas" class="hero-3d-canvas" aria-label="Khung nhìn mô hình 3D tương tác"></canvas>
-                <!-- 3D Interactive Hotspot Pins -->
-                <div class="hotspots-layer" aria-hidden="true">
-                    <button type="button" class="hotspot-pin" id="hotspot-pi" data-chapter="0" title="Xem Raspberry Pi 5 Node">
-                        <span class="hotspot-core"></span>
-                        <span class="hotspot-ripple"></span>
-                        <span class="hotspot-tag">RPi 5 Core</span>
-                    </button>
-                    <button type="button" class="hotspot-pin" id="hotspot-tunnel" data-chapter="1" title="Xem WebRTC P2P Data Conduit">
-                        <span class="hotspot-core"></span>
-                        <span class="hotspot-ripple"></span>
-                        <span class="hotspot-tag">P2P Tunnel</span>
-                    </button>
-                    <button type="button" class="hotspot-pin" id="hotspot-gw" data-chapter="2" title="Xem Sovereign Linux Gateway">
-                        <span class="hotspot-core"></span>
-                        <span class="hotspot-ripple"></span>
-                        <span class="hotspot-tag">DIN Gateway</span>
-                    </button>
-                    <button type="button" class="hotspot-pin" id="hotspot-term" data-chapter="3" title="Xem WebRTC Browser Terminal">
-                        <span class="hotspot-core"></span>
-                        <span class="hotspot-ripple"></span>
-                        <span class="hotspot-tag">Web Shell</span>
-                    </button>
-                </div>
-                <!-- Fallback 2D SVG Diorama (crossfades smoothly out when 3D is ready) -->
+            <div class="hero-visual" aria-label="Sơ đồ luồng kết nối WebRTC P2P từ trình duyệt đến các thiết bị Linux" role="img">
+                <div class="visual-topline"><span class="visual-mark"><i aria-hidden="true"></i> MẠNG THIẾT BỊ</span><span>LUỒNG KẾT NỐI P2P</span></div>
                 <svg class="terrain-art" viewBox="0 0 620 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                     <defs>
                         <pattern id="terrain-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" stroke="#ffffff" stroke-opacity=".055" fill="none"/></pattern>
@@ -153,7 +90,99 @@ export function renderLandingTemplate(logoUrl = '/assets/aitogy.png') {
                 <span class="visual-label label-water"><span class="label-dot" aria-hidden="true"></span>WebRTC Shell</span>
                 <span class="visual-label label-gnss"><span class="label-dot" aria-hidden="true"></span>Raspberry Pi</span>
                 <span class="visual-label label-rain"><span class="label-dot" aria-hidden="true"></span>Linux Edge</span>
-                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Digital Twin 3D</strong><small>Kéo chuột để xoay · Nhấn điểm neo để xem chi tiết</small></span></div>
+                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Phiên làm việc bảo mật</strong><small>Trình duyệt · WebRTC P2P · Linux Agent</small></span></div>
+            </div>
+            <a class="scroll-cue" href="#story" aria-label="Cuộn xuống để khám phá 3D"><span>Cuộn xuống để lướt theo hành trình kết nối 3D</span><i aria-hidden="true"></i></a>
+        </section>
+
+        <!-- ── Scrollytelling 3D Theater: Hành trình tín hiệu Aitogy Connect ── -->
+        <section class="story story-enhanced" id="story" data-step="0" aria-labelledby="story-title">
+            <div class="story-shell">
+                <div class="story-copy">
+                    <header class="story-heading">
+                        <p class="overline">HÀNH TRÌNH TÍN HIỆU · 04 GIAI ĐOẠN</p>
+                        <h2 id="story-title">Kết nối thiết bị biên an toàn.<br><span>Từ vi mạch phần cứng tới web terminal.</span></h2>
+                        <div class="story-stepper" aria-label="Các giai đoạn kết nối">
+                            <button type="button" class="step-pill is-active" data-step-indicator="0"><b>01</b> Edge Node</button>
+                            <button type="button" class="step-pill" data-step-indicator="1"><b>02</b> P2P Tunnel</button>
+                            <button type="button" class="step-pill" data-step-indicator="2"><b>03</b> Relay Gateway</button>
+                            <button type="button" class="step-pill" data-step-indicator="3"><b>04</b> Web Terminal</button>
+                        </div>
+                    </header>
+                    <div class="story-chapters">
+                        <article data-story-step="0">
+                            <span class="chapter-number">01 / 04</span>
+                            <div>
+                                <p class="chapter-label">THIẾT BỊ BIÊN &amp; HARDWARE AGENT</p>
+                                <h3>Raspberry Pi 5 &amp; Thiết bị Linux.</h3>
+                                <p>Thiết bị biên chạy Aitogy Agent siêu nhẹ (&lt;15MB RAM). Tương tự Raspberry Pi Connect, agent tự động phát hiện mạng nội bộ, kết nối an toàn mà không cần mở bất kỳ port nào trên router hay thiết lập VPN phức tạp.</p>
+                                <div class="chapter-telemetry">
+                                    <div class="telemetry-chip"><span>Thông số phần cứng</span><strong>Raspberry Pi 5 · BCM2712</strong></div>
+                                    <div class="telemetry-chip"><span>Tài nguyên tiêu thụ</span><strong class="text-lime">CPU 6% · RAM 184MB/4GB · 41.5°C</strong></div>
+                                </div>
+                            </div>
+                        </article>
+                        <article data-story-step="1">
+                            <span class="chapter-number">02 / 04</span>
+                            <div>
+                                <p class="chapter-label">GIAO THỨC TRUYỀN DẪN P2P TRỰC TIẾP</p>
+                                <h3>WebRTC DataChannel qua ICE/STUN.</h3>
+                                <p>Thiết lập kênh truyền ngang hàng (P2P) trực tiếp giữa trình duyệt và thiết bị Linux. NAT traversal tự động xuyên qua mọi lớp firewall doanh nghiệp với độ trễ tối thiểu, bảo mật mã hóa đầu cuối DTLS-SRTP.</p>
+                                <div class="chapter-telemetry">
+                                    <div class="telemetry-chip"><span>Phương thức truyền dẫn</span><strong class="text-lime">WebRTC P2P Direct · Ports: 0</strong></div>
+                                    <div class="telemetry-chip"><span>Độ trễ &amp; Băng thông</span><strong>RTT 14ms · DataChannel Active</strong></div>
+                                </div>
+                            </div>
+                        </article>
+                        <article data-story-step="2">
+                            <span class="chapter-number">03 / 04</span>
+                            <div>
+                                <p class="chapter-label">HẠ TẦNG RELAY &amp; ĐIỀU PHỐI ĐỘC LẬP</p>
+                                <h3>Sovereign Gateway &amp; Private COTURN.</h3>
+                                <p>Khi gặp môi trường Symmetric NAT nghiêm ngặt hoặc mạng doanh nghiệp chặn UDP, luồng dữ liệu tự động chuyển hướng qua cụm COTURN Relay riêng biệt do doanh nghiệp tự chủ, đảm bảo khả năng kết nối 100% không gián đoạn.</p>
+                                <div class="chapter-telemetry">
+                                    <div class="telemetry-chip"><span>Hạ tầng Relay</span><strong>Private COTURN · TLS 1.3</strong></div>
+                                    <div class="telemetry-chip"><span>Bảo mật tín hiệu</span><strong class="text-lime">Mã hóa đầu cuối · Zero Leak</strong></div>
+                                </div>
+                            </div>
+                        </article>
+                        <article data-story-step="3">
+                            <span class="chapter-number">04 / 04</span>
+                            <div>
+                                <p class="chapter-label">PHIÊN LÀM VIỆC &amp; ĐIỀU KHIỂN TẬP TRUNG</p>
+                                <h3>Interactive Web Terminal &amp; Fleet Dashboard.</h3>
+                                <p>Mở phiên shell PTY tương tác đầy đủ trực tiếp trong trình duyệt, hỗ trợ phím tắt, htop, nano, tmux mượt mà như cắm cáp console trực tiếp vào bo mạch, song song giám sát tài nguyên toàn bộ fleet theo thời gian thực.</p>
+                                <div class="chapter-telemetry">
+                                    <div class="telemetry-chip"><span>Môi trường shell</span><strong class="text-lime">Bash v5.2 · root / admin</strong></div>
+                                    <div class="telemetry-chip"><span>Khả năng điều khiển</span><strong>Full PTY · Fleet Telemetry Live</strong></div>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+                <div class="story-stage" data-pose="0">
+                    <canvas id="story-canvas" class="story-canvas" aria-label="Mô hình 3D Digital Twin Aitogy Connect"></canvas>
+                    <div class="stage-hud" aria-hidden="true">
+                        <div class="hud-top">
+                            <span>AITOGY CONNECT · 3D DIGITAL TWIN</span>
+                            <span id="hud-camera-mode">CAM 01A · ZOOM CẬN CẢNH RASPBERRY PI 5</span>
+                        </div>
+                        <div class="story-progress"><span id="story-progress-bar"></span></div>
+                        <div class="story-caption">
+                            <div>
+                                <span>HÀNH TRÌNH TÍN HIỆU</span>
+                                <strong id="story-caption-text">Khởi tạo thiết bị biên · Agent &amp; SoC phần cứng</strong>
+                            </div>
+                            <span class="story-step-badge" id="story-step-badge">BƯỚC 01 / 04</span>
+                        </div>
+                    </div>
+                    <div class="stage-callouts" id="stage-callouts" aria-hidden="true">
+                        <div class="callout-pin is-active" data-pin="pi"><i></i><div><small>RASPBERRY PI 5</small><strong id="pin-pi-val">BCM2712 · 41.5°C</strong></div></div>
+                        <div class="callout-pin" data-pin="tunnel"><i></i><div><small>P2P DATA CONDUIT</small><strong id="pin-tunnel-val">WebRTC · 14ms</strong></div></div>
+                        <div class="callout-pin" data-pin="gateway"><i></i><div><small>DIN GATEWAY</small><strong id="pin-gw-val">COTURN · Relay</strong></div></div>
+                        <div class="callout-pin" data-pin="terminal"><i></i><div><small>WEB TERMINAL</small><strong id="pin-term-val">Bash Shell · Live</strong></div></div>
+                    </div>
+                </div>
             </div>
         </section>
         <section class="access-section" aria-labelledby="access-title">
