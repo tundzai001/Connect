@@ -227,6 +227,8 @@ export async function updateMemberPermission(event) {
         $('#memberList').before(message);
     }
     message.hidden = true;
+    control.removeAttribute('aria-invalid');
+    control.removeAttribute('aria-describedby');
     control.disabled = true;
     control.setAttribute('aria-busy', 'true');
     let saved = false;
@@ -240,6 +242,8 @@ export async function updateMemberPermission(event) {
     } catch (error) {
         if (roleChange) control.value = previous;
         else control.checked = previous;
+        control.setAttribute('aria-invalid', 'true');
+        control.setAttribute('aria-describedby', 'memberError');
         message.textContent = `Không lưu được quyền: ${error.message}`;
         message.hidden = false;
     } finally {
