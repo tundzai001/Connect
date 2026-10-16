@@ -65,12 +65,25 @@ window.addEventListener('message', (event) => {
     window.clearInterval(readyTimer);
     window.clearTimeout(launchTimeout);
     window.opener = null;
+    try {
+        sessionStorage.setItem('aitogy_shell_device', JSON.stringify({id: deviceId, name: deviceName}));
+    } catch (_) {}
     openShell(deviceId, [{id: deviceId, name: deviceName}]);
 });
 
 if (!window.opener) {
     window.clearInterval(readyTimer);
     window.clearTimeout(launchTimeout);
-    dialog?.showModal();
-    document.getElementById('terminalState').textContent = 'Hãy mở shell từ trang Thiết bị để tạo phiên riêng tư.';
+    let cachedDevice = null;
+    try {
+        const raw = sessionStorage.getItem('aitogy_shell_device');
+        if (raw) cachedDevice = JSON.parse(raw);
+    } catch (_) {}
+    if (cachedDevice?.id) {
+        launched = true;
+        openShell(cachedDevice.id, [cachedDevice]);
+    } else {
+        dialog?.showModal();
+        document.getElementById('terminalState').textContent = 'Hãy mở shell từ trang Thiết bị để tạo phiên riêng tư.';
+    }
 }

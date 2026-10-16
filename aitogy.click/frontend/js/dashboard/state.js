@@ -1,5 +1,7 @@
 export const state = {
     devices: [],
+    currentDeviceId: null,
+    currentDevices: [],
     query: '',
     statusFilter: '',
     networkId: '',

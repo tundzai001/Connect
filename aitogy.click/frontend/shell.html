@@ -34,7 +34,22 @@
             <span id="terminalDevice">—</span>
             <span id="terminalState" role="status" aria-live="polite">Đang thiết lập kết nối…</span>
         </div>
-        <div class="terminal-output" id="terminalOutput"></div>
+        <div class="terminal-stage">
+            <div class="terminal-output" id="terminalOutput"></div>
+            <div class="terminal-overlay" id="terminalOverlay" hidden>
+                <div class="terminal-overlay-card">
+                    <div class="terminal-overlay-badge">
+                        <span class="terminal-overlay-dot" aria-hidden="true"></span>
+                        <span>Disconnected</span>
+                    </div>
+                    <p class="terminal-overlay-desc" id="terminalOverlayDesc">Phiên shell đã kết thúc</p>
+                    <button type="button" class="terminal-reconnect-btn" id="terminalReconnectBtn">
+                        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                        <span>Reconnect</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </dialog>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>

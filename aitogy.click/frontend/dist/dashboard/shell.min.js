@@ -5,9 +5,93 @@ function writeTerminal(value) {
     state.terminal?.write(String(value ?? ''));
 }
 
-function setTerminalState(value) {
+export function setTerminalState(value, status = '') {
     const element = $('#terminalState');
-    if (element) element.textContent = value;
+    if (element) {
+        element.textContent = value;
+        if (status) {
+            element.dataset.state = status;
+        } else {
+            delete element.dataset.state;
+        }
+    }
+}
+
+export function showDisconnected(reason = 'Phiên shell đã kết thúc') {
+    setTerminalState('Disconnected', 'disconnected');
+    const overlay = $('#terminalOverlay');
+    const desc = $('#terminalOverlayDesc');
+    const btn = $('#terminalReconnectBtn');
+    if (desc) desc.textContent = reason;
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Reconnect</span>';
+    }
+    if (overlay) {
+        overlay.hidden = false;
+        btn?.focus();
+    }
+    bindReconnect();
+}
+
+export function hideDisconnected() {
+    const overlay = $('#terminalOverlay');
+    if (overlay) overlay.hidden = true;
+}
+
+export function handleReconnect() {
+    const btn = $('#terminalReconnectBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="bi bi-arrow-clockwise terminal-spin" aria-hidden="true"></i><span>Đang kết nối lại…</span>';
+    }
+    let deviceId = state.currentDeviceId;
+    let devices = state.currentDevices;
+    if (!deviceId) {
+        try {
+            const raw = sessionStorage.getItem('aitogy_shell_device');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                deviceId = parsed.id;
+                devices = [parsed];
+            }
+        } catch (_) {}
+    }
+    if (!deviceId) {
+        const rawId = $('#terminalDevice')?.textContent;
+        if (rawId && rawId !== '—') {
+            deviceId = rawId;
+            devices = [{id: rawId, name: rawId}];
+        }
+    }
+    if (deviceId) {
+        openShell(deviceId, devices);
+    } else {
+        showDisconnected('Không tìm thấy thiết bị để kết nối lại');
+    }
+}
+
+function bindReconnect() {
+    const btn = $('#terminalReconnectBtn');
+    if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', handleReconnect);
+    }
+}
+
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindReconnect);
+    } else {
+        bindReconnect();
+    }
+    window.addEventListener('keydown', (event) => {
+        const overlay = $('#terminalOverlay');
+        if (overlay && !overlay.hidden && event.key === 'Enter') {
+            event.preventDefault();
+            handleReconnect();
+        }
+    });
 }
 
 function sendInput(data) {
@@ -68,7 +152,12 @@ function mountTerminal() {
 }
 
 function startTunnelFallback() {
-    if (state.fallback || !state.socket || state.socket.readyState !== WebSocket.OPEN) return;
+    if (state.fallback || !state.socket || state.socket.readyState !== WebSocket.OPEN) {
+        if (!state.fallbackReady && state.channel?.readyState !== 'open') {
+            showDisconnected('Đường hầm không khả dụng');
+        }
+        return;
+    }
     state.fallback = true;
     state.peer?.close();
     state.peer = null;
@@ -117,14 +206,20 @@ export function openShellWindow(deviceId, devices) {
     window.addEventListener('message', deliverShellLaunch);
 }
 
-export async function openShell(deviceId, devices) {
-    closeShell();
+export async function openShell(deviceId, devices = []) {
+    closeShell({ keepDialogOpen: true });
+    hideDisconnected();
+    state.currentDeviceId = deviceId;
+    state.currentDevices = devices;
     const dialog = $('#terminalDialog');
     const device = devices.find((item) => item.id === deviceId);
+    try {
+        sessionStorage.setItem('aitogy_shell_device', JSON.stringify({id: deviceId, name: device?.name || deviceId}));
+    } catch (_) {}
     $('#terminalTitle').textContent = `Shell từ xa · ${device?.name || deviceId}`;
     $('#terminalDevice').textContent = deviceId;
     setTerminalState('Đang chuẩn bị phiên riêng tư…');
-    dialog.showModal();
+    if (dialog && !dialog.open) dialog.showModal();
 
     try {
         mountTerminal();
@@ -148,12 +243,15 @@ export async function openShell(deviceId, devices) {
             state.channel = state.peer.createDataChannel('shell');
             state.channel.onopen = () => {
                 window.clearTimeout(state.fallbackTimer);
-                setTerminalState('Đã kết nối · trực tiếp / TURN');
+                hideDisconnected();
+                setTerminalState('Đã kết nối · trực tiếp / TURN', 'connected');
                 sendResize();
                 state.terminal?.focus();
             };
             state.channel.onmessage = (event) => writeTerminal(event.data);
-            state.channel.onclose = () => { if (!state.fallback) setTerminalState('Phiên đã đóng'); };
+            state.channel.onclose = () => {
+                if (!state.fallback) showDisconnected('Phiên đã đóng');
+            };
             const peer = state.peer;
             peer.onconnectionstatechange = () => {
                 if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) startTunnelFallback();
@@ -174,22 +272,23 @@ export async function openShell(deviceId, devices) {
             }
             if (message.type === 'tunnel_ready' && message.session_id === state.sessionId) {
                 state.fallbackReady = true;
-                setTerminalState('Đã kết nối · đường hầm WebSocket');
+                hideDisconnected();
+                setTerminalState('Đã kết nối · đường hầm WebSocket', 'connected');
                 sendResize();
                 state.terminal?.focus();
             }
             if (message.type === 'tunnel_output' && message.session_id === state.sessionId) writeTerminal(message.data || '');
             if (message.type === 'tunnel_exit' && message.session_id === state.sessionId) {
                 state.fallbackReady = false;
-                setTerminalState('Phiên đã đóng');
+                showDisconnected('Phiên đã đóng');
             }
             if (message.type === 'tunnel_error' && state.fallback) {
                 state.fallbackReady = false;
-                setTerminalState('Đường hầm không khả dụng');
+                showDisconnected('Đường hầm không khả dụng');
                 writeTerminal(`\r\n[tunnel] ${message.detail}\r\n`);
             }
             if (message.type === 'session_revoked') {
-                setTerminalState('Phiên đã bị thu hồi');
+                showDisconnected('Phiên đã bị thu hồi');
                 state.channel?.close();
                 state.peer?.close();
             }
@@ -204,20 +303,32 @@ export async function openShell(deviceId, devices) {
                 startTunnelFallback();
             }
         };
+        state.socket.onclose = () => {
+            window.clearTimeout(state.fallbackTimer);
+            if (!state.fallbackReady && state.channel?.readyState !== 'open') {
+                showDisconnected('Mất kết nối kênh signaling');
+            }
+        };
         state.socket.onerror = () => {
             window.clearTimeout(state.fallbackTimer);
-            setTerminalState('Kênh signaling không khả dụng');
+            showDisconnected('Kênh signaling không khả dụng');
         };
     } catch (error) {
-        setTerminalState('Không thể tạo phiên');
+        showDisconnected('Không thể tạo phiên');
         writeTerminal(`\r\n${error.message}\r\n`);
     }
 }
 
-export function closeShell(event) {
-    event?.preventDefault?.();
+export function closeShell(options) {
+    if (options && typeof options.preventDefault === 'function') {
+        options.preventDefault();
+    }
+    const keepDialog = options?.keepDialogOpen === true;
     const dialog = $('#terminalDialog');
-    if (dialog?.open) dialog.close();
+    if (!keepDialog) {
+        if (dialog?.open) dialog.close();
+        hideDisconnected();
+    }
 
     window.clearTimeout(state.fallbackTimer);
     const channel = state.channel;

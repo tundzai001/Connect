@@ -19,11 +19,118 @@
 .terminal-dialog .dialog-close { width: 44px; height: 44px; }
 .dialog-close:hover { border-color: var(--dash-teal); color: var(--dash-teal); }
 .terminal-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 22px; color: var(--dash-muted); font: 400 11px/1 var(--mono); }
-.terminal-output { min-width: 0; min-height: 0; height: auto; padding: 14px; overflow: hidden; background: #020808; }
+#terminalState[data-state="connected"] { color: #55d98a; }
+#terminalState[data-state="disconnected"] { color: #fb7185; }
+.terminal-stage { position: relative; min-width: 0; min-height: 0; height: 100%; overflow: hidden; background: #020808; }
+.terminal-output { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 14px; overflow: hidden; background: #020808; }
 .terminal-output .xterm { height: 100%; }
 .terminal-output .xterm-viewport { scrollbar-color: #315d58 #020808; }
+
+.terminal-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: rgba(2, 8, 8, 0.84);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+.terminal-overlay[hidden] {
+    display: none !important;
+}
+.terminal-overlay-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    padding: 28px 36px;
+    background: rgba(13, 27, 32, 0.94);
+    border: 1px solid rgba(174, 211, 214, 0.22);
+    border-radius: 14px;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+    max-width: 360px;
+    width: 90%;
+    animation: terminalOverlayFadeIn 0.2s ease-out;
+}
+@keyframes terminalOverlayFadeIn {
+    from { opacity: 0; transform: scale(0.96) translateY(6px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.terminal-overlay-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 19px;
+    font-weight: 600;
+    color: #f1fbfb;
+    letter-spacing: -0.01em;
+}
+.terminal-overlay-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fb7185;
+    box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.25);
+    flex-shrink: 0;
+}
+.terminal-overlay-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #91a9ad;
+    font-family: var(--sans);
+}
+.terminal-reconnect-btn {
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 10px 24px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: var(--sans);
+    color: #06201d;
+    background: #5ee0c2;
+    border: 1px solid #5ee0c2;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(94, 224, 194, 0.25);
+    transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+.terminal-reconnect-btn:hover:not(:disabled) {
+    background: #99f6e4;
+    border-color: #99f6e4;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(94, 224, 194, 0.35);
+}
+.terminal-reconnect-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+.terminal-reconnect-btn:focus-visible {
+    outline: 2px solid #5ee0c2;
+    outline-offset: 3px;
+}
+.terminal-reconnect-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+}
+.terminal-spin {
+    animation: terminalRotate 0.9s linear infinite;
+    display: inline-block;
+}
+@keyframes terminalRotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
 @media (max-width: 640px) {
     .terminal-output { padding: 10px; }
     .dialog-head, .terminal-meta { padding-inline: 14px; }
     .provision-card > .dialog-head { padding-inline: 20px; }
+    .terminal-overlay-card { padding: 22px 24px; }
 }
