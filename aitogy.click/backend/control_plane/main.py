@@ -1144,7 +1144,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for task in done:
                 task.result()
         except (WebSocketDisconnect, ValueError):
-            logger.info("Agent WebSocket disconnected: %s", device_id)
+            logger.info("Agent WebSocket disconnected: %r", device_id)
         finally:
             sender.cancel()
             receiver.cancel()
