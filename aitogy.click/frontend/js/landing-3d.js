@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { BLENDER_META, decodeBlenderGLB } from './blender-assets.js';
+import { decodeBlenderGLB } from './blender-assets.js';
 
 export function createStoryController(canvas, calloutContainer) {
     if (!canvas) return null;

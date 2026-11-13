@@ -15,11 +15,14 @@ concurrency:
 jobs:
   test-and-sonar:
     runs-on: ubuntu-latest
+    env:
+      CONNECT_TEST_DATABASE_URL: postgresql+asyncpg://postgres:connect_test@127.0.0.1:5432/app_connect_test
     services:
       postgres:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: connect_test
+          POSTGRES_DB: app_connect_test
         ports:
           - 5432:5432
         options: >-

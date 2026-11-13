@@ -128,6 +128,9 @@
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
 }
+@media (prefers-reduced-motion: reduce) {
+    .terminal-overlay-card, .terminal-spin { animation: none; }
+}
 @media (max-width: 640px) {
     .terminal-output { padding: 10px; }
     .dialog-head, .terminal-meta { padding-inline: 14px; }

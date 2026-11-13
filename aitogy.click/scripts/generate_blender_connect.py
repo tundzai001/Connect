@@ -281,7 +281,6 @@ def build_industrial_gateway(root, mats, origin=(-1.25, -0.15, 0.08)):
     create_mesh_object("Gateway_OLED_Screen", bm_screen, mats["terminal_screen"], gw_root)
 
     # Status LEDs
-    bm_led = bmesh.new()
     for idx, col in enumerate((mats["neon_teal"], mats["neon_cyan"], mats["neon_amber"])):
         led_bm = bmesh.new()
         lx = ox - 0.12 + idx * 0.06

@@ -131,10 +131,8 @@ function renderPagination(totalPages) {
 }
 
 export function renderOverview() {
-    const total = state.devices.length;
     const onlineDevices = state.devices.filter(deviceOnline);
     const onlineCount = onlineDevices.length;
-    const mismatched = state.devices.filter((device) => device.is_synced === false).length;
 
     const sampleCount = $('#ovFleetSampleCount');
     if (sampleCount) sampleCount.textContent = `${onlineCount} thiết bị online`;
