@@ -695,7 +695,7 @@ main {
     font: 600 10px/1 "DM Mono", monospace;
     letter-spacing: 0.04em;
     cursor: pointer;
-    transition: all 0.25s ease;
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 [data-theme="light"] .step-pill {
@@ -1003,21 +1003,21 @@ main {
     font-weight: 700;
 }
 
-.story-step-badge {
+.story-caption .story-step-badge {
     padding: 6px 12px;
     border-radius: 999px;
-    background: rgba(215, 239, 115, 0.16);
+    background: #253c28;
     border: 1px solid rgba(215, 239, 115, 0.45);
-    color: #d7ef73 !important;
-    font: 700 9.5px/1 "DM Mono", monospace !important;
+    color: #d7ef73;
+    font: 700 9.5px/1 "DM Mono", monospace;
     letter-spacing: 0.1em;
     white-space: nowrap;
 }
 
-[data-theme="light"] .story-step-badge {
-    background: rgba(13, 148, 136, 0.12);
+[data-theme="light"] .story-caption .story-step-badge {
+    background: #e2f2ef;
     border-color: rgba(13, 148, 136, 0.4);
-    color: #0f766e !important;
+    color: #0b625b;
 }
 
 /* 3D-Projected Floating Callout Pins */
