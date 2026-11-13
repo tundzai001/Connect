@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { bindMobileBase } from '../aitogy.click/frontend/js/dashboard/mobile-base.js';
+
+class Element {
+    constructor() { this.listeners = {}; this.classList = {toggle() {}}; this.value = ''; this.textContent = ''; this.hidden = false; }
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+    dispatch(type, event = {}) { return this.listeners[type]?.({preventDefault() {}, target: this, ...event}); }
+    setAttribute(name, value) { this[name] = value; }
+    replaceChildren(...children) { this.children = children; }
+    append(...children) { this.children = children; }
+}
+
+function setup(supported = true) {
+    const elements = new Map();
+    const get = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
+    let finishRead;
+    const sent = [];
+    const serial = {
+        addEventListener(type, callback) { this[type] = callback; },
+        async requestPort() { return port; },
+    };
+    const port = {
+        getInfo: () => ({usbVendorId: 0x1234, usbProductId: 0xabcd}),
+        async open(options) { this.opened = options; this.readable = {getReader: () => ({read: () => new Promise(resolve => { finishRead = resolve; }), cancel: async () => finishRead({done: true}), releaseLock() {}})}; this.writable = {getWriter: () => ({write: async data => sent.push(new TextDecoder().decode(data)), releaseLock() {}})}; },
+        async setSignals(signals) { this.signals = signals; },
+        async close() { this.readable = this.writable = null; },
+    };
+    globalThis.document = {getElementById: get, createElement: () => new Element()};
+    Object.defineProperty(globalThis, 'navigator', {value: supported ? {serial} : {}, configurable: true});
+    globalThis.window = {isSecureContext: true, addEventListener() {}};
+    get('baseBaud').value = '115200';
+    bindMobileBase();
+    return {get, port, sent, serial};
+}
+
+function validFiles() {
+    const entries = [[1,2,0x9000,0x5000],[1,0,0xe000,0x2000],[0,16,0x10000,0x140000],[0,17,0x150000,0x140000],[1,130,0x290000,0x140000],[1,2,0x3d0000,0x20000],[1,3,0x3f0000,0x10000]];
+    const image = new Uint8Array(32); image[0] = 0xe9;
+    const table = new Uint8Array(0xc00).fill(0xff); const view = new DataView(table.buffer);
+    entries.forEach(([type, subtype, offset, size], index) => { const pos = index * 32; view.setUint16(pos, 0x50aa, true); table[pos+2] = type; table[pos+3] = subtype; view.setUint32(pos+4, offset, true); view.setUint32(pos+8, size, true); });
+    return [['bootloader.bin', image], ['partitions.bin', table], ['firmware.bin', image]].map(([name, data]) => ({name, size: data.length, arrayBuffer: async () => data.buffer}));
+}
+
+test('USB serial connection, commands, baud changes and disconnect', async () => {
+    const {get, port, sent} = setup();
+    assert.equal(get('baseConnect').disabled, false);
+    assert.equal(get('baseSend').disabled, true);
+    await get('baseConnect').dispatch('click');
+    assert.deepEqual(port.opened, {baudRate: 115200});
+    assert.deepEqual(port.signals, {dataTerminalReady: false, requestToSend: false});
+    assert.equal(get('basePortName').textContent, 'USB 1234:abcd');
+    assert.equal(get('baseSend').disabled, false);
+    get('baseCommand').value = '  ATG  ';
+    await get('baseCommandForm').dispatch('submit');
+    assert.deepEqual(sent, ['ATG\r\n']);
+    assert.equal(get('baseCommand').value, '');
+    get('baseBaud').value = '9600';
+    await get('baseBaud').dispatch('change');
+    assert.deepEqual(port.opened, {baudRate: 9600});
+    await get('baseDisconnect').dispatch('click');
+    assert.equal(get('baseSend').disabled, true);
+    assert.equal(get('baseConnect').disabled, false);
+});
+
+test('firmware selection requires all valid images before enabling flash', async () => {
+    const {get} = setup();
+    await get('baseConnect').dispatch('click');
+    await get('baseFiles').dispatch('change', {target: {files: []}});
+    assert.match(get('baseError').textContent, /Còn thiếu/);
+    assert.equal(get('baseFlash').disabled, true);
+    await get('baseFiles').dispatch('change', {target: {files: validFiles()}});
+    assert.equal(get('baseError').hidden, true);
+    assert.equal(get('baseFlash').disabled, false);
+    assert.match(get('baseFlashStatus').textContent, /hợp lệ/);
+    await get('baseDisconnect').dispatch('click');
+    assert.equal(get('baseFlash').disabled, true);
+});
+
+test('unsupported browser disables connection and explains why', () => {
+    const {get} = setup(false);
+    assert.equal(get('baseConnect').disabled, true);
+    assert.match(get('baseSupport').textContent, /Chrome hoặc Edge/);
+});
