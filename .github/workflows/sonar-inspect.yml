@@ -1,0 +1,25 @@
+name: Inspect Sonar findings
+on: [push]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect remaining security flows
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.parse, urllib.request
+          headers = {'Authorization': 'Basic ' + base64.b64encode((os.environ['SONAR_TOKEN'] + ':').encode()).decode()}
+          def get(endpoint, **params):
+              url = 'https://sonarcloud.io/api/' + endpoint + '?' + urllib.parse.urlencode(params)
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as response:
+                  return json.load(response)
+          project = 'tundzai001_Connect'
+          print('GATE', json.dumps(get('qualitygates/project_status', projectKey=project)))
+          keys = 'AaGk3F9dRvGsExkk6slY,AaGk3F9WRvGsExkk6slS,AaGk3F-SRvGsExkk6sl2,AaGk3F-SRvGsExkk6sl0,AaGk3F7dRvGsExkk6slN'
+          for issue in get('issues/search', issues=keys, additionalFields='_all')['issues']:
+              print('DETAIL', json.dumps({k: issue.get(k) for k in ('key', 'rule', 'component', 'line', 'message', 'flows', 'textRange')}, ensure_ascii=True))
+          PY
