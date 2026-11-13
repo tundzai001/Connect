@@ -82,3 +82,44 @@ test('unsupported browser disables connection and explains why', () => {
     assert.equal(get('baseConnect').disabled, true);
     assert.match(get('baseSupport').textContent, /Chrome hoặc Edge/);
 });
+
+test('mobile base page exposes serial and firmware controls in a safe initial state', async () => {
+    globalThis.React = {createElement: (type, props, ...children) => ({type, props: props || {}, children})};
+    const {MobileBasePage} = await import('../aitogy.click/frontend/js/dashboard/mobile-base-view.js');
+    const nodes = [];
+    const visit = node => { if (!node || typeof node !== 'object') return; nodes.push(node); node.children.forEach(visit); };
+    visit(MobileBasePage());
+    const byId = id => nodes.find(node => node.props.id === id);
+    assert.equal(byId('baseFiles').props.multiple, true);
+    assert.equal(byId('baseFiles').props.accept, '.bin');
+    for (const id of ['baseFlash', 'baseDisconnect', 'baseCommand', 'baseSend']) assert.equal(byId(id).props.disabled, true);
+    assert.equal(byId('baseError').props.role, 'alert');
+    assert.equal(byId('baseFlashStatus').props.role, 'status');
+    assert.equal(byId('baseProgress').props.value, 0);
+    assert.equal(byId('baseBaud').props.defaultValue, '115200');
+});
+
+test('firmware selection rejects oversized images and accepts drop', async () => {
+    const {get} = setup();
+    const files = validFiles();
+    files[0].size = 0x7001;
+    await get('baseFiles').dispatch('change', {target: {files}});
+    assert.match(get('baseError').textContent, /vượt dung lượng/);
+    files[0].size = 32;
+    get('baseDrop').dispatch('drop', {dataTransfer: {files}});
+    await new Promise(setImmediate);
+    assert.match(get('baseFlashStatus').textContent, /hợp lệ/);
+});
+
+test('USB errors are reported and cancelled port selection stays silent', async () => {
+    const {get, serial} = setup();
+    serial.requestPort = async () => { throw Object.assign(new Error('cancelled'), {name: 'NotFoundError'}); };
+    await get('baseConnect').dispatch('click');
+    assert.equal(get('baseError').hidden, true);
+    serial.requestPort = async () => { throw new Error('port busy'); };
+    await get('baseConnect').dispatch('click');
+    assert.match(get('baseError').textContent, /port busy/);
+    assert.equal(get('baseConnect').disabled, false);
+    get('baseClearLog').dispatch('click');
+    assert.equal(get('baseTerminal').textContent, '');
+});
