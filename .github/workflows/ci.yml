@@ -11,6 +11,16 @@ permissions:
 jobs:
   test-and-sonar:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: connect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,6 +37,7 @@ jobs:
       - run: python -m coverage run --source=agent,aitogy.click/backend -m unittest discover -s tests
       - run: python -m coverage xml
       - run: node --test tests/test_dashboard_*.mjs tests/firmware.test.mjs
+      - run: bash tests/test_schema_postgres.sh
       - uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

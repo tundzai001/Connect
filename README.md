@@ -85,8 +85,8 @@ connection string in `.env` as `DATABASE_URL`.
 
 For production, set `ENVIRONMENT=production`, `AUTO_CREATE_SCHEMA=false`, and
 run the Alembic command once before `python server.py`. If you initialize
-through pgAdmin instead, the SQL script also records revision `0001_initial`
-so the migration remains in sync.
+through pgAdmin instead, the SQL script records revision `0005_usernames` for
+new databases and known older revisions. It leaves unknown revisions unchanged.
 
 The backend disables Windows console Quick Edit at startup so selecting
 text in CMD does not pause the server. It writes rotating logs to

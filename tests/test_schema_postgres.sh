@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run only against the disposable PostgreSQL service created by CI.
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PGPASSWORD=connect_test
+for state in empty old current future; do
+    db="schema_${state}_connect_test"
+    createdb "$db"
+    case "$state" in
+        old) revision=0004_remote_sessions ;;
+        current) revision=0005_usernames ;;
+        future) revision=9999_future ;;
+        *) revision= ;;
+    esac
+    if [[ -n "$revision" ]]; then
+        psql -X -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)' >/dev/null
+        psql -X -v ON_ERROR_STOP=1 -d "$db" -v revision="$revision" -c "INSERT INTO alembic_version VALUES ('$revision')" >/dev/null
+    fi
+    for _ in 1 2; do
+        psql -X -v ON_ERROR_STOP=1 -d "$db" -f aitogy.click/backend/sql/002_schema.sql >/dev/null
+        expected=0005_usernames
+        [[ "$state" == future ]] && expected=9999_future
+        actual=$(psql -X -At -d "$db" -c 'SELECT version_num FROM alembic_version')
+        [[ "$actual" == "$expected" ]] || { echo "Unexpected revision for $state: $actual"; exit 1; }
+    done
+    dropdb "$db"
+done

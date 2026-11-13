@@ -5,10 +5,6 @@ CREATE TABLE IF NOT EXISTS alembic_version (
     version_num VARCHAR(32) NOT NULL PRIMARY KEY
 );
 
-INSERT INTO alembic_version(version_num)
-VALUES ('0001_initial')
-ON CONFLICT (version_num) DO NOTHING;
-
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(128) PRIMARY KEY,
     username VARCHAR(128) NOT NULL UNIQUE,
@@ -186,9 +182,11 @@ CREATE TABLE IF NOT EXISTS remote_sessions (
 CREATE INDEX IF NOT EXISTS ix_remote_sessions_device_active
     ON remote_sessions(device_id, expires_at);
 
-DELETE FROM alembic_version;
+UPDATE alembic_version SET version_num = '0005_usernames'
+WHERE version_num IN ('0001_initial', '0002_device_features', '0003_workspace', '0004_remote_sessions')
+  AND (SELECT COUNT(*) FROM alembic_version) = 1;
 INSERT INTO alembic_version(version_num)
-VALUES ('0004_remote_sessions');
+SELECT '0005_usernames' WHERE NOT EXISTS (SELECT 1 FROM alembic_version);
 
 SELECT current_database() AS database_name,
        current_user AS database_user,
