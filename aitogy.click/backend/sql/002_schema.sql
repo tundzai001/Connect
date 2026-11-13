@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(128);
-UPDATE users SET username = lower(trim(email)) WHERE username IS NULL OR username = '';
+UPDATE users SET username = lower(trim(email)) WHERE username IS NULL OR length(username) = 0;
 ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
 ALTER TABLE users ALTER COLUMN username SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username);

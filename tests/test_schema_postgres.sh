@@ -16,12 +16,18 @@ for state in empty old current future; do
         psql -X -v ON_ERROR_STOP=1 -d "$db" -c 'CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)' >/dev/null
         psql -X -v ON_ERROR_STOP=1 -d "$db" -v revision="$revision" -c "INSERT INTO alembic_version VALUES ('$revision')" >/dev/null
     fi
-    for _ in 1 2; do
+    for iteration in 1 2; do
         psql -X -v ON_ERROR_STOP=1 -d "$db" -f aitogy.click/backend/sql/002_schema.sql >/dev/null
         expected=0005_usernames
         [[ "$state" == future ]] && expected=9999_future
         actual=$(psql -X -At -d "$db" -c 'SELECT version_num FROM alembic_version')
         [[ "$actual" == "$expected" ]] || { echo "Unexpected revision for $state: $actual"; exit 1; }
+        if [[ "$state" == empty && "$iteration" == 1 ]]; then
+            psql -X -v ON_ERROR_STOP=1 -d "$db" -c "INSERT INTO users (id, username, email) VALUES ('sample', '', 'Sample@Example.com')" >/dev/null
+        elif [[ "$state" == empty ]]; then
+            username=$(psql -X -At -d "$db" -c "SELECT username FROM users WHERE id = 'sample'")
+            [[ "$username" == sample@example.com ]] || { echo 'Username migration failed'; exit 1; }
+        fi
     done
     dropdb "$db"
 done
