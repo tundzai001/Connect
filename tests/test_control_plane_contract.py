@@ -109,7 +109,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn("MQTT unavailable; WebSocket fallback remains active", mqtt)
         self.assertIn("transport loop remains active", mqtt)
         self.assertIn("settings.presence_timeout_seconds", backend)
-        self.assertIn('@app.get("/api/devices/{device_id}/health")', backend)
+        self.assertIn('@app.get("/api/devices/{device_id}/health"', backend)
         self.assertIn("Presence is heartbeat-driven", backend)
 
     def test_provision_action_stays_interactive_and_waits_for_agent_ack(self):

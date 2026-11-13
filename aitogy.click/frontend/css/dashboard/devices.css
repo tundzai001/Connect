@@ -261,17 +261,12 @@
 .devices-page .page-heading::before { opacity: .12; background-size: 24px 24px; }
 .devices-page .page-heading::after { display: none; }
 .devices-page .page-kicker { margin-bottom: 12px; padding: 0; border: 0; background: transparent; }
-.devices-page .page-kicker::before { width: 7px; height: 7px; }
 .devices-page .page-heading h1 { font-size: clamp(42px, 4.5vw, 60px); }
 .devices-page .page-description { margin-top: 12px; font-size: 15px; }
 .devices-page .sync-label { border-radius: 8px; background: rgba(3, 13, 13, .42); }
 .fleet-metrics { gap: 8px; }
 .metric-card { min-height: 112px; padding: 16px 17px; border-radius: 12px; background: var(--dash-surface); box-shadow: none; transition: border-color 160ms ease, background 160ms ease; }
-.metric-card::after { display: none; }
 .metric-card:hover { transform: none; border-color: var(--dash-line-strong); background: var(--dash-surface-raised); }
-.metric-card-total { border-top-color: var(--dash-teal); }
-.metric-card-online { border-top-color: var(--dash-green); }
-.metric-card-version { border-top-color: var(--dash-lime); }
 .metric-card-control { border-top-color: var(--dash-muted); }
 .metric-card-head > i { opacity: .7; }
 .metric-value { font-size: 32px; }

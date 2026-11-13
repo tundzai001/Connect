@@ -163,7 +163,7 @@ def build_workspace_router(
         for device_id in set(device_ids):
             await revoke_device_sessions(device_id, reason, revoke_agent=revoke_agent)
 
-    @router.get("/networks")
+    @router.get("/networks", responses={401: {"description": "Authentication required"}})
     async def list_networks(user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             query = select(Network).order_by(Network.name)
@@ -309,7 +309,7 @@ def build_workspace_router(
         result.extend({"user_id": member.user_id, "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "", "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None, "role": member.role, "sudo_allowed": member.sudo_allowed} for member in members if member.user_id != network.owner_id)
         return {"members": result}
 
-    @router.post("/networks/{network_id}/users", status_code=status.HTTP_201_CREATED)
+    @router.post("/networks/{network_id}/users", status_code=status.HTTP_201_CREATED, responses={403: {"description": "Insufficient permissions"}})
     async def create_project_user(network_id: str, request: ProjectUserRequest, user=Depends(current_user)) -> dict[str, Any]:
         username = _username(request.username)
         email = _email(request.email) if request.email else None
@@ -345,7 +345,7 @@ def build_workspace_router(
             await session.commit()
         return {"user": {"id": target.id, "username": target.username, "email": target.email, "display_name": target.display_name}, "role": membership.role, "created": created}
 
-    @router.post("/networks/{network_id}/invitations", status_code=status.HTTP_201_CREATED)
+    @router.post("/networks/{network_id}/invitations", status_code=status.HTTP_201_CREATED, responses={403: {"description": "Insufficient permissions"}})
     async def create_invitation(network_id: str, request: InvitationRequest, user=Depends(current_user)) -> dict[str, Any]:
         email = _email(request.email)
         async with database.sessions() as session:
@@ -387,7 +387,7 @@ def build_workspace_router(
             ]
         }
 
-    @router.delete("/networks/{network_id}/invitations/{invitation_id}")
+    @router.delete("/networks/{network_id}/invitations/{invitation_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def cancel_invitation(network_id: str, invitation_id: str, user=Depends(current_user)) -> dict[str, bool]:
         async with database.sessions() as session:
             network, actor_role = await _network_role(session, network_id, user, auth_enabled, "admin")
@@ -444,7 +444,7 @@ def build_workspace_router(
     async def decline_invitation(invitation_id: str, user=Depends(current_user)):
         return await respond_invitation(invitation_id, False, user)
 
-    @router.patch("/networks/{network_id}/members/{target_user_id}")
+    @router.patch("/networks/{network_id}/members/{target_user_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def update_member(network_id: str, target_user_id: str, request: MemberRoleRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
         async with database.sessions() as session:
@@ -467,7 +467,7 @@ def build_workspace_router(
         await revoke_devices(revoke_device_ids, "network membership permissions changed", revoke_agent=False)
         return {"user_id": target_user_id, "role": request.role}
 
-    @router.put("/networks/{network_id}/members/{target_user_id}/sudo")
+    @router.put("/networks/{network_id}/members/{target_user_id}/sudo", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def update_member_sudo(network_id: str, target_user_id: str, request: MemberSudoRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
         async with database.sessions() as session:
@@ -489,7 +489,7 @@ def build_workspace_router(
         await revoke_devices(revoke_device_ids, "privileged access changed", revoke_agent=False)
         return {"user_id": target_user_id, "sudo_allowed": request.allowed}
 
-    @router.delete("/networks/{network_id}/members/{target_user_id}")
+    @router.delete("/networks/{network_id}/members/{target_user_id}", responses={400: {"description": "Invalid request"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def remove_member(network_id: str, target_user_id: str, user=Depends(current_user)) -> dict[str, bool]:
         revoke_device_ids: list[str] = []
         async with database.sessions() as session:
@@ -512,7 +512,7 @@ def build_workspace_router(
         await revoke_devices(revoke_device_ids, "network membership revoked", revoke_agent=False)
         return {"removed": True}
 
-    @router.post("/networks/{network_id}/transfer-ownership")
+    @router.post("/networks/{network_id}/transfer-ownership", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
     async def transfer_ownership(network_id: str, request: TransferOwnershipRequest, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             network, _ = await _network_role(session, network_id, user, auth_enabled, "owner")
@@ -535,7 +535,7 @@ def build_workspace_router(
             await session.commit()
         return {"network_id": network.id, "owner_id": target.id}
 
-    @router.post("/tokens/create")
+    @router.post("/tokens/create", responses={400: {"description": "Invalid request"}})
     async def create_pairing_token(request: PairingTokenRequest, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             network, _ = await _network_role(session, request.network_id, user, auth_enabled, "admin")
@@ -549,7 +549,7 @@ def build_workspace_router(
             await session.commit()
         return {"token": token, "expires_at": record.expires_at, "network_id": network.id, "group_id": group.id}
 
-    @router.post("/tokens/verify")
+    @router.post("/tokens/verify", responses={404: {"description": "Resource not found"}})
     async def verify_pairing_token(request: PairingVerifyRequest) -> dict[str, Any]:
         async with database.sessions() as session:
             record = await session.scalar(select(PairingToken).where(PairingToken.token_hash == _hash_token(request.token)))
@@ -564,7 +564,7 @@ def build_workspace_router(
                 "expires_at": record.expires_at,
             }
 
-    @router.post("/devices/register", status_code=status.HTTP_201_CREATED)
+    @router.post("/devices/register", status_code=status.HTTP_201_CREATED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 410: {"description": "Resource expired"}})
     async def register_device(request: RegisterDeviceRequest) -> dict[str, Any]:
         token_hash = _hash_token(request.pairing_token)
         credentials = (
@@ -625,7 +625,7 @@ def build_workspace_router(
             "command_signing_key": credentials["command_signing_key"],
         }
 
-    @router.put("/devices/{device_id}/placement")
+    @router.put("/devices/{device_id}/placement", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def move_device(device_id: str, request: MoveDeviceRequest, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -651,7 +651,7 @@ def build_workspace_router(
             await session.commit()
         return {"device_id": device_id, "group_id": request.group_id}
 
-    @router.delete("/devices/{device_id}")
+    @router.delete("/devices/{device_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def unbind_device(device_id: str, user=Depends(current_user)) -> dict[str, bool]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)

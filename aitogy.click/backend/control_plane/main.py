@@ -593,7 +593,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def auth_config() -> dict[str, bool]:
         return {"enabled": settings.auth_enabled}
 
-    @app.post("/api/auth/login")
+    @app.post("/api/auth/login", responses={401: {"description": "Authentication required"}})
     async def login(request: LoginRequest) -> dict[str, Any]:
         if not settings.auth_enabled:
             return {"enabled": False, "access_token": None}
@@ -617,7 +617,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "user": {"id": user.id, "username": user.username, "email": user.email, "role": user.role},
         }
 
-    @app.get("/api/devices")
+    @app.get("/api/devices", responses={400: {"description": "Invalid request"}})
     async def list_devices(
         q: str | None = None,
         status_filter: str | None = None,
@@ -667,7 +667,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "facets": facets,
         }
 
-    @app.get("/api/devices/{device_id}")
+    @app.get("/api/devices/{device_id}", responses={404: {"description": "Resource not found"}})
     async def get_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -691,7 +691,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rows = (await session.scalars(query.order_by(Device.name))).all()
         return {"agents": [_device_payload(item, settings.expected_agent_version) for item in rows]}
 
-    @app.get("/api/devices/{device_id}/inventory")
+    @app.get("/api/devices/{device_id}/inventory", responses={404: {"description": "Resource not found"}})
     async def get_inventory(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -704,7 +704,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "updated_at": device.inventory_updated_at,
         }
 
-    @app.get("/api/devices/{device_id}/health")
+    @app.get("/api/devices/{device_id}/health", responses={404: {"description": "Resource not found"}})
     async def get_device_health(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         await reconcile_presence()
         async with database.sessions() as session:
@@ -727,7 +727,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "system_info": system_info,
         }
 
-    @app.get("/api/devices/{device_id}/tags")
+    @app.get("/api/devices/{device_id}/tags", responses={404: {"description": "Resource not found"}})
     async def get_tags(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -736,8 +736,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await require_device_role(session, device, _user, settings.auth_enabled)
         return {"device_id": device.id, "tags": device.tags or {}}
 
-    @app.put("/api/devices/{device_id}/tags")
-    @app.post("/api/devices/{device_id}/tags")
+    @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
+    @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
     async def replace_tags(
         device_id: str,
         request: TagsRequest,
@@ -760,7 +760,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return {"device_id": device_id, "tags": tags, "changed": True}
 
-    @app.post("/api/devices/tags/bulk")
+    @app.post("/api/devices/tags/bulk", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
     async def bulk_tags(request: BulkTagsRequest, user=Depends(current_user)) -> dict[str, Any]:
         require_admin(user)
         if len(request.device_ids) > MAX_BULK_DEVICES:
@@ -952,7 +952,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return await deliver_command(command_id)
 
-    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED)
+    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}})
     async def provision_device(
         device_id: str,
         request: ProvisionRequest,
@@ -1000,8 +1000,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = await deliver_command(command_id)
         return {"device_id": device_id, "name": name, **result}
 
-    @app.put("/api/devices/{device_id}/name")
-    @app.post("/api/devices/{device_id}/rename")
+    @app.put("/api/devices/{device_id}/name", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}})
+    @app.post("/api/devices/{device_id}/rename", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}})
     async def rename_device(
         device_id: str,
         request: ProvisionRequest,
@@ -1020,7 +1020,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = await dispatch_command(device_id, "device.rename", {"name": name}, 60, user)
         return {"device_id": device_id, "name": name, **result}
 
-    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED)
+    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED, responses={400: {"description": "Invalid request"}})
     async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
         if request.type not in {"ping", "agent.info", "system.info"}:
             raise HTTPException(status_code=400, detail="use the dedicated device operation endpoint")
@@ -1036,7 +1036,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return result
 
-    @app.get("/api/commands/{command_id}", response_model=CommandOut)
+    @app.get("/api/commands/{command_id}", response_model=CommandOut, responses={404: {"description": "Resource not found"}})
     async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
         async with database.sessions() as session:
             command = await session.get(Command, command_id)
@@ -1056,7 +1056,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
 
-    @app.get("/api/devices/{device_id}/session")
+    @app.get("/api/devices/{device_id}/session", responses={404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}})
     async def session_config(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         await reconcile_presence()
         session_id = f"sess_{secrets.token_urlsafe(18)}"
