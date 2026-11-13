@@ -156,7 +156,7 @@ export function bindMobileBase() {
     for (const type of ['dragover', 'dragleave', 'drop']) $('baseDrop').addEventListener(type, (event) => {
         event.preventDefault();
         $('baseDrop').classList.toggle('is-dragging', type === 'dragover' && !busy);
-        if (type === 'drop') selectFiles(event.dataTransfer.files);
+        if (type === 'drop') void selectFiles(event.dataTransfer.files);
     });
     $('baseFlash').addEventListener('click', async () => {
         if (busy || changingPort || sending || !port || !firmware) return;

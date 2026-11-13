@@ -327,7 +327,7 @@ async function bootDashboard() {
     $('#statusFilter')?.addEventListener('change', (event) => {
         state.statusFilter = event.target.value;
         state.page = 1;
-        refresh();
+        refresh().catch(showDeviceError);
     });
     $('#exportAudit')?.addEventListener('click', async () => {
         const button = $('#exportAudit');
@@ -375,10 +375,10 @@ async function bootDashboard() {
     if (location.pathname !== '/mobile-base') await setInitialView(loadAudit);
     await refresh();
     window.setInterval(() => {
-        if (document.visibilityState === 'visible') refresh();
+        if (document.visibilityState === 'visible') refresh().catch(showDeviceError);
     }, 15000);
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') refresh();
+        if (document.visibilityState === 'visible') refresh().catch(showDeviceError);
     });
 }
 

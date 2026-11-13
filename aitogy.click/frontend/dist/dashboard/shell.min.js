@@ -65,7 +65,7 @@ export function handleReconnect() {
         }
     }
     if (deviceId) {
-        openShell(deviceId, devices);
+        void openShell(deviceId, devices);
     } else {
         showDisconnected('Không tìm thấy thiết bị để kết nối lại');
     }

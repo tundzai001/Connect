@@ -51,9 +51,9 @@ function setupAuthLinks() {
             checking = false;
         }
     };
-    refresh();
-    window.addEventListener('pageshow', (event) => { if (event.persisted) refresh(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    void refresh();
+    window.addEventListener('pageshow', (event) => { if (event.persisted) void refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
 }
 
 function setupHeader() {
@@ -213,7 +213,7 @@ function setupMetrics() {
     };
 
     retry?.addEventListener('click', load);
-    load();
+    void load();
 }
 
 export { setupHeader, setupMetrics, setTheme };

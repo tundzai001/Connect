@@ -68,7 +68,7 @@ window.addEventListener('message', (event) => {
     try {
         sessionStorage.setItem('aitogy_shell_device', JSON.stringify({id: deviceId, name: deviceName}));
     } catch (_) {}
-    openShell(deviceId, [{id: deviceId, name: deviceName}]);
+    void openShell(deviceId, [{id: deviceId, name: deviceName}]);
 });
 
 if (!window.opener) {
@@ -81,7 +81,7 @@ if (!window.opener) {
     } catch (_) {}
     if (cachedDevice?.id) {
         launched = true;
-        openShell(cachedDevice.id, [cachedDevice]);
+        void openShell(cachedDevice.id, [cachedDevice]);
     } else {
         dialog?.showModal();
         document.getElementById('terminalState').textContent = 'Hãy mở shell từ trang Thiết bị để tạo phiên riêng tư.';

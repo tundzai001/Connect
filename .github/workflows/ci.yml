@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -r aitogy.click/backend/requirements.txt -r agent/requirements.txt
+      - run: python -m unittest discover -s tests
+      - run: node --test tests/test_dashboard_*.mjs tests/firmware.test.mjs
+
+  sonar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: SonarSource/sonarqube-scan-action@v8.5.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.projectKey=tundzai001_Connect
+            -Dsonar.organization=tundzai001
+            -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/assets/vendor/**
+            -Dsonar.qualitygate.wait=true

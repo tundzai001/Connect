@@ -629,6 +629,7 @@ class WebRtcPeerManager:
         self.turn_ttl_seconds = turn_ttl_seconds
         self._peers = set()
         self._shells: set[PtyShell] = set()
+        self._shell_tasks: set[asyncio.Task] = set()
 
     async def handle_signal(self, payload: dict) -> None:
         if payload.get("type") != "offer":
@@ -656,7 +657,9 @@ class WebRtcPeerManager:
         @peer.on("datachannel")
         def on_datachannel(channel) -> None:
             if channel.label == "shell":
-                asyncio.create_task(self._attach_shell(peer, channel))
+                task = asyncio.create_task(self._attach_shell(peer, channel))
+                self._shell_tasks.add(task)
+                task.add_done_callback(self._shell_tasks.discard)
 
         @peer.on("connectionstatechange")
         async def on_connectionstatechange() -> None:
@@ -721,6 +724,9 @@ class WebRtcPeerManager:
     async def close(self) -> None:
         for peer in list(self._peers):
             await self._close_peer(peer)
+        for task in self._shell_tasks:
+            task.cancel()
+        await asyncio.gather(*self._shell_tasks, return_exceptions=True)
         for shell in list(self._shells):
             await shell.close()
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import test from 'node:test';
 const source = await readFile(new URL('../aitogy.click/frontend/js/dashboard/firmware.js', import.meta.url), 'utf8');
 const { images, validateImages } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
@@ -16,6 +17,7 @@ function fixture() {
     });
     return new Map([['bootloader.bin', image.slice()], ['partitions.bin', table], ['firmware.bin', image.slice()]]);
 }
+test('validates firmware images and preserves stored configuration', () => {
 const valid = validateImages(fixture());
 assert.deepEqual(valid.map(({address}) => address), [0x1000, 0x8000, 0xe000, 0x10000]);
 assert.equal(valid[2].data.length, 0x2000);
@@ -36,4 +38,4 @@ const wrongChip = fixture(); wrongChip.get('firmware.bin')[12] = 9;
 assert.throws(() => validateImages(wrongChip), /ESP32/);
 const wrongTable = fixture(); wrongTable.get('partitions.bin')[4] = 1;
 assert.throws(() => validateImages(wrongTable), /Partition/);
-console.log('Firmware validation: valid bundle, chip mismatch, partition mismatch, sizes and preserved sectors passed.');
+});
