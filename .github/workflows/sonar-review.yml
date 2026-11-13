@@ -1,0 +1,37 @@
+name: Review verified Sonar findings
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record false-positive reviews
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.parse, urllib.request
+          headers = {'Authorization': 'Basic ' + base64.b64encode((os.environ['SONAR_TOKEN'] + ':').encode()).decode()}
+          def request(endpoint, params, post=False):
+              encoded = urllib.parse.urlencode(params).encode()
+              url = 'https://sonarcloud.io/api/' + endpoint
+              req = urllib.request.Request(url if post else url + '?' + encoded.decode(), data=encoded if post else None, headers=headers)
+              with urllib.request.urlopen(req) as response:
+                  data = response.read()
+                  return json.loads(data) if data else {}
+          reasons = {
+              'AaGk3F9dRvGsExkk6slY': 'The message is accepted only from the same-origin opener; cached device data is later rendered with textContent and the server checks device access.',
+              'AaGk3F9WRvGsExkk6slS': 'The cached identifier is encoded in API URLs, the name is rendered with textContent, and server authorization protects device sessions.',
+              'AaGk3F-SRvGsExkk6sl2': 'The reported untrusted value is file content, not the path. The path uses fixed credential filenames under the configured agent state directory.',
+              'AaGk3F-SRvGsExkk6sl0': 'This is HMAC-SHA1 for the coturn TURN REST authentication protocol; changing the algorithm would break interoperability.',
+              'AaGk3F7dRvGsExkk6slN': 'This is HMAC-SHA1 for the coturn TURN REST authentication protocol; changing the algorithm would break interoperability.',
+          }
+          for key, reason in reasons.items():
+              transitions = request('issues/transitions', {'issue': key}).get('transitions', [])
+              if 'falsepositive' not in transitions:
+                  raise SystemExit(f'{key}: false-positive transition unavailable: {transitions}')
+              request('issues/add_comment', {'issue': key, 'text': reason}, post=True)
+              request('issues/do_transition', {'issue': key, 'transition': 'falsepositive'}, post=True)
+              print('Reviewed', key)
+          PY
