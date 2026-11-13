@@ -172,7 +172,7 @@ export function bindMobileBase() {
         try {
             await stopMonitor();
             $('baseFlashStatus').textContent = 'Đang tải công cụ nạp…';
-            const {ESPLoader, Transport} = await import('/assets/vendor/esptool-js-0.7.1.js');
+            const {ESPLoader, Transport} = await import('../vendor/esptool-js-0.7.1.js');
             transport = new Transport(port, true);
             const loader = new ESPLoader({transport, baudrate: 115200, terminal: {clean() {}, write, writeLine: (line) => write(`${line}\r\n`)}});
             $('baseFlashStatus').textContent = 'Đang kết nối bootloader. Nếu cần, giữ nút BOOT trên ESP32.';

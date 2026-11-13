@@ -47,8 +47,14 @@ except ImportError:  # pragma: no cover - exercised on minimal agent installs
     RTCConfiguration = RTCIceServer = RTCPeerConnection = RTCSessionDescription = None
 
 
+COMMAND_PROVISION = "device.provision"
+COMMAND_RENAME = "device.rename"
+COMMAND_REVOKE = "device.revoke"
+DEFAULT_CONTROL_URL = "https://connect.aitogy.com"
+
+
 for _name, _value in {
-    "AITOGY_CONTROL_URL": "https://connect.aitogy.com",
+    "AITOGY_CONTROL_URL": DEFAULT_CONTROL_URL,
     "AITOGY_MQTT_HOST": "aitogy.asia",
     "AITOGY_MQTT_PORT": "1883",
     "AITOGY_MQTT_TLS": "false",
@@ -867,7 +873,7 @@ class Agent:
         pairing_token = self._pairing_token()
         if not pairing_token:
             return False
-        control_url = os.getenv("AITOGY_CONTROL_URL", "https://connect.aitogy.com").rstrip("/")
+        control_url = os.getenv("AITOGY_CONTROL_URL", DEFAULT_CONTROL_URL).rstrip("/")
         body = json.dumps(
             {
                 "pairing_token": pairing_token,
@@ -974,7 +980,7 @@ class Agent:
         if configured:
             base = configured
         else:
-            base = os.getenv("AITOGY_CONTROL_URL", "https://connect.aitogy.com").rstrip("/")
+            base = os.getenv("AITOGY_CONTROL_URL", DEFAULT_CONTROL_URL).rstrip("/")
             base = base.replace("https://", "wss://").replace("http://", "ws://")
             base += "/ws/agent"
         parsed = urlsplit(base)
@@ -1268,7 +1274,7 @@ class Agent:
         command_type = str(message.get("command_type") or "")
         payload = message.get("payload") or {}
         verification_key = self.command_signing_key
-        if command_type in {"device.provision", "provision_device"}:
+        if command_type in {COMMAND_PROVISION, "provision_device"}:
             # The current device key is not available during first provisioning;
             # the one-time token is the bootstrap signing key for this command.
             verification_key = str(payload.get("device_token") or payload.get("token") or "").strip()
@@ -1281,18 +1287,18 @@ class Agent:
         if self._journal.seen(command_id):
             result = self._journal.result(command_id)
             if result is None:
-                if (command_type in {"device.provision", "provision_device"} and self.provisioned
+                if (command_type in {COMMAND_PROVISION, "provision_device"} and self.provisioned
                         and self.device_token == payload.get("device_token")
                         and self.command_signing_key == payload.get("command_signing_key")):
                     result = {"ok": True, "name": self.device_name, "provisioned": True}
-                elif command_type == "device.rename" and self.device_name == payload.get("name"):
+                elif command_type == COMMAND_RENAME and self.device_name == payload.get("name"):
                     result = {"ok": True, "name": self.device_name}
-                elif command_type == "device.revoke":
+                elif command_type == COMMAND_REVOKE:
                     await self._revoke_local_credentials()
                     result = {"ok": True, "revoked": True}
                 else:
                     result = {"ok": False, "error": "previous execution interrupted; result is unknown"}
-            if result.get("ok") and command_type in {"device.rename", "device.provision", "provision_device"} and self._journal.result(command_id) is None:
+            if result.get("ok") and command_type in {COMMAND_RENAME, COMMAND_PROVISION, "provision_device"} and self._journal.result(command_id) is None:
                 self._save_state()  # Confirm an interrupted generation before ACK.
             await self._send_command_result(command_id, result, transport)
             return
@@ -1303,13 +1309,13 @@ class Agent:
             )
             return
         self._journal.add(command_id, message)
-        if command_type == "device.revoke":
+        if command_type == COMMAND_REVOKE:
             await self._revoke_local_credentials()
             await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
             return
         previous_state = (self.device_name, self.device_token, self.command_signing_key, self.provisioned)
         try:
-            if command_type in {"device.provision", "provision_device"}:
+            if command_type in {COMMAND_PROVISION, "provision_device"}:
                 name = str(payload.get("name") or "").strip()
                 token = str(payload.get("device_token") or payload.get("token") or "").strip()
                 command_signing_key = str(payload.get("command_signing_key") or "").strip()
@@ -1323,7 +1329,7 @@ class Agent:
                     self._save_state()
                     await self._restart_websocket()
                     result = {"ok": True, "name": self.device_name, "provisioned": True}
-            elif command_type == "device.rename":
+            elif command_type == COMMAND_RENAME:
                 name = str(payload.get("name") or "").strip()
                 if not self.provisioned or not name:
                     result = {"ok": False, "error": "device is not provisioned"}
@@ -1361,7 +1367,7 @@ class Agent:
                 intent = self._journal.intents.get(command_id)
                 if intent is None:
                     continue  # An old ID-only journal has no execution details.
-                if intent.get("command_type") == "device.revoke" and not self.provisioned:
+                if intent.get("command_type") == COMMAND_REVOKE and not self.provisioned:
                     await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
                 else:
                     await self._handle_command(intent, transport)

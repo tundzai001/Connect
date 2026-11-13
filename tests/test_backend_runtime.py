@@ -23,6 +23,10 @@ from pydantic import ValidationError
 def load_runtime_function(name, namespace):
     """Exercise runtime functions without opening the application database."""
     tree = ast.parse((ROOT / "aitogy.click/backend/control_plane/main.py").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if node.targets[0].id in {'COMMAND_PROVISION', 'COMMAND_RENAME', 'DEVICE_NOT_FOUND'}:
+                namespace.setdefault(node.targets[0].id, ast.literal_eval(node.value))
     function = next(
         node for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name

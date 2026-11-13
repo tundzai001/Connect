@@ -43,6 +43,9 @@ from .schemas import (
 from .security import hash_token
 
 
+AUTHENTICATION_REQUIRED = "authentication required"
+MEMBER_NOT_FOUND = "member not found"
+
 ROLE_LEVEL = {"viewer": 0, "member": 1, "admin": 2, "owner": 3}
 VALID_ROLES = set(ROLE_LEVEL)
 
@@ -82,7 +85,7 @@ async def _network_role(session, network_id: str, user: User | None, auth_enable
     if not auth_enabled:
         return network, "owner"
     if user is None:
-        raise HTTPException(status_code=401, detail="authentication required")
+        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
     if getattr(user, "role", "") in {"owner", "admin"}:
         return network, user.role
     if network.owner_id == user.id:
@@ -118,7 +121,7 @@ async def require_device_role(
     if not auth_enabled:
         return "owner"
     if user is None:
-        raise HTTPException(status_code=401, detail="authentication required")
+        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
     global_role = getattr(user, "role", "")
     if global_role in {"owner", "admin"}:
         return global_role
@@ -169,7 +172,7 @@ def build_workspace_router(
             query = select(Network).order_by(Network.name)
             if auth_enabled:
                 if user is None:
-                    raise HTTPException(status_code=401, detail="authentication required")
+                    raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
                 memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == user.id)
                 query = query.where(or_(Network.owner_id == user.id, Network.id.in_(memberships)))
             networks = (await session.scalars(query)).all()
@@ -415,7 +418,7 @@ def build_workspace_router(
 
     async def respond_invitation(invitation_id: str, accept: bool, user):
         if not auth_enabled or user is None:
-            raise HTTPException(status_code=401, detail="authentication required")
+            raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
         async with database.sessions() as session:
             invitation = await session.get(Invitation, invitation_id)
             if invitation is None or not user.email or invitation.email != user.email or invitation.status != "pending":
@@ -453,7 +456,7 @@ def build_workspace_router(
                 raise HTTPException(status_code=403, detail="only the owner can change this member")
             member = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == network.id, NetworkMember.user_id == target_user_id))
             if member is None:
-                raise HTTPException(status_code=404, detail="member not found")
+                raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             previous_role = member.role
             member.role = request.role
             if ROLE_LEVEL.get(request.role, -1) < ROLE_LEVEL.get(previous_role, -1):
@@ -474,7 +477,7 @@ def build_workspace_router(
             network, actor_role = await _network_role(session, network_id, user, auth_enabled, "admin")
             target_role = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == network.id, NetworkMember.user_id == target_user_id))
             if target_role is None:
-                raise HTTPException(status_code=404, detail="member not found")
+                raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             if actor_role == "admin" and target_role.role != "member":
                 raise HTTPException(status_code=403, detail="administrators may only manage member privileged access")
             target_role.sudo_allowed = request.allowed
@@ -498,7 +501,7 @@ def build_workspace_router(
                 raise HTTPException(status_code=400, detail="network owner cannot be removed")
             member = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == network.id, NetworkMember.user_id == target_user_id))
             if member is None:
-                raise HTTPException(status_code=404, detail="member not found")
+                raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             if actor_role == "admin" and member.role == "admin":
                 raise HTTPException(status_code=403, detail="only the owner can remove administrators")
             group_ids = (await session.scalars(select(DeviceGroup.id).where(DeviceGroup.network_id == network.id))).all()
