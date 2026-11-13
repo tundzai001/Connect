@@ -157,6 +157,12 @@ Set `AITOGY_MQTT_PASSWORD` in `/etc/agent_connect.env` before starting the
 service. The installer loads that file; keep it outside the repository and
 restrict it with `sudo chmod 600 /etc/agent_connect.env`.
 
+Agent WebSocket connections require WSS for remote hosts. Plain WS remains
+available on loopback for local development. Existing deployments that require
+unencrypted LAN WebSocket can temporarily set `AITOGY_ALLOW_INSECURE_WS=true`
+in the agent environment while migrating to WSS; this exposes the device token
+to the network. Restart the agent after changing its environment.
+
 ```bash
 cd agent
 sudo bash setup-service.sh

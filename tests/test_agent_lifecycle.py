@@ -10,6 +10,32 @@ from agent.agent import Agent, AitogyWebSocketControl
 
 
 class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_websocket_requires_encryption_for_remote_hosts(self):
+        agent = Agent.__new__(Agent)
+        agent.device_id = 'device'
+        agent.device_token = 'token'
+        with patch.dict('os.environ', {'AITOGY_AGENT_WS_URL': '', 'AITOGY_CONTROL_URL': 'https://example.test', 'AITOGY_ALLOW_INSECURE_WS': 'false'}):
+            self.assertTrue(agent._ws_url().startswith('wss://example.test/'))
+        with patch.dict('os.environ', {'AITOGY_AGENT_WS_URL': '', 'AITOGY_CONTROL_URL': 'http://example.test', 'AITOGY_ALLOW_INSECURE_WS': 'false'}):
+            with self.assertLogs('agent', level='ERROR'):
+                self.assertEqual(agent._ws_url(), '')
+        with patch.dict('os.environ', {'AITOGY_AGENT_WS_URL': '', 'AITOGY_CONTROL_URL': 'http://127.0.0.1:8000', 'AITOGY_ALLOW_INSECURE_WS': 'false'}):
+            self.assertTrue(agent._ws_url().startswith('ws://127.0.0.1:8000/'))
+        with patch.dict('os.environ', {'AITOGY_AGENT_WS_URL': 'ws://example.test/ws/agent', 'AITOGY_ALLOW_INSECURE_WS': 'true'}):
+            self.assertTrue(agent._ws_url().startswith('ws://example.test/'))
+
+    async def test_disabled_websocket_does_not_start_a_connection(self):
+        agent = Agent.__new__(Agent)
+        agent._loop = asyncio.get_running_loop()
+        agent._ws_task = None
+        agent.provisioned = True
+        agent.device_token = 'token'
+        agent._ws_url = Mock(return_value='')
+        with patch('agent.agent.AitogyWebSocketControl') as control:
+            agent._start_websocket()
+        control.assert_not_called()
+        self.assertIsNone(agent._ws_task)
+
     async def test_replacement_stops_without_revoking_credentials(self):
         agent = Agent.__new__(Agent)
         agent._stop = asyncio.Event()

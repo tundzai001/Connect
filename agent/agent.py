@@ -6,6 +6,7 @@ import contextvars
 import errno
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -20,7 +21,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
@@ -947,7 +948,10 @@ class Agent:
         # device is provisioned again; provisioning calls this method again.
         if not self._loop or self._ws_task or not self.provisioned or not self.device_token:
             return
-        self._ws = AitogyWebSocketControl(self._ws_url(), self._handle_ws_message,
+        url = self._ws_url()
+        if not url:
+            return
+        self._ws = AitogyWebSocketControl(url, self._handle_ws_message,
             lambda: self._replay_results("websocket"))
         self._ws_task = asyncio.create_task(self._ws.run())
 
@@ -973,6 +977,17 @@ class Agent:
             base = os.getenv("AITOGY_CONTROL_URL", "https://connect.aitogy.com").rstrip("/")
             base = base.replace("https://", "wss://").replace("http://", "ws://")
             base += "/ws/agent"
+        parsed = urlsplit(base)
+        host = (parsed.hostname or "").lower()
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = host == "localhost"
+        if parsed.scheme != "wss" and not (
+            parsed.scheme == "ws" and (loopback or _env_bool("AITOGY_ALLOW_INSECURE_WS"))
+        ):
+            logger.error("Agent WebSocket requires WSS; insecure remote connections are disabled")
+            return ""
         return f"{base}/{quote(self.device_id, safe='')}?token={quote(self.device_token, safe='')}"
 
     async def run(self) -> None:
