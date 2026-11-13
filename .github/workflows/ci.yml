@@ -42,6 +42,9 @@ jobs:
       - run: python -m coverage xml
       - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs
       - run: bash tests/test_schema_postgres.sh
+      - run: |
+          python aitogy.click/scripts/build_frontend.py
+          cmp aitogy.click/frontend/js/vendor/esptool-js-0.7.1.js aitogy.click/frontend/dist/vendor/esptool-js-0.7.1.js
       - uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -51,6 +54,6 @@ jobs:
             -Dsonar.organization=tundzai001
             -Dsonar.sources=agent,aitogy.click,aitogy.asia
             -Dsonar.tests=tests
-            -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/assets/vendor/**
+            -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.qualitygate.wait=true

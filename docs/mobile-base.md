@@ -23,8 +23,8 @@ Connect checks ESP32 image headers, file sizes and the partition layout against
 the current TDM240x profile before enabling upload. Files stay in browser memory;
 the application does not upload firmware or serial logs to the server.
 
-The uploader uses Espressif's vendored `esptool-js` 0.7.1, served from
-`frontend/assets/vendor/` with its Apache 2.0 license. It writes the bootloader at
+The uploader uses Espressif's vendored `esptool-js` 0.7.1 from
+`frontend/js/vendor/`, served from `/assets/vendor/`, with its Apache 2.0 license. It writes the bootloader at
 `0x1000`, partition table at `0x8000` and application at `0x10000`. It invalidates
 the OTA selection by writing an erased 8 KB image at `0xe000`, so the existing
 bootloader selects app0 even when an earlier OTA update selected app1. No chip

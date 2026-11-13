@@ -140,6 +140,10 @@ def main() -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
 
+    vendor = FRONTEND / "js" / "vendor"
+    if vendor.exists():
+        shutil.copytree(vendor, DIST / "vendor", dirs_exist_ok=True)
+
     # Bundle Landing JS & CSS
     esbuild_bin = find_esbuild()
     if esbuild_bin:
