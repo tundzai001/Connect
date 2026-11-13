@@ -44,6 +44,9 @@ jobs:
       - run: python -m coverage run --source=agent,aitogy.click/backend -m unittest discover -s tests
       - run: python -m coverage xml
       - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs
+      - run: |
+          mkdir -p coverage
+          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs > coverage/lcov.info
       - run: bash tests/test_schema_postgres.sh
       - run: |
           python aitogy.click/scripts/build_frontend.py
@@ -59,4 +62,5 @@ jobs:
             -Dsonar.tests=tests
             -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
             -Dsonar.python.coverage.reportPaths=coverage.xml
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true

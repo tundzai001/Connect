@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-const source = await readFile(new URL('../aitogy.click/frontend/js/dashboard/firmware.js', import.meta.url), 'utf8');
-const { images, validateImages } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { images, validateImages } = await import('../aitogy.click/frontend/js/dashboard/firmware.js');
 
 const entries = [[1, 2, 0x9000, 0x5000], [1, 0, 0xe000, 0x2000], [0, 16, 0x10000, 0x140000], [0, 17, 0x150000, 0x140000], [1, 130, 0x290000, 0x140000], [1, 2, 0x3d0000, 0x20000], [1, 3, 0x3f0000, 0x10000]];
 function fixture() {

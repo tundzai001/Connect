@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
-async function viewSource() {
-    const source = await readFile(new URL('../aitogy.click/frontend/js/dashboard/view.js', import.meta.url), 'utf8');
-    const mobileBase = await readFile(new URL('../aitogy.click/frontend/js/dashboard/mobile-base-view.js', import.meta.url), 'utf8');
-    return source.replace('./mobile-base-view.js', `data:text/javascript;base64,${Buffer.from(mobileBase).toString('base64')}`);
-}
-
 test('dashboard readiness waits for the React commit before form handlers bind', async () => {
-    const source = await viewSource();
     let element;
     let afterCommit;
     let handlersBound = false;
@@ -25,7 +17,7 @@ test('dashboard readiness waits for the React commit before form handlers bind',
         requestAnimationFrame: (callback) => queueMicrotask(callback),
     };
     try {
-        const {mountDashboard} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+        const {mountDashboard} = await import('../aitogy.click/frontend/js/dashboard/view.js?readiness');
         const ready = mountDashboard().then(() => { handlersBound = true; });
         await new Promise(setImmediate);
         assert.equal(handlersBound, false, 'a frame is not proof that the forms exist');
@@ -40,7 +32,6 @@ test('dashboard readiness waits for the React commit before form handlers bind',
 });
 
 test('/dashboard renders overview view and /devices renders devices view with distinct visibility', async () => {
-    const source = await viewSource();
     let shellNode;
     globalThis.React = {
         createElement: (type, props, ...children) => ({type, props, children}),
@@ -58,7 +49,7 @@ test('/dashboard renders overview view and /devices renders devices view with di
     // Test /dashboard
     globalThis.location = {pathname: '/dashboard'};
     try {
-        const {mountDashboard: mountDashboardView} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#dash`);
+        const {mountDashboard: mountDashboardView} = await import('../aitogy.click/frontend/js/dashboard/view.js?dash');
         await mountDashboardView();
         const main = shellNode.children.find((c) => c && c.props && c.props.className && c.props.className.includes('dashboard-main'));
         assert.ok(main, 'main container found');
@@ -73,7 +64,7 @@ test('/dashboard renders overview view and /devices renders devices view with di
 
         // Test /devices
         globalThis.location = {pathname: '/devices'};
-        const {mountDashboard: mountDevicesView} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}#dev`);
+        const {mountDashboard: mountDevicesView} = await import('../aitogy.click/frontend/js/dashboard/view.js?dev');
         await mountDevicesView();
         const devMain = shellNode.children.find((c) => c && c.props && c.props.className && c.props.className.includes('dashboard-main'));
         const ovComp = devMain.children[0];
