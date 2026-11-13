@@ -9,6 +9,12 @@ body.dashboard-page {
                 color 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+#auth-loading {
+    display: block;
+    margin: 2rem;
+    font-family: sans-serif;
+}
+
 /* Light Theme Variables */
 html[data-theme="light"] body.dashboard-page,
 :root:not([data-theme="dark"]) body.dashboard-page {

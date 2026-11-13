@@ -36,7 +36,7 @@ jobs:
           -r aitogy.click/backend/requirements.txt -r agent/requirements.txt
       - run: python -m coverage run --source=agent,aitogy.click/backend -m unittest discover -s tests
       - run: python -m coverage xml
-      - run: node --test tests/test_dashboard_*.mjs tests/firmware.test.mjs
+      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs
       - run: bash tests/test_schema_postgres.sh
       - uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
