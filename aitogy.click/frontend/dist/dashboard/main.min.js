@@ -51,18 +51,6 @@ function renderAccount(user) {
     $('#avatarInitial').textContent = username.slice(0, 1).toUpperCase();
 }
 
-async function loadAccount() {
-    try {
-        const cached = JSON.parse(localStorage.getItem('aitogy_user') || 'null');
-        if (cached) renderAccount(cached);
-    } catch {
-        localStorage.removeItem('aitogy_user');
-    }
-    const response = await api('/api/auth/me');
-    renderAccount(response.user);
-    localStorage.setItem('aitogy_user', JSON.stringify(response.user));
-}
-
 function openProvision(deviceId) {
     if (provisionBusy) return;
     state.provisioningDeviceId = deviceId;
@@ -279,7 +267,11 @@ function initThemeToggle() {
 }
 
 async function bootDashboard() {
+    const {user} = await api('/api/auth/me');
     await mountDashboard();
+    document.getElementById('auth-loading').remove();
+    renderAccount(user);
+    localStorage.setItem('aitogy_user', JSON.stringify(user));
     initThemeToggle();
     bindMobileBase();
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
@@ -378,7 +370,7 @@ async function bootDashboard() {
         await reloadWorkspace();
         if (state.managementView === 'users') await loadUsers();
     });
-    await Promise.allSettled([loadAccount(), loadWorkspaceFilters()]);
+    await Promise.allSettled([loadWorkspaceFilters()]);
     renderAdminWorkspace();
     if (location.pathname !== '/mobile-base') await setInitialView(loadAudit);
     await refresh();
@@ -390,4 +382,14 @@ async function bootDashboard() {
     });
 }
 
-bootDashboard().catch((error) => console.error('Aitogy dashboard khởi động thất bại', error));
+function handleBootError(error) {
+    if (error.status === 401) return;
+    const status = document.getElementById('auth-loading');
+    if (status) {
+        status.textContent = `${error.message} Vui lòng tải lại trang.`;
+        status.setAttribute('role', 'alert');
+    }
+    console.error('Aitogy dashboard khởi động thất bại', error);
+}
+
+bootDashboard().catch(handleBootError);
