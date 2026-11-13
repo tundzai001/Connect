@@ -1,0 +1,53 @@
+.mobile-base-page { --base-on-accent: #fff; display: grid; gap: 22px; }
+html[data-theme="dark"] .mobile-base-page { --base-on-accent: #06201d; }
+.base-card .primary-button { color: var(--base-on-accent); }
+.base-profile, .base-tag { display: inline-flex; align-items: center; gap: 8px; width: max-content; padding: 7px 11px; border: 1px solid var(--dash-line); border-radius: 8px; color: var(--dash-teal); background: var(--dash-surface-raised); font: 500 11px/1.5 var(--mono); }
+.base-notice { margin: 0; padding: 12px 16px; border: 1px solid var(--dash-line); border-radius: 10px; color: var(--dash-muted); font-size: 13px; }
+.base-workspace { display: grid; grid-template-columns: minmax(240px, .65fr) minmax(0, 1.5fr); gap: 22px; }
+.base-card { min-width: 0; padding: 24px; border: 1px solid var(--dash-line); border-radius: 16px; background: var(--dash-surface); box-shadow: var(--dash-shadow); }
+.base-card-title { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.base-card h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
+.base-card-title .base-tag { margin-left: auto; }
+.base-step { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--dash-line-strong); border-radius: 8px; color: var(--dash-teal); font: 500 11px var(--mono); }
+.base-device { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.base-device .base-card-title { margin-bottom: 0; }
+.base-device-art { display: grid; place-items: center; flex: 1; min-height: 80px; margin: 14px 0; color: var(--dash-teal); background: radial-gradient(circle, color-mix(in srgb, var(--dash-teal) 12%, transparent), transparent 66%); font-size: 50px; }
+.base-device > strong { text-align: center; font-size: 17px; }
+.base-copy { margin: 0; color: var(--dash-muted); font-size: 13px; line-height: 1.65; }
+.base-connection { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px; color: var(--dash-muted); font-size: 13px; }
+.base-device > button { width: 100%; min-height: 44px; }
+.base-file-drop { position: relative; display: grid; place-items: center; gap: 7px; padding: 24px 16px; margin: 18px 0 12px; border: 1px dashed var(--dash-line-strong); border-radius: 12px; color: var(--dash-muted); background: var(--dash-bg); text-align: center; cursor: pointer; transition: border-color 180ms, background 180ms; }
+.base-file-drop > i { color: var(--dash-teal); font-size: 28px; }
+.base-file-drop > strong { color: var(--dash-ink); font-size: 14px; }
+.base-file-drop > span { font: 400 11px/1.5 var(--mono); }
+.base-file-drop:hover, .base-file-drop.is-dragging { border-color: var(--dash-teal); background: var(--dash-surface-raised); }
+.base-file-drop:focus-within { outline: 2px solid var(--dash-teal); outline-offset: 3px; }
+.base-file-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.base-file-list { display: grid; gap: 0; margin: 0 0 18px; padding: 0; list-style: none; }
+.base-file-list li { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--dash-line); color: var(--dash-muted); font: 400 12px/1.5 var(--mono); }
+.base-file-list small { margin-left: auto; font-size: 11px; }
+.base-file-list .is-ready { color: var(--dash-teal); }
+.base-progress-heading { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; color: var(--dash-muted); font-size: 12px; }
+.base-progress-heading strong { color: var(--dash-teal); font-family: var(--mono); }
+.base-firmware progress { display: block; width: 100%; height: 7px; overflow: hidden; border: none; border-radius: 5px; background: var(--dash-bg); accent-color: var(--dash-teal); }
+.base-firmware progress::-webkit-progress-bar { background: var(--dash-bg); }
+.base-firmware progress::-webkit-progress-value { background: var(--dash-teal); transition: width 180ms; }
+.base-flash-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }
+.base-flash-footer > span { font-size: 11px; }
+.base-flash-footer > button { flex-shrink: 0; }
+.base-error { margin: 12px 0; color: var(--dash-red); font-size: 13px; }
+.base-console { padding: 0; overflow: hidden; }
+.base-console-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--dash-line); }
+.base-console-title, .base-console-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.base-console-title > i { color: var(--dash-teal); }
+.base-console-actions button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 12px; }
+.base-baud { display: flex; align-items: center; gap: 7px; color: var(--dash-muted); font: 400 11px var(--mono); }
+.base-baud select { min-height: 44px; border: 1px solid var(--dash-line); border-radius: 8px; padding: 8px; color: var(--dash-ink); background: var(--dash-surface); font: inherit; }
+.base-terminal { height: 330px; padding: 16px; overflow: auto; background: #020808; color: #d8f3ed; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.base-command { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--dash-line); }
+.base-command label { flex-shrink: 0; color: var(--dash-muted); font: 400 11px var(--mono); }
+.base-command input { flex: 1; min-width: 0; min-height: 44px; padding: 9px 12px; border: 1px solid var(--dash-line-strong); border-radius: 8px; background: var(--dash-bg); color: var(--dash-ink); font: 13px var(--mono); }
+.base-command button { display: inline-flex; align-items: center; gap: 8px; }
+.base-card button:active:not(:disabled) { filter: brightness(.93); }
+@media (max-width: 760px) { .base-workspace { grid-template-columns: 1fr; } .base-card { padding: 18px; } .base-console { padding: 0; } .base-device-art { min-height: 60px; } .base-flash-footer { align-items: stretch; flex-direction: column; } .base-console-toolbar, .base-command { padding-inline: 14px; } .base-command label { position: absolute; width: 1px; height: 1px; overflow: hidden; } .base-console-actions { width: 100%; } .base-terminal { height: 280px; padding: 10px; } }
+@media (prefers-reduced-motion: reduce) { .base-firmware progress::-webkit-progress-value { transition: none; } }

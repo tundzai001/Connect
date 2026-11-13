@@ -156,6 +156,8 @@ function switchView(view) {
                          (view === 'devices' && href === '/devices') ||
                          (['projects', 'users', 'audit'].includes(view) && href === '/management');
         link.classList.toggle('is-active', isActive);
+        if (isActive) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
     });
     const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', audit: 'Nhật ký'}[view] || 'Dashboard';
     if ($('#managementBreadcrumb')) $('#managementBreadcrumb').textContent = label;

@@ -528,6 +528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/devices", include_in_schema=False)
+    @app.get("/mobile-base", include_in_schema=False)
     @app.get("/management", include_in_schema=False)
     @app.get("/map", include_in_schema=False)
     async def dashboard_page() -> FileResponse:
