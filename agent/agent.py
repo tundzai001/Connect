@@ -724,12 +724,12 @@ class WebRtcPeerManager:
             await peer.close()
 
     async def close(self) -> None:
-        for peer in list(self._peers):
+        for peer in self._peers.copy():
             await self._close_peer(peer)
         for task in self._shell_tasks:
             task.cancel()
         await asyncio.gather(*self._shell_tasks, return_exceptions=True)
-        for shell in list(self._shells):
+        for shell in self._shells.copy():
             await shell.close()
 
     def _turn_credentials(self) -> tuple[str, str]:
@@ -1014,7 +1014,7 @@ class Agent:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await self._webrtc.close()
-            for session_id in list(self._shells):
+            for session_id in self._shells.copy():
                 await self._close_shell(session_id)
             if self._ws:
                 await self._ws.close()
@@ -1131,7 +1131,7 @@ class Agent:
         except OSError:
             logger.exception("Could not clear credentials on disk; agent is stopping")
         await self._webrtc.close()
-        for session_id in list(self._shells):
+        for session_id in self._shells.copy():
             await self._close_shell(session_id)
         self._stop.set()
 
@@ -1352,7 +1352,7 @@ class Agent:
 
     async def _replay_results(self, transport: str) -> None:
         # Resend durable ACKs on reconnect, including after process restart.
-        for command_id, result in list(self._journal.entries.items()):
+        for command_id, result in self._journal.entries.copy().items():
             if transport == "mqtt" and not self.mqtt_connected:
                 break
             if transport == "websocket" and (not self._ws or not self._ws.connected):

@@ -163,27 +163,24 @@ function renderControlHealth(health, available = true) {
     if (dot) dot.className = `status-dot${mqtt ? ' online' : ''}`;
     const icon = $('#controlIcon');
     if (icon) icon.className = `control-icon bi ${mqtt ? 'bi-check-circle-fill is-ok' : 'bi-exclamation-triangle-fill is-danger'}`;
+    const mqttStatus = mqtt ? 'MQTT đã kết nối' : 'MQTT mất kết nối';
     const status = $('#controlStatus');
-    if (status) status.textContent = !available ? 'Không kiểm tra được MQTT' : mqtt ? 'MQTT đã kết nối' : 'MQTT mất kết nối';
+    if (status) status.textContent = available ? mqttStatus : 'Không kiểm tra được MQTT';
     const metricControl = $('#metricControl');
     if (metricControl) {
-        metricControl.textContent = !available ? 'Không rõ' : mqtt ? 'Sẵn sàng' : 'Mất kết nối';
+        const controlStatus = mqtt ? 'Sẵn sàng' : 'Mất kết nối';
+        metricControl.textContent = available ? controlStatus : 'Không rõ';
         metricControl.closest('.metric-card')?.classList.toggle('is-warning', !mqtt);
     }
     const detail = $('#controlDetail');
-    if (detail) detail.textContent = !available
-        ? 'Health HTTP không phản hồi; chưa xác định được trạng thái MQTT.'
-        : mqtt
-            ? 'Health OK · MQTT đã kết nối.'
-            : 'Health OK · MQTT mất kết nối; WebSocket là đường dự phòng.';
+    const mqttDetail = mqtt ? 'Health OK · MQTT đã kết nối.' : 'Health OK · MQTT mất kết nối; WebSocket là đường dự phòng.';
+    if (detail) detail.textContent = available ? mqttDetail : 'Health HTTP không phản hồi; chưa xác định được trạng thái MQTT.';
     const operation = $('#managementOperation');
-    if (operation) operation.textContent = !available
-        ? 'Không kiểm tra được health'
-        : mqtt ? 'Hệ thống điều khiển sẵn sàng' : 'MQTT mất kết nối';
+    const operationStatus = mqtt ? 'Hệ thống điều khiển sẵn sàng' : 'MQTT mất kết nối';
+    if (operation) operation.textContent = available ? operationStatus : 'Không kiểm tra được health';
     const operationDetail = $('#managementOperationDetail');
-    if (operationDetail) operationDetail.textContent = !available
-        ? 'Health HTTP không phản hồi.'
-        : mqtt ? 'MQTT đã kết nối, agent có thể nhận lệnh.' : 'WebSocket dự phòng vẫn hoạt động nếu agent đã kết nối.';
+    const mqttOperationDetail = mqtt ? 'MQTT đã kết nối, agent có thể nhận lệnh.' : 'WebSocket dự phòng vẫn hoạt động nếu agent đã kết nối.';
+    if (operationDetail) operationDetail.textContent = available ? mqttOperationDetail : 'Health HTTP không phản hồi.';
 }
 
 async function refresh() {

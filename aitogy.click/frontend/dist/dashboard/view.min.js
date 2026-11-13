@@ -422,12 +422,12 @@ function DashboardShell({onReady}) {
     const management = location.pathname === '/management';
     const isDevices = location.pathname === '/devices';
     const mobileBase = location.pathname === '/mobile-base';
+    const overview = mobileBase ? h(MobileBasePage) : h(DashboardOverviewPage, {hidden: isDevices});
+    const devices = mobileBase ? null : h(DevicesPage, {hidden: !isDevices});
+    const content = management ? null : h('main', {className: 'dashboard-main dashboard-container'}, overview, devices);
     return h('div', {className: 'dashboard-shell'},
         management ? h('main', {className: 'dashboard-main management-main'}, h(ManagementPage)) : h(Header),
-        management ? null : h('main', {className: 'dashboard-main dashboard-container'},
-            mobileBase ? h(MobileBasePage) : h(DashboardOverviewPage, {hidden: isDevices}),
-            mobileBase ? null : h(DevicesPage, {hidden: !isDevices}),
-        ),
+        content,
         h(Dialogs),
     );
 }

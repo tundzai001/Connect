@@ -43,10 +43,10 @@ jobs:
           -r aitogy.click/backend/requirements.txt -r agent/requirements.txt
       - run: python -m coverage run --source=agent,aitogy.click/backend -m unittest discover -s tests
       - run: python -m coverage xml
-      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs
+      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_control_health.mjs tests/firmware.test.mjs
       - run: |
           mkdir -p coverage
-          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/firmware.test.mjs > coverage/lcov.info
+          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_control_health.mjs tests/firmware.test.mjs > coverage/lcov.info
       - run: bash tests/test_schema_postgres.sh
       - run: |
           python aitogy.click/scripts/build_frontend.py

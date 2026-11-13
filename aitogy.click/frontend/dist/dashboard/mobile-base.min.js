@@ -45,8 +45,12 @@ export function bindMobileBase() {
         $('baseCommand').disabled = locked || !monitoring;
         $('baseSend').disabled = locked || !monitoring;
         $('basePortDot').classList.toggle('online', monitoring);
-        $('basePortStatus').textContent = busy ? 'Đang nạp firmware…' : changingPort ? 'Đang chuyển cổng…' : monitoring ? 'USB đã kết nối' : 'Chưa kết nối';
-        $('baseMonitorState').textContent = busy ? 'Log nạp firmware' : monitoring ? `${$('baseBaud').value} baud · Trực tiếp` : 'Đang chờ USB';
+        let portStatus = monitoring ? 'USB đã kết nối' : 'Chưa kết nối';
+        if (changingPort) portStatus = 'Đang chuyển cổng…';
+        if (busy) portStatus = 'Đang nạp firmware…';
+        $('basePortStatus').textContent = portStatus;
+        const monitorStatus = monitoring ? `${$('baseBaud').value} baud · Trực tiếp` : 'Đang chờ USB';
+        $('baseMonitorState').textContent = busy ? 'Log nạp firmware' : monitorStatus;
         $('baseConnectLabel').textContent = port ? 'Kết nối lại USB' : 'Kết nối USB';
         $('baseFlash').setAttribute('aria-busy', String(busy));
     }
