@@ -7,7 +7,24 @@ from unittest.mock import AsyncMock, Mock, patch
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agent.agent import Agent, CommandJournal
+from agent.agent import Agent, CommandJournal, _write_secret
+
+
+class SecretFileTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'posix', 'POSIX file permissions')
+    def test_temporary_secret_is_private_before_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'device.token'
+            real_replace = os.replace
+
+            def check_permissions(source, destination):
+                self.assertEqual(Path(source).stat().st_mode & 0o777, 0o600)
+                return real_replace(source, destination)
+
+            with patch('agent.agent.os.replace', side_effect=check_permissions):
+                _write_secret(path, 'secret')
+            self.assertEqual(path.read_text(), 'secret')
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
 
 class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):

@@ -14,6 +14,7 @@ import re
 import signal
 import socket
 import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -132,13 +133,13 @@ def _write_secret(path: Path, value: str) -> None:
             pass
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(value, encoding="utf-8")
-    if os.name == "posix":
-        temporary.chmod(0o600)
-    os.replace(temporary, path)
-    if os.name == "posix":
-        path.chmod(0o600)
+    descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(value)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def _cpuinfo_value(*names: str) -> str:
