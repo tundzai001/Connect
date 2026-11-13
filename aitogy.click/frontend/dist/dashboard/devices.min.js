@@ -90,14 +90,18 @@ function deviceRow(device) {
     const online = deviceOnline(device);
     const provisioned = Boolean(device.provisioned);
     const name = device.name || device.hostname || device.id;
-    const seenText = online ? 'Đang online' : provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
+    const offlineText = provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
+    const seenText = online ? 'Đang online' : offlineText;
     const tags = Object.entries(device.tags || {}).map(([key, value]) => `${key}=${value}`);
     if (device.capabilities?.screen_sharing) tags.push('chia sẻ màn hình');
     if (!provisioned) tags.push('chưa thiết lập');
     const provisionReady = Boolean(device.mqtt_connected || device.websocket_connected);
+    const shellDisabled = online ? '' : ' disabled';
+    const provisionClass = provisionReady ? '' : ' is-disconnected';
+    const provisionTitle = provisionReady ? '' : ' title="Agent chưa kết nối kênh điều khiển"';
     const action = provisioned
-        ? `<div class="device-actions"><button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${online ? '' : ' disabled'}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button><button class="table-action" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button><button class="table-action" type="button" data-action="tags" data-device-id="${escapeHtml(device.id)}">Nhãn</button><button class="table-action" type="button" data-action="manage" data-device-id="${escapeHtml(device.id)}">Quản lý</button></div>`
-        : `<button class="connect-button provision-button${provisionReady ? '' : ' is-disconnected'}" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}"${provisionReady ? '' : ' title="Agent chưa kết nối kênh điều khiển"'}>Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
+        ? `<div class="device-actions"><button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button><button class="table-action" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button><button class="table-action" type="button" data-action="tags" data-device-id="${escapeHtml(device.id)}">Nhãn</button><button class="table-action" type="button" data-action="manage" data-device-id="${escapeHtml(device.id)}">Quản lý</button></div>`
+        : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}"${provisionTitle}>Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
     return `<tr>
         <td data-label="Thiết bị">
             <div class="device-identity">
@@ -177,9 +181,11 @@ export function renderOverview() {
                 const online = deviceOnline(device);
                 const name = device.name || device.hostname || device.id;
                 const hardware = hardwareLabel(device);
-                const seenText = online ? 'Đang online' : (device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập');
+                const offlineText = device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
+                const seenText = online ? 'Đang online' : offlineText;
+                const shellDisabled = online ? '' : ' disabled';
                 const action = device.provisioned
-                    ? `<button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${online ? '' : ' disabled'}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>`
+                    ? `<button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>`
                     : `<button class="connect-button provision-button" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}">Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
                 return `<tr>
                     <td>

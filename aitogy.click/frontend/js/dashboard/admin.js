@@ -116,8 +116,14 @@ function memberRow(member, project) {
     const identity = member.username || member.email || member.user_id;
     const secondary = member.email && member.email !== identity ? member.email : member.user_id;
     const canEdit = project?.role === 'owner' || (project?.role === 'admin' && member.role === 'member');
-    const role = owner ? '<span class="role-badge">Chủ sở hữu</span>' : `<select class="member-role" aria-label="Vai trò của ${escapeHtml(identity)}" data-member-role="${escapeHtml(member.user_id)}"${canEdit ? '' : ' disabled'}><option value="viewer"${member.role === 'viewer' ? ' selected' : ''}>Chỉ xem</option><option value="member"${member.role === 'member' ? ' selected' : ''}>Thành viên</option><option value="admin"${member.role === 'admin' ? ' selected' : ''}>Quản trị viên</option></select>`;
-    const controls = owner ? '' : `<label class="sudo-toggle"><input type="checkbox" aria-label="Cho phép shell đặc quyền" data-member-sudo="${escapeHtml(member.user_id)}"${member.sudo_allowed ? ' checked' : ''}${canEdit ? '' : ' disabled'}> Shell đặc quyền</label>${canEdit ? `<button class="text-button danger-text" type="button" data-remove-member="${escapeHtml(member.user_id)}">Xóa</button>` : ''}`;
+    const disabled = canEdit ? '' : ' disabled';
+    const viewerSelected = member.role === 'viewer' ? ' selected' : '';
+    const memberSelected = member.role === 'member' ? ' selected' : '';
+    const adminSelected = member.role === 'admin' ? ' selected' : '';
+    const role = owner ? '<span class="role-badge">Chủ sở hữu</span>' : `<select class="member-role" aria-label="Vai trò của ${escapeHtml(identity)}" data-member-role="${escapeHtml(member.user_id)}"${disabled}><option value="viewer"${viewerSelected}>Chỉ xem</option><option value="member"${memberSelected}>Thành viên</option><option value="admin"${adminSelected}>Quản trị viên</option></select>`;
+    const checked = member.sudo_allowed ? ' checked' : '';
+    const remove = canEdit ? `<button class="text-button danger-text" type="button" data-remove-member="${escapeHtml(member.user_id)}">Xóa</button>` : '';
+    const controls = owner ? '' : `<label class="sudo-toggle"><input type="checkbox" aria-label="Cho phép shell đặc quyền" data-member-sudo="${escapeHtml(member.user_id)}"${checked}${disabled}> Shell đặc quyền</label>${remove}`;
     return `<div class="member-item"><span class="member-avatar">${escapeHtml((identity || '?')[0].toUpperCase())}</span><span class="member-identity"><strong>${escapeHtml(identity)}</strong><small>${escapeHtml(secondary)}</small></span><span class="member-controls">${role}${controls}</span></div>`;
 }
 
@@ -186,9 +192,8 @@ export async function navigateView(view, loadAudit) {
 
 export async function setInitialView(loadAudit) {
     const hash = location.hash.replace(/^#/, '').replace(/^tab=/, '').replace(/^tab-/, '');
-    const view = location.pathname === '/management'
-        ? (['projects', 'users', 'audit'].includes(hash) ? hash : 'projects')
-        : (viewForPath[location.pathname] || 'overview');
+    const managementView = ['projects', 'users', 'audit'].includes(hash) ? hash : 'projects';
+    const view = location.pathname === '/management' ? managementView : (viewForPath[location.pathname] || 'overview');
     switchView(view);
     if (view === 'audit' && loadAudit) await loadAudit();
     if (view === 'users') await loadUsers();
