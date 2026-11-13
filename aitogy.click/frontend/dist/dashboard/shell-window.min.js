@@ -17,7 +17,7 @@ function setTheme(theme, persist = true) {
 }
 
 const storedTheme = localStorage.getItem('theme');
-const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 setTheme(storedTheme || (systemDark ? 'dark' : 'light'), false);
 
 document.querySelector('#theme-toggle')?.addEventListener('click', () => {
@@ -67,7 +67,7 @@ window.addEventListener('message', (event) => {
     window.opener = null;
     try {
         sessionStorage.setItem('aitogy_shell_device', JSON.stringify({id: deviceId, name: deviceName}));
-    } catch (_) {}
+    } catch (_) { /* Reload recovery is optional when session storage is unavailable. */ }
     void openShell(deviceId, [{id: deviceId, name: deviceName}]);
 });
 
@@ -78,7 +78,7 @@ if (!window.opener) {
     try {
         const raw = sessionStorage.getItem('aitogy_shell_device');
         if (raw) cachedDevice = JSON.parse(raw);
-    } catch (_) {}
+    } catch (_) { /* Invalid or inaccessible saved data is treated as no saved session. */ }
     if (cachedDevice?.id) {
         launched = true;
         void openShell(cachedDevice.id, [cachedDevice]);

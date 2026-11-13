@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '')
-    .replace(/^bootDashboard\(\).*;$/m, '');
+    .replace(/^try \{ await bootDashboard\(\); \} catch \(error\) \{ handleBootError\(error\); \}$/m, '');
 const apiSource = await readFile(new URL('../aitogy.click/frontend/js/dashboard/api.js', import.meta.url), 'utf8');
 const waiter = apiSource.slice(apiSource.indexOf('export async function waitForCommand')).replace('export ', '');
 let run = 0;

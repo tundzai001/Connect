@@ -16,7 +16,7 @@
     }
 
     const storedTheme = localStorage.getItem('theme');
-    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     setTheme(storedTheme || (systemDark ? 'dark' : 'light'), false);
 
     document.querySelector('#theme-toggle')?.addEventListener('click', () => {

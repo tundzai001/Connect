@@ -9,6 +9,7 @@ export function createStoryController(canvas, calloutContainer) {
         const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
         if (!gl) return null;
     } catch (_) {
+        // A blocked or unavailable WebGL context leaves the rest of the page usable.
         return null;
     }
 
@@ -271,7 +272,7 @@ export function createStoryController(canvas, calloutContainer) {
         if (ledEth) {
             ledEth.visible = Math.sin(elapsed * 19.0) * Math.cos(elapsed * 23.0) > 0.05;
         }
-        if (dataPackets && dataPackets.material) {
+        if (dataPackets?.material) {
             const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.0);
             dataPackets.material.emissiveIntensity = 2.0 + pulse * 3.0;
         }

@@ -27,13 +27,13 @@ const errorTranslations = [
 function localizeError(message, status) {
     const value = String(message || '').trim();
     const match = errorTranslations.find(([pattern]) => pattern.test(value));
-    if (match) return match[1];
+    if (match) return String(match[1]);
     if (/^request failed/i.test(value)) return `Không thể hoàn tất yêu cầu (${status}).`;
     return value || 'Đã xảy ra lỗi. Vui lòng thử lại.';
 }
 
 export async function api(path, options = {}) {
-    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    const headers = { 'Content-Type': 'application/json', ...options.headers };
     const token = localStorage.getItem('aitogy_access_token');
     if (token) headers.Authorization = `Bearer ${token}`;
 

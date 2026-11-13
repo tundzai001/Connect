@@ -239,7 +239,7 @@ function initThemeToggle() {
     };
 
     const stored = localStorage.getItem('theme');
-    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     applyTheme(stored || (systemDark ? 'dark' : 'light'), false);
 
     document.addEventListener('click', (e) => {
@@ -389,4 +389,4 @@ function handleBootError(error) {
     console.error('Aitogy dashboard khởi động thất bại', error);
 }
 
-bootDashboard().catch(handleBootError);
+try { await bootDashboard(); } catch (error) { handleBootError(error); }

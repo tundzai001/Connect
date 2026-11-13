@@ -21,6 +21,11 @@ test('successful API requests preserve authentication and return data', async ()
     assert.deepEqual(await api('/api/devices'), {devices: []});
 });
 
+test('known server errors are localized without changing the status', async () => {
+    globalThis.fetch = async () => ({ok: false, status: 403, json: async () => ({detail: 'administrator access required'})});
+    await assert.rejects(api('/api/devices'), (error) => error.status === 403 && error.message === 'Bạn cần quyền quản trị viên để thực hiện thao tác này.');
+});
+
 test('an unresponsive server is aborted and produces a readable error', {timeout: 2000}, async () => {
     globalThis.fetch = (path, {signal}) => pendingUntilAbort(signal);
     await assert.rejects(api('/api/devices', {timeoutMs: 20}), /Máy chủ phản hồi quá lâu/);

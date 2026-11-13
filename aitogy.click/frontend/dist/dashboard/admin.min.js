@@ -326,7 +326,7 @@ export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
     });
     $('#deleteProject')?.addEventListener('click', async () => {
         const project = projectFromId(editingProjectId);
-        if (!project || project.role !== 'owner' || !window.confirm(`Xóa dự án “${project.name}”? Các trạm sẽ bị gỡ khỏi dự án và cần thiết lập lại.`)) return;
+        if (project?.role !== 'owner' || !window.confirm(`Xóa dự án “${project.name}”? Các trạm sẽ bị gỡ khỏi dự án và cần thiết lập lại.`)) return;
         const button = $('#deleteProject');
         const error = $('#projectSettingsError');
         button.disabled = true;

@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 
 const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
-    .replace(/^import .*;\r?\n/gm, '').replace(/^bootDashboard\(\).*;$/m, '');
+    .replace(/^import .*;\r?\n/gm, '').replace(/^try \{ await bootDashboard\(\); \} catch \(error\) \{ handleBootError\(error\); \}$/m, '');
 const nodes = new Map();
 globalThis.healthHarness = {
     $: (selector) => {

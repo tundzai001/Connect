@@ -58,7 +58,7 @@ function setupAuthLinks() {
 
 function setupHeader() {
     const stored = localStorage.getItem('theme');
-    const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
     const initialTheme = stored || (systemDark ? 'dark' : 'light');
     setTheme(initialTheme, false);
 
@@ -204,7 +204,7 @@ function setupMetrics() {
         } catch (error) {
             keys.forEach((key) => {
                 const el = $(`#stations-${key}`);
-                if (el && el.textContent === '—') el.textContent = '0';
+                if (el?.textContent === '—') el.textContent = '0';
             });
             setState('error', error.name === 'AbortError' ? 'Không thể tải trạng thái fleet' : 'Mất kết nối với dịch vụ điều khiển', true);
         } finally {

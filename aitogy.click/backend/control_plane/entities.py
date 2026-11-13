@@ -12,6 +12,11 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+SET_NULL = "SET NULL"
+DEVICES_ID = "devices.id"
+USERS_ID = "users.id"
+NETWORKS_ID = "networks.id"
+
 JsonValue = dict[str, Any]
 
 
@@ -31,7 +36,7 @@ class Device(Base):
     websocket_connected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     device_token_hash: Mapped[str | None] = mapped_column(String(128))
     group_id: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("device_groups.id", ondelete="SET NULL")
+        String(128), ForeignKey("device_groups.id", ondelete=SET_NULL)
     )
     provisioned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -54,7 +59,7 @@ class Command(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     device_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(DEVICES_ID, ondelete="CASCADE"), nullable=False
     )
     command_type: Mapped[str] = mapped_column(String(80), nullable=False)
     payload: Mapped[JsonValue] = mapped_column(JSONB, nullable=False, default=dict)
@@ -74,10 +79,10 @@ class RemoteSession(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     device_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(DEVICES_ID, ondelete="CASCADE"), nullable=False
     )
     user_id: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="SET NULL")
+        String(128), ForeignKey(USERS_ID, ondelete=SET_NULL)
     )
     token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     privileged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -92,7 +97,7 @@ class AgentEvent(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(DEVICES_ID, ondelete="CASCADE"), nullable=False
     )
     event_type: Mapped[str] = mapped_column(String(80), nullable=False)
     payload: Mapped[JsonValue] = mapped_column(JSONB, nullable=False, default=dict)
@@ -107,7 +112,7 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(120), nullable=False)
     actor_id: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
     actor_email: Mapped[str] = mapped_column(String(320), nullable=False, default="system")
-    device_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("devices.id", ondelete="SET NULL"))
+    device_id: Mapped[str | None] = mapped_column(String(128), ForeignKey(DEVICES_ID, ondelete=SET_NULL))
     details: Mapped[JsonValue] = mapped_column("metadata", JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
@@ -118,7 +123,7 @@ class Network(Base):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     owner_id: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="SET NULL")
+        String(128), ForeignKey(USERS_ID, ondelete=SET_NULL)
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -132,7 +137,7 @@ class DeviceGroup(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     network_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE"), nullable=False
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -144,10 +149,10 @@ class NetworkMember(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     network_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE"), nullable=False
     )
     user_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     role: Mapped[str] = mapped_column(String(24), nullable=False, default="member")
     sudo_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -159,13 +164,13 @@ class Invitation(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     network_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE"), nullable=False
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     role: Mapped[str] = mapped_column(String(24), nullable=False, default="member")
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
     created_by: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="SET NULL")
+        String(128), ForeignKey(USERS_ID, ondelete=SET_NULL)
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -178,19 +183,19 @@ class PairingToken(Base):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
     network_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False
+        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE"), nullable=False
     )
     group_id: Mapped[str] = mapped_column(
         String(128), ForeignKey("device_groups.id", ondelete="CASCADE"), nullable=False
     )
     created_by: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="SET NULL")
+        String(128), ForeignKey(USERS_ID, ondelete=SET_NULL)
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     device_id: Mapped[str | None] = mapped_column(
-        String(128), ForeignKey("devices.id", ondelete="SET NULL")
+        String(128), ForeignKey(DEVICES_ID, ondelete=SET_NULL)
     )
 
 

@@ -13,6 +13,12 @@ FRONTEND = PROJECT_ROOT / "frontend"
 DIST = FRONTEND / "dist"
 STATIC_IMPORT = re.compile(r"(from\s+['\"]\./[^'\"]+)\.js(['\"])")
 DYNAMIC_IMPORT = re.compile(r"(import\s*\(\s*['\"]\./[^'\"]+)\.js(['\"]\s*\))")
+LANDING_CSS = ("landing.css", "public-header.css", "theme-transition.css")
+
+
+def landing_css_files() -> list[Path]:
+    css_dir = FRONTEND / "css"
+    return [css_dir / LANDING_CSS[0], *(css_dir / name for name in LANDING_CSS[1:] if (css_dir / name).exists())]
 
 
 def find_esbuild() -> str | None:
@@ -57,11 +63,7 @@ def build_with_esbuild(esbuild_bin: str) -> None:
     )
 
     # 2. Bundle landing.css + public-header.css + theme-transition.css -> landing.min.css
-    css_files = [FRONTEND / "css" / "landing.css"]
-    if (FRONTEND / "css" / "public-header.css").exists():
-        css_files.append(FRONTEND / "css" / "public-header.css")
-    if (FRONTEND / "css" / "theme-transition.css").exists():
-        css_files.append(FRONTEND / "css" / "theme-transition.css")
+    css_files = landing_css_files()
 
     css_combined = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
     css_temp = DIST / "landing-combined.css"
@@ -110,11 +112,7 @@ if (root) {{
 """
     (DIST / "landing.min.js").write_text(bundled_js, encoding="utf-8")
 
-    css_files = [FRONTEND / "css" / "landing.css"]
-    if (FRONTEND / "css" / "public-header.css").exists():
-        css_files.append(FRONTEND / "css" / "public-header.css")
-    if (FRONTEND / "css" / "theme-transition.css").exists():
-        css_files.append(FRONTEND / "css" / "theme-transition.css")
+    css_files = landing_css_files()
     combined_css = "\n".join(f.read_text(encoding="utf-8") for f in css_files)
     (DIST / "landing.min.css").write_text(combined_css, encoding="utf-8")
 

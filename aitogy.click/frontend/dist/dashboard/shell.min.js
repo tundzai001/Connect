@@ -55,7 +55,7 @@ export function handleReconnect() {
                 deviceId = parsed.id;
                 devices = [parsed];
             }
-        } catch (_) {}
+        } catch (_) { /* Cached device data is optional; fall back to the displayed ID. */ }
     }
     if (!deviceId) {
         const rawId = $('#terminalDevice')?.textContent;
@@ -152,7 +152,7 @@ function mountTerminal() {
 }
 
 function startTunnelFallback() {
-    if (state.fallback || !state.socket || state.socket.readyState !== WebSocket.OPEN) {
+    if (state.fallback || state.socket?.readyState !== WebSocket.OPEN) {
         if (!state.fallbackReady && state.channel?.readyState !== 'open') {
             showDisconnected('Đường hầm không khả dụng');
         }
