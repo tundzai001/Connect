@@ -28,10 +28,6 @@ jobs:
               'AaGk3F7dRvGsExkk6slN': 'This is HMAC-SHA1 for the coturn TURN REST authentication protocol; changing the algorithm would break interoperability.',
           }
           for key, reason in reasons.items():
-              transitions = request('issues/transitions', {'issue': key}).get('transitions', [])
-              if 'falsepositive' not in transitions:
-                  raise SystemExit(f'{key}: false-positive transition unavailable: {transitions}')
-              request('issues/add_comment', {'issue': key, 'text': reason}, post=True)
-              request('issues/do_transition', {'issue': key, 'transition': 'falsepositive'}, post=True)
+              request('issues/do_transition', {'issue': key, 'transition': 'falsepositive', 'comment': reason}, post=True)
               print('Reviewed', key)
           PY
