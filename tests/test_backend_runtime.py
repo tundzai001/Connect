@@ -199,8 +199,9 @@ class AgentTelemetryTests(unittest.TestCase):
             "utc_now": lambda: datetime.now(timezone.utc), "select": select, "Command": Command,
         })
         self.device.device_token_hash = "existing-token-hash"
+        action = provision("pi", ProvisionRequest(name="Pi office"), Mock())
         with self.assertRaises(HTTPException) as error:
-            asyncio.run(provision("pi", ProvisionRequest(name="Pi office"), Mock()))
+            asyncio.run(action)
         self.assertEqual(error.exception.status_code, 409)
         self.assertEqual(self.device.device_token_hash, "existing-token-hash")
         token_hash.assert_not_called()
@@ -241,8 +242,9 @@ class AgentTelemetryTests(unittest.TestCase):
             "current_user": Mock(), "HTTPException": HTTPException, "dispatch_command": dispatch,
         })
         for command_type in ("device.provision", "device.revoke", "device.rename", "webrtc.signal", "unknown"):
+            action = send("pi", SimpleNamespace(type=command_type), Mock())
             with self.subTest(command=command_type), self.assertRaises(HTTPException) as error:
-                asyncio.run(send("pi", SimpleNamespace(type=command_type), Mock()))
+                asyncio.run(action)
             self.assertEqual(error.exception.status_code, 400)
         dispatch.assert_not_awaited()
 

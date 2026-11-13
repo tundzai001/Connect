@@ -1040,7 +1040,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return result
 
-    @app.get("/api/commands/{command_id}", response_model=CommandOut, responses={404: {"description": "Resource not found"}})
+    @app.get("/api/commands/{command_id}", responses={404: {"description": "Resource not found"}})
     async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
         async with database.sessions() as session:
             command = await session.get(Command, command_id)

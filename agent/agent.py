@@ -842,7 +842,7 @@ class Agent:
         try:
             loaded = json.loads(self.state_path.read_text(encoding="utf-8"))
             return loaded if isinstance(loaded, dict) else {}
-        except (FileNotFoundError, OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError):
             return {}
 
     def _save_state(self) -> None:
@@ -1001,7 +1001,7 @@ class Agent:
         for signum in (signal.SIGINT, signal.SIGTERM):
             try:
                 self._loop.add_signal_handler(signum, self._stop.set)
-            except (NotImplementedError, RuntimeError):
+            except RuntimeError:
                 pass
         self._mqtt.connect_async(
             os.getenv("AITOGY_MQTT_HOST", "aitogy.asia"),

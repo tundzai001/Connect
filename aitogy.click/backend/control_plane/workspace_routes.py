@@ -50,6 +50,14 @@ ROLE_LEVEL = {"viewer": 0, "member": 1, "admin": 2, "owner": 3}
 VALID_ROLES = set(ROLE_LEVEL)
 
 
+def _unprovisioned_connection(device: Device) -> tuple[str, str]:
+    if device.mqtt_connected:
+        return "unprovisioned", "mqtt"
+    if device.websocket_connected:
+        return "unprovisioned", "websocket"
+    return "offline", "none"
+
+
 def _name(value: str, maximum: int) -> str:
     value = value.strip()
     if not value or len(value) > maximum:
@@ -238,8 +246,7 @@ def build_workspace_router(
                 device.group_id = None
                 device.device_token_hash = None
                 device.provisioned = False
-                device.status = "unprovisioned" if (device.mqtt_connected or device.websocket_connected) else "offline"
-                device.transport = "mqtt" if device.mqtt_connected else "websocket" if device.websocket_connected else "none"
+                device.status, device.transport = _unprovisioned_connection(device)
             add_audit(session, "network.deleted", user, details={"network_id": network.id})
             await session.delete(network)
             await session.commit()
@@ -289,8 +296,7 @@ def build_workspace_router(
                 device.group_id = None
                 device.device_token_hash = None
                 device.provisioned = False
-                device.status = "unprovisioned" if (device.mqtt_connected or device.websocket_connected) else "offline"
-                device.transport = "mqtt" if device.mqtt_connected else "websocket" if device.websocket_connected else "none"
+                device.status, device.transport = _unprovisioned_connection(device)
             add_audit(session, "group.deleted", user, details={"group_id": group.id})
             await session.delete(group)
             await session.commit()
@@ -559,9 +565,10 @@ def build_workspace_router(
             if record is None:
                 raise HTTPException(status_code=404, detail="pairing token not found")
             expired = record.expires_at < utc_now()
+            status_value = "used" if record.used_at else "pending"
             return {
                 "valid": not expired and record.used_at is None,
-                "status": "expired" if expired else "used" if record.used_at else "pending",
+                "status": "expired" if expired else status_value,
                 "network_id": record.network_id,
                 "group_id": record.group_id,
                 "expires_at": record.expires_at,
@@ -669,8 +676,7 @@ def build_workspace_router(
             device.group_id = None
             device.device_token_hash = None
             device.provisioned = False
-            device.status = "unprovisioned" if (device.mqtt_connected or device.websocket_connected) else "offline"
-            device.transport = "mqtt" if device.mqtt_connected else "websocket" if device.websocket_connected else "none"
+            device.status, device.transport = _unprovisioned_connection(device)
             device.inventory = {}
             device.tags = {}
             await session.commit()

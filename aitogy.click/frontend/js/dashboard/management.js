@@ -132,7 +132,7 @@ export async function createPairing(event) {
     try {
         const response = await api('/api/tokens/create', {method: 'POST', body: JSON.stringify({network_id: networkId, group_id: groupId})});
         const token = response.token || '';
-        const shellToken = token.replaceAll("'", "'\\''");
+        const shellToken = token.replaceAll("'", String.raw`'\''`);
         $('#pairingToken').value = token;
     $('#pairingCommand').value = `sudo install -d -m 0750 /agent_connect\nprintf '%s\\n' '${shellToken}' | sudo tee /agent_connect/pairing.token >/dev/null\nsudo chown "$(id -un)":"$(id -gn)" /agent_connect/pairing.token && sudo chmod 600 /agent_connect/pairing.token\nsudo systemctl restart agent_connect`;
         $('#pairingResult').hidden = false;

@@ -36,10 +36,10 @@ class AgentRegistryTests(unittest.TestCase):
             for _ in range(connection.outbox.maxsize):
                 self.assertTrue(await registry.send("pi", {"type": "command"}))
             self.assertFalse(await registry.send("pi", {"type": "command"}))
-            self.assertEqual(connection.outbox.qsize(), 256)
+            self.assertEqual(256, connection.outbox.qsize())
             self.assertTrue(await registry.disconnect("pi", "revoked"))
-            self.assertEqual(connection.outbox.qsize(), 1)
-            self.assertEqual(await connection.outbox.get(), {"type": "disconnect", "reason": "revoked"})
+            self.assertEqual(1, connection.outbox.qsize())
+            self.assertEqual({"type": "disconnect", "reason": "revoked"}, await connection.outbox.get())
         asyncio.run(scenario())
 
 

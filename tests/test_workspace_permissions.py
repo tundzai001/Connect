@@ -7,7 +7,19 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 from fastapi import HTTPException
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'aitogy.click'))
-from backend.control_plane.workspace_routes import require_shell_access, build_workspace_router
+from backend.control_plane.workspace_routes import require_shell_access, build_workspace_router, _unprovisioned_connection
+
+
+class WorkspaceConnectionTests(unittest.TestCase):
+    def test_unprovisioned_connection_preserves_transport_priority(self):
+        for mqtt, websocket, expected in [
+            (True, True, ('unprovisioned', 'mqtt')),
+            (True, False, ('unprovisioned', 'mqtt')),
+            (False, True, ('unprovisioned', 'websocket')),
+            (False, False, ('offline', 'none')),
+        ]:
+            with self.subTest(mqtt=mqtt, websocket=websocket):
+                self.assertEqual(expected, _unprovisioned_connection(SimpleNamespace(mqtt_connected=mqtt, websocket_connected=websocket)))
 
 
 class WorkspacePermissionTests(unittest.IsolatedAsyncioTestCase):

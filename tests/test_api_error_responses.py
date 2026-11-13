@@ -18,4 +18,6 @@ class ApiErrorResponseTests(unittest.TestCase):
             ('/api/networks/{network_id}/members/{target_user_id}', 'delete', {'400', '403', '404'}),
             ('/api/devices/register', 'post', {'404', '409', '410'}),
         ]:
-            self.assertTrue(expected <= paths[path][method]['responses'].keys(), path)
+            self.assertLessEqual(expected, paths[path][method]['responses'].keys(), path)
+        response = paths['/api/commands/{command_id}']['get']['responses']['200']
+        self.assertEqual('#/components/schemas/CommandOut', response['content']['application/json']['schema']['$ref'])

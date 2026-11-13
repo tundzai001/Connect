@@ -42,11 +42,12 @@ def make_material(
     mat.use_nodes = True
 
     em_boost = min(0.38, emission_strength * 0.18) if emission_color else 0.0
+    base_alpha = base_color[3] if len(base_color) > 3 else 1.0
     mat.diffuse_color = (
         min(1.0, base_color[0] + (emission_color[0] * em_boost if emission_color else 0.0)),
         min(1.0, base_color[1] + (emission_color[1] * em_boost if emission_color else 0.0)),
         min(1.0, base_color[2] + (emission_color[2] * em_boost if emission_color else 0.0)),
-        alpha if alpha < 1.0 else (base_color[3] if len(base_color) > 3 else 1.0),
+        alpha if alpha < 1.0 else base_alpha,
     )
     mat.metallic = metallic
     mat.roughness = roughness

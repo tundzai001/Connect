@@ -180,7 +180,7 @@ export async function openInventory(deviceId) {
     dialog?.showModal();
     try {
         const response = await api(`/api/devices/${encodeURIComponent(deviceId)}/inventory`);
-        const inventory = {...(response.inventory || {})};
+        const inventory = {...response.inventory};
         inventory.architecture ||= device?.architecture;
         inventory.os_pretty_name ||= device?.platform;
         if (inventory.is_synced === undefined && device?.is_synced !== undefined) inventory.is_synced = device.is_synced;

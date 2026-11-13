@@ -14,6 +14,16 @@ function element(extra = {}) {
     return {textContent: '', value: '', hidden: true, disabled: false, classList: {}, setAttribute() {}, removeAttribute() {}, ...extra};
 }
 
+test('pairing command safely quotes token contents', async () => {
+    const nodes = Object.fromEntries(['pairingNetwork', 'pairingGroup', 'createPairingToken', 'pairingError', 'pairingToken', 'pairingCommand', 'pairingResult'].map((id) => [`#${id}`, element()]));
+    nodes['#pairingNetwork'].value = 'network';
+    nodes['#pairingGroup'].value = 'group';
+    const actions = await load(management, {state: {}, $: selector => nodes[selector], api: async () => ({token: "a'b"})});
+    await actions.createPairing({preventDefault() {}});
+    assert.ok(nodes['#pairingCommand'].value.includes("printf '%s\\n' 'a'\\''b' |"));
+    assert.equal(nodes['#pairingResult'].hidden, false);
+});
+
 test('rename keeps the dialog open until ACK and blocks duplicate submissions', async () => {
     let confirm;
     const ack = new Promise(resolve => { confirm = resolve; });

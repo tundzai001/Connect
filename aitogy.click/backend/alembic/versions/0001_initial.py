@@ -5,6 +5,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
+EMPTY_JSON = "'{}'::jsonb"
+
 revision = "0001_initial"
 down_revision = None
 branch_labels = None
@@ -37,7 +39,7 @@ def upgrade() -> None:
         sa.Column("device_token_hash", sa.String(128)),
         sa.Column("provisioned", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("last_seen_at", sa.DateTime(timezone=True)),
-        sa.Column("capabilities", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("capabilities", postgresql.JSONB(), nullable=False, server_default=sa.text(EMPTY_JSON)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
@@ -47,13 +49,13 @@ def upgrade() -> None:
         sa.Column("id", sa.String(64), primary_key=True),
         sa.Column("device_id", sa.String(128), sa.ForeignKey("devices.id", ondelete="CASCADE"), nullable=False),
         sa.Column("command_type", sa.String(80), nullable=False),
-        sa.Column("payload", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("payload", postgresql.JSONB(), nullable=False, server_default=sa.text(EMPTY_JSON)),
         sa.Column("status", sa.String(24), nullable=False, server_default="queued"),
         sa.Column("transport", sa.String(24), nullable=False, server_default="none"),
         sa.Column("issued_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("acknowledged_at", sa.DateTime(timezone=True)),
-        sa.Column("result", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("result", postgresql.JSONB(), nullable=False, server_default=sa.text(EMPTY_JSON)),
     )
     op.create_index("ix_commands_device_issued", "commands", ["device_id", "issued_at"])
     op.create_index("ix_commands_status_expires", "commands", ["status", "expires_at"])
@@ -62,7 +64,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), autoincrement=True, primary_key=True),
         sa.Column("device_id", sa.String(128), sa.ForeignKey("devices.id", ondelete="CASCADE"), nullable=False),
         sa.Column("event_type", sa.String(80), nullable=False),
-        sa.Column("payload", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("payload", postgresql.JSONB(), nullable=False, server_default=sa.text(EMPTY_JSON)),
         sa.Column("received_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_agent_events_device_received", "agent_events", ["device_id", "received_at"])

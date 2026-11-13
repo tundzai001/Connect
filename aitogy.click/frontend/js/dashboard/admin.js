@@ -142,7 +142,8 @@ export async function loadUsers() {
         const [members, invitations] = await Promise.all([api(`/api/networks/${encodeURIComponent(projectId)}/members`), api(`/api/networks/${encodeURIComponent(projectId)}/invitations`)]);
         memberList.innerHTML = (members.members || []).map((member) => memberRow(member, project)).join('') || '<p class="empty-state">Chưa tìm thấy thành viên.</p>';
         const pending = invitations.invitations || [];
-        pendingList.innerHTML = pending.length ? `<h3>Lời mời đang chờ</h3>${pending.map((item) => `<div class="pending-item"><span><strong>${escapeHtml(item.email)}</strong><small>${escapeHtml(roleLabels[item.role] || item.role)} · hết hạn ${escapeHtml(item.expires_at || '')}</small></span><button class="text-button danger-text" type="button" data-cancel-invite="${escapeHtml(item.id)}">Hủy</button></div>`).join('')}` : '';
+        const pendingRows = pending.map((item) => `<div class="pending-item"><span><strong>${escapeHtml(item.email)}</strong><small>${escapeHtml(roleLabels[item.role] || item.role)} · hết hạn ${escapeHtml(item.expires_at || '')}</small></span><button class="text-button danger-text" type="button" data-cancel-invite="${escapeHtml(item.id)}">Hủy</button></div>`).join('');
+        pendingList.innerHTML = pending.length ? `<h3>Lời mời đang chờ</h3>${pendingRows}` : '';
     } catch (error) {
         memberList.innerHTML = `<p class="feature-error">${escapeHtml(error.message)}</p>`;
         pendingList.innerHTML = '';
