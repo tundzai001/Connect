@@ -123,3 +123,52 @@ test('USB errors are reported and cancelled port selection stays silent', async 
     get('baseClearLog').dispatch('click');
     assert.equal(get('baseTerminal').textContent, '');
 });
+
+test('flash writes validated images, reports progress and resumes serial monitoring', async () => {
+    const {ESPLoader, Transport} = await import('../aitogy.click/frontend/js/vendor/esptool-js-0.7.1.js');
+    const saved = {main: ESPLoader.prototype.main, writeFlash: ESPLoader.prototype.writeFlash, after: ESPLoader.prototype.after, disconnect: Transport.prototype.disconnect};
+    let written, reset;
+    ESPLoader.prototype.main = async function () { this.chip = {CHIP_NAME: 'ESP32'}; return 'ESP32'; };
+    ESPLoader.prototype.writeFlash = async options => { written = options; options.reportProgress(0, 32, 32); };
+    ESPLoader.prototype.after = async mode => { reset = mode; };
+    Transport.prototype.disconnect = async () => {};
+    try {
+        const {get} = setup();
+        await get('baseConnect').dispatch('click');
+        await get('baseFiles').dispatch('change', {target: {files: validFiles()}});
+        await get('baseFlash').dispatch('click');
+        assert.deepEqual(written.fileArray.map(image => image.address), [0x1000, 0x8000, 0xe000, 0x10000]);
+        assert.equal(written.eraseAll, false);
+        assert.equal(reset, 'hard_reset');
+        assert.equal(get('basePercent').textContent, '100%');
+        assert.match(get('baseFlashStatus').textContent, /Theo dõi log/);
+        assert.equal(get('baseSend').disabled, false);
+        await get('baseDisconnect').dispatch('click');
+    } finally {
+        Object.assign(ESPLoader.prototype, {main: saved.main, writeFlash: saved.writeFlash, after: saved.after});
+        Transport.prototype.disconnect = saved.disconnect;
+    }
+});
+
+test('flash refuses the wrong chip without writing', async () => {
+    const {ESPLoader, Transport} = await import('../aitogy.click/frontend/js/vendor/esptool-js-0.7.1.js');
+    const main = ESPLoader.prototype.main, write = ESPLoader.prototype.writeFlash, disconnect = Transport.prototype.disconnect;
+    let wrote = false;
+    ESPLoader.prototype.main = async function () { this.chip = {CHIP_NAME: 'ESP32-S3'}; return 'ESP32-S3'; };
+    ESPLoader.prototype.writeFlash = async () => { wrote = true; };
+    Transport.prototype.disconnect = async () => {};
+    try {
+        const {get} = setup();
+        await get('baseConnect').dispatch('click');
+        await get('baseFiles').dispatch('change', {target: {files: validFiles()}});
+        await get('baseFlash').dispatch('click');
+        assert.equal(wrote, false);
+        assert.match(get('baseError').textContent, /không khớp/);
+        assert.match(get('baseFlashStatus').textContent, /Nạp chưa hoàn tất/);
+        await get('baseDisconnect').dispatch('click');
+    } finally {
+        ESPLoader.prototype.main = main;
+        ESPLoader.prototype.writeFlash = write;
+        Transport.prototype.disconnect = disconnect;
+    }
+});
