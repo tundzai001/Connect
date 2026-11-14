@@ -108,7 +108,7 @@ class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
         with patch('agent.agent._verify_command', return_value=True):
             await agent._handle_command(message, 'mqtt')
             await agent._handle_command(message, 'mqtt')
-        self.assertEqual({'ok': True, 'name': 'New Pi', 'provisioned': True}, agent._journal.result('provision-one'))
+        self.assertEqual(agent._journal.result('provision-one'), {'ok': True, 'name': 'New Pi', 'provisioned': True})
         self.assertEqual(agent._restart_websocket.await_count, 1)
         restored = Agent()
         self.assertEqual((restored.device_name, restored.device_token, restored.command_signing_key), ('New Pi', 'x' * 48, 'new-key'))
@@ -125,9 +125,9 @@ class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
         with patch('agent.agent._verify_command', return_value=True):
             await agent._handle_command(expired, 'mqtt')
             await agent._handle_command({'command_id': 'invalid', 'command_type': 'device.provision', 'payload': {'name': 'No'}}, 'mqtt')
-        self.assertEqual({'ok': False, 'error': 'command expired'}, agent._journal.result('expired'))
+        self.assertEqual(agent._journal.result('expired'), {'ok': False, 'error': 'command expired'})
         self.assertFalse(agent._journal.result('invalid')['ok'])
-        self.assertEqual((agent.device_name, agent.device_token, agent.command_signing_key), original)
+        self.assertEqual(original, (agent.device_name, agent.device_token, agent.command_signing_key))
 
     async def test_result_is_durable_before_transport_and_replayed_after_restart(self):
         agent = self.create_agent()
