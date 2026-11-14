@@ -671,7 +671,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "facets": facets,
         }
 
-    @app.get("/api/devices/{device_id}", responses={404: {"description": "Resource not found"}})
+    @app.get("/api/devices/{device_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def get_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -695,7 +695,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rows = (await session.scalars(query.order_by(Device.name))).all()
         return {"agents": [_device_payload(item, settings.expected_agent_version) for item in rows]}
 
-    @app.get("/api/devices/{device_id}/inventory", responses={404: {"description": "Resource not found"}})
+    @app.get("/api/devices/{device_id}/inventory", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def get_inventory(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -708,7 +708,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "updated_at": device.inventory_updated_at,
         }
 
-    @app.get("/api/devices/{device_id}/health", responses={404: {"description": "Resource not found"}})
+    @app.get("/api/devices/{device_id}/health", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def get_device_health(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         await reconcile_presence()
         async with database.sessions() as session:
@@ -731,7 +731,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "system_info": system_info,
         }
 
-    @app.get("/api/devices/{device_id}/tags", responses={404: {"description": "Resource not found"}})
+    @app.get("/api/devices/{device_id}/tags", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def get_tags(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
@@ -740,8 +740,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await require_device_role(session, device, _user, settings.auth_enabled)
         return {"device_id": device.id, "tags": device.tags or {}}
 
-    @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
-    @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
+    @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def replace_tags(
         device_id: str,
         request: TagsRequest,
@@ -764,7 +764,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return {"device_id": device_id, "tags": tags, "changed": True}
 
-    @app.post("/api/devices/tags/bulk", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}})
+    @app.post("/api/devices/tags/bulk", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def bulk_tags(request: BulkTagsRequest, user=Depends(current_user)) -> dict[str, Any]:
         require_admin(user)
         if len(request.device_ids) > MAX_BULK_DEVICES:
@@ -805,7 +805,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await session.commit()
         return {"changed_count": changed, "requested_count": len(request.device_ids)}
 
-    @app.get("/api/audit-events")
+    @app.get("/api/audit-events", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def list_audit_events(
         device_id: str | None = None,
         action: str | None = None,
@@ -836,7 +836,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
         }
 
-    @app.get("/api/audit-events/export.csv")
+    @app.get("/api/audit-events/export.csv", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def export_audit_events(
         device_id: str | None = None,
         action: str | None = None,
@@ -956,7 +956,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return await deliver_command(command_id)
 
-    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}})
+    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def provision_device(
         device_id: str,
         request: ProvisionRequest,
@@ -1004,8 +1004,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = await deliver_command(command_id)
         return {"device_id": device_id, "name": name, **result}
 
-    @app.put("/api/devices/{device_id}/name", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}})
-    @app.post("/api/devices/{device_id}/rename", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}})
+    @app.put("/api/devices/{device_id}/name", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
+    @app.post("/api/devices/{device_id}/rename", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
     async def rename_device(
         device_id: str,
         request: ProvisionRequest,
@@ -1024,7 +1024,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = await dispatch_command(device_id, COMMAND_RENAME, {"name": name}, 60, user)
         return {"device_id": device_id, "name": name, **result}
 
-    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED, responses={400: {"description": "Invalid request"}})
+    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED, responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}})
     async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
         if request.type not in {"ping", "agent.info", "system.info"}:
             raise HTTPException(status_code=400, detail="use the dedicated device operation endpoint")
@@ -1040,7 +1040,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return result
 
-    @app.get("/api/commands/{command_id}", responses={404: {"description": "Resource not found"}})
+    @app.get("/api/commands/{command_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
         async with database.sessions() as session:
             command = await session.get(Command, command_id)
@@ -1060,7 +1060,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
 
-    @app.get("/api/devices/{device_id}/session", responses={404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}})
+    @app.get("/api/devices/{device_id}/session", responses={404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def session_config(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
         await reconcile_presence()
         session_id = f"sess_{secrets.token_urlsafe(18)}"
