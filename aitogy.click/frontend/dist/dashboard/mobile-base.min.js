@@ -9,7 +9,7 @@ export function cleanVersion(val) {
 const ESP_VERSION_PATTERNS = [
     /\[FIRMWARE\]\s*([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_.-]+)?)/,
     /"version"\s*:\s*"([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_.-]+)?)"/,
-    /(?:ESP32-Agent|Firmware|VERSION)[\s/:]+([v]?\d+(?:\.\d+)*(?:-[a-z0-9_.-]+)?)/i,
+    /(?:ESP32-Agent|Firmware|VERSION)[\s/:]+(v?\d+(?:\.\d+)*(?:-[a-z0-9_.-]+)?)/i,
 ];
 
 export function bindMobileBase() {

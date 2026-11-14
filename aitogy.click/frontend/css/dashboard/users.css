@@ -465,20 +465,14 @@ select.role-pill-viewer {
     line-height: 1.4;
 }
 .device-type-pill.is-mobile_4g {
-    background: rgba(168, 85, 247, 0.15);
-    color: #6b21a8;
-    border: 1px solid rgba(168, 85, 247, 0.35);
-}
-html[data-theme="dark"] .device-type-pill.is-mobile_4g {
-    color: #c084fc;
+    background: #3b0764;
+    color: #ffffff;
+    border: 1px solid #9333ea;
 }
 .device-type-pill.is-fixed_base {
-    background: rgba(59, 130, 246, 0.15);
-    color: #1e40af;
-    border: 1px solid rgba(59, 130, 246, 0.35);
-}
-html[data-theme="dark"] .device-type-pill.is-fixed_base {
-    color: #60a5fa;
+    background: #172554;
+    color: #ffffff;
+    border: 1px solid #3b82f6;
 }
 
 /* Reduced Motion */
