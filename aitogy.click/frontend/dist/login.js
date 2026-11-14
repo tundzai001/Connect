@@ -1,5 +1,5 @@
 import { backend } from './api.js';
-import { clearAuthToken, getAuthToken, saveAuthSession } from './auth.js';
+import { clearToken, getToken, setToken } from './auth.js';
 
 (() => {
     function setTheme(theme, persist = true) {
@@ -65,13 +65,13 @@ import { clearAuthToken, getAuthToken, saveAuthSession } from './auth.js';
     else if (rawNext === '/management') redirect = '/management';
     else if (rawNext === '/shell') redirect = '/shell';
 
-    const existingToken = getAuthToken();
+    const existingToken = getToken();
     if (existingToken) {
         backend.publicUser().then((response) => {
             if (response.ok) {
                 window.location.replace(redirect);
             } else if (response.status === 401 || response.status === 403) {
-                clearAuthToken();
+                clearToken();
             }
         }).catch(() => {});
     }
@@ -100,7 +100,7 @@ import { clearAuthToken, getAuthToken, saveAuthSession } from './auth.js';
             if (!response.ok) throw new Error(body.detail || body.message || 'Tên đăng nhập hoặc mật khẩu không đúng.');
 
             const remember = Boolean(rememberInput.checked);
-            saveAuthSession(body.access_token, body.user, remember);
+            setToken(body.access_token, remember);
             window.location.assign(redirect);
         } catch (cause) {
             error.textContent = cause.message === 'Invalid credentials' ? 'Tên đăng nhập hoặc mật khẩu không đúng.' : cause.message;

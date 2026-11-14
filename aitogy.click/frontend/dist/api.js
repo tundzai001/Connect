@@ -1,5 +1,5 @@
-import { clearAuthToken, getAuthToken } from './auth.js';
-export { clearAuthToken, getAuthToken } from './auth.js';
+import { clearToken, getToken } from './auth.js';
+export { clearAuthToken, clearToken, getAuthToken, getToken, hasToken, isRemembered, setToken } from './auth.js';
 
 const errorTranslations = [
     [/invalid username or password/i, 'Tên tài khoản hoặc mật khẩu không đúng.'],
@@ -38,7 +38,7 @@ function localizeError(message, status) {
 export async function api(path, options = {}) {
     const isForm = options.body instanceof FormData || options.isFormData;
     const headers = isForm ? { ...options.headers } : { 'Content-Type': 'application/json', ...options.headers };
-    const token = getAuthToken();
+    const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
 
     // Dashboard calls stay same-origin; the server's CORS allowlist is only for approved external clients.
@@ -63,7 +63,7 @@ export async function api(path, options = {}) {
         window.clearTimeout(timeout);
     }
     if (response.status === 401) {
-        clearAuthToken();
+        clearToken();
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }
     if (!response.ok) {
@@ -118,7 +118,7 @@ export function createBackend(request = api) {
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
         publicUser: () => {
-            const token = getAuthToken();
+            const token = getToken();
             const headers = token ? { Authorization: `Bearer ${token}` } : {};
             return fetch('/api/auth/me', { headers, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) });
         },

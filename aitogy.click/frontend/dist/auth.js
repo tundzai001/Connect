@@ -1,50 +1,46 @@
-const TOKEN_KEY = 'aitogy_access_token';
-const USER_KEY = 'aitogy_user';
+const ACCESS_TOKEN_KEY = 'access_token';
 
-export function getAuthToken() {
+export function getToken() {
     try {
-        const local = globalThis.localStorage?.getItem(TOKEN_KEY);
-        if (local) return local;
-        return globalThis.sessionStorage?.getItem(TOKEN_KEY) || null;
+        return globalThis.localStorage?.getItem(ACCESS_TOKEN_KEY) || globalThis.sessionStorage?.getItem(ACCESS_TOKEN_KEY) || null;
     } catch (_) {
         return null;
     }
 }
 
-export function getAuthUser() {
+export function hasToken() {
+    return Boolean(getToken());
+}
+
+export function setToken(token, remember = false) {
+    if (!token) return;
     try {
-        const raw = globalThis.localStorage?.getItem(USER_KEY) || globalThis.sessionStorage?.getItem(USER_KEY);
-        return raw ? JSON.parse(raw) : null;
-    } catch (_) {
-        return null;
-    }
+        const primaryStore = remember ? globalThis.localStorage : globalThis.sessionStorage;
+        const secondaryStore = remember ? globalThis.sessionStorage : globalThis.localStorage;
+        primaryStore?.setItem(ACCESS_TOKEN_KEY, token);
+        secondaryStore?.removeItem(ACCESS_TOKEN_KEY);
+    } catch (_) {}
+}
+
+export function clearToken() {
+    try {
+        globalThis.localStorage?.removeItem(ACCESS_TOKEN_KEY);
+        globalThis.sessionStorage?.removeItem(ACCESS_TOKEN_KEY);
+    } catch (_) {}
 }
 
 export function isRemembered() {
     try {
-        return Boolean(globalThis.localStorage?.getItem(TOKEN_KEY));
+        return Boolean(globalThis.localStorage?.getItem(ACCESS_TOKEN_KEY));
     } catch (_) {
         return false;
     }
 }
 
-export function saveAuthSession(accessToken, user, remember = false) {
-    try {
-        const targetStorage = remember ? globalThis.localStorage : globalThis.sessionStorage;
-        const otherStorage = remember ? globalThis.sessionStorage : globalThis.localStorage;
-        otherStorage?.removeItem(TOKEN_KEY);
-        otherStorage?.removeItem(USER_KEY);
-
-        if (accessToken) targetStorage?.setItem(TOKEN_KEY, accessToken);
-        if (user) targetStorage?.setItem(USER_KEY, JSON.stringify(user));
-    } catch (_) {}
-}
-
-export function clearAuthToken() {
-    try {
-        globalThis.localStorage?.removeItem(TOKEN_KEY);
-        globalThis.localStorage?.removeItem(USER_KEY);
-        globalThis.sessionStorage?.removeItem(TOKEN_KEY);
-        globalThis.sessionStorage?.removeItem(USER_KEY);
-    } catch (_) {}
-}
+// Backward-compatible aliases
+export const getAuthToken = getToken;
+export const clearAuthToken = clearToken;
+export const saveAuthSession = (token, userOrRemember, maybeRemember) => {
+    const remember = typeof userOrRemember === 'boolean' ? userOrRemember : Boolean(maybeRemember);
+    setToken(token, remember);
+};

@@ -42,10 +42,10 @@ jobs:
           python -m pip install --only-binary :all: coverage==7.10.6
           -r aitogy.click/backend/requirements.txt -r agent/requirements.txt
       - run: python -m coverage run --source=agent,aitogy.click/backend,aitogy.click/scripts -m unittest discover -s tests
-      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_control_health.mjs tests/firmware.test.mjs
+      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_auth.mjs tests/test_control_health.mjs tests/firmware.test.mjs
       - run: |
           mkdir -p coverage
-          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_control_health.mjs tests/firmware.test.mjs > coverage/lcov.info
+          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_auth.mjs tests/test_control_health.mjs tests/firmware.test.mjs > coverage/lcov.info
       - run: bash tests/test_schema_postgres.sh
       - run: |
           python -m coverage run --append --source=agent,aitogy.click/backend,aitogy.click/scripts aitogy.click/scripts/build_frontend.py

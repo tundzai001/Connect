@@ -1,5 +1,5 @@
 import { backend, waitForCommand } from '../api.js';
-import { clearAuthToken, getAuthToken, saveAuthSession } from '../auth.js';
+import { clearToken, getToken } from '../auth.js';
 import { bindDeviceActions, renderDevices, showDeviceError } from './devices.js';
 import { openHealth, openInventory, openTags, refreshOpenHealth, saveTags } from './features.js';
 import { openShellWindow } from './shell.js';
@@ -288,7 +288,6 @@ async function bootDashboard() {
     await mountDashboard();
     document.getElementById('auth-loading').remove();
     renderAccount(user);
-    saveAuthSession(null, user, !globalThis.sessionStorage?.getItem('aitogy_access_token'));
     initThemeToggle();
     bindMobileBase();
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
@@ -350,7 +349,7 @@ async function bootDashboard() {
         const button = $('#exportAudit');
         button.disabled = true;
         try {
-            const token = getAuthToken();
+            const token = getToken();
             const response = await backend.exportAudit(token);
             if (!response.ok) throw new Error(`Xuất nhật ký thất bại (${response.status})`);
             const blob = await response.blob();
@@ -371,7 +370,7 @@ async function bootDashboard() {
         if (!window.confirm('Bạn có chắc muốn đăng xuất khỏi Aitogy Connect?')) return;
         logoutBtn.disabled = true;
         logoutBtn.setAttribute('aria-busy', 'true');
-        clearAuthToken();
+        clearToken();
         window.location.assign('/login');
     });
     const reloadWorkspace = async () => {
