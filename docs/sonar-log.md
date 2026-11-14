@@ -2,7 +2,7 @@
 
 Đối chiếu trạng thái SonarCloud ngày 14/11/2026. Danh sách ghi các quyết định đang có hiệu lực, không gồm issue đã sửa hoặc đã mở lại.
 
-Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu code hoặc yêu cầu thay đổi.
+Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu code hoặc yêu cầu thay đổi. Issue polling có mã mới sau khi chuyển file API; mã cũ là `AaHVdMDfZOqweJPoi9LO`.
 
 ## Accepted (16)
 
@@ -17,7 +17,7 @@ Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu c
 | `AaHVdMFzZOqweJPoi9NZ` | `css:S9423` | `aitogy.click/frontend/css/theme-transition.css` | Ưu tiên giảm chuyển động cần ghi đè animation, transition hoặc cuộn của component. |
 | `AaHVdMF9ZOqweJPoi9Nd` | `css:S9423` | `aitogy.click/frontend/css/public-header.css` | Ưu tiên giảm chuyển động cần ghi đè animation, transition hoặc cuộn của component. |
 | `AaHVdMFWZOqweJPoi9L8` | `css:S9423` | `aitogy.click/frontend/css/landing.css` | Thuộc tính hidden phải ghi đè các quy tắc display của component. |
-| `AaHVdMDfZOqweJPoi9LO` | `javascript:S9382` | `aitogy.click/frontend/js/dashboard/api.js` | Polling cần chờ tuần tự giữa các yêu cầu và dừng theo deadline. |
+| `AaHYEDlKJGibiNvJ9iXV` | `javascript:S9382` | `aitogy.click/frontend/js/api.js` | Polling cần chờ tuần tự giữa các yêu cầu và dừng theo deadline. |
 | `AaGk3F-SRvGsExkk6sl1` | `python:S5332` | `agent/agent.py` | WSS là mặc định; WS chỉ cho loopback hoặc LAN khi bật tùy chọn tương thích. Tùy chọn LAN không mã hóa. |
 | `AaHVdMEqZOqweJPoi9Ly` | `javascript:S1874` | `aitogy.click/frontend/js/dashboard/mobile-base.js` | Giữ returnValue để trình duyệt cũ vẫn hiện cảnh báo trước khi rời trang lúc đang nạp. |
 | `AaHVdMHZZOqweJPoi9O7` | `plsql:S1192` | `aitogy.click/backend/sql/002_schema.sql` | Giá trị mặc định phải xuất hiện trong từng định nghĩa cột của SQL schema độc lập. |

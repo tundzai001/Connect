@@ -122,7 +122,7 @@ if (root) {{
     (DIST / "landing.min.css").write_text(combined_css, encoding="utf-8")
 
 
-def main() -> None:
+def reset_dist() -> None:
     DIST.mkdir(parents=True, exist_ok=True)
     for child in DIST.iterdir():
         if child.is_dir():
@@ -130,31 +130,23 @@ def main() -> None:
         else:
             child.unlink()
 
-    # Copy HTML shells
+
+def copy_static_assets() -> None:
     for name in ("index.html", "app.html", "login.html", "shell.html", "about.html"):
         source_path = FRONTEND / name
         if source_path.exists():
             shutil.copy2(source_path, DIST / name)
-
-    # Assets
     for source in (FRONTEND / "assets").rglob("*"):
         if source.is_file():
             target = DIST / source.relative_to(FRONTEND / "assets")
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
-
     vendor = FRONTEND / "js" / "vendor"
     if vendor.exists():
         shutil.copytree(vendor, DIST / "vendor", dirs_exist_ok=True)
 
-    # Bundle Landing JS & CSS
-    esbuild_bin = find_esbuild()
-    if esbuild_bin:
-        build_with_esbuild(esbuild_bin)
-    else:
-        fallback_bundle()
 
-    # Public single files
+def copy_public_files() -> None:
     public_files = {
         "css/tokens.css": "app-base.css",
         "css/login.css": "login.css",
@@ -166,33 +158,49 @@ def main() -> None:
         if src.exists():
             shutil.copy2(src, DIST / public_name)
 
-    # Dashboard modules
+
+def copy_dashboard_file(source: Path, source_root: Path, target_root: Path) -> None:
+    target = target_root / source.relative_to(source_root)
+    if source.suffix == ".css":
+        target = target.with_name(f"{source.stem}.min.css")
+    elif source.suffix == ".js":
+        target = target.with_name(f"{source.stem}.min.js")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.suffix != ".js":
+        shutil.copy2(source, target)
+        return
+    content = source.read_text(encoding="utf-8")
+    content = STATIC_IMPORT.sub(r"\1.min.js\2", content)
+    content = DYNAMIC_IMPORT.sub(r"\1.min.js\2", content)
+    target.write_text(content, encoding="utf-8")
+    if source.stem != "main":
+        compat_shim = target.with_name(f"{source.stem}.js")
+        compat_shim.write_text(f"export * from './{source.stem}.min.js';\n", encoding="utf-8")
+
+
+def copy_dashboard_modules() -> None:
     for source_root in (FRONTEND / "css" / "dashboard", FRONTEND / "js" / "dashboard"):
         if not source_root.exists():
             continue
         target_root = DIST / source_root.name
         for source in source_root.rglob("*"):
             if source.is_file():
-                target = target_root / source.relative_to(source_root)
-                if source.suffix == ".css":
-                    target = target.with_name(f"{source.stem}.min.css")
-                elif source.suffix == ".js":
-                    target = target.with_name(f"{source.stem}.min.js")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                if source.suffix == ".js":
-                    content = source.read_text(encoding="utf-8")
-                    content = STATIC_IMPORT.sub(r"\1.min.js\2", content)
-                    content = DYNAMIC_IMPORT.sub(r"\1.min.js\2", content)
-                    target.write_text(content, encoding="utf-8")
-                    if source.stem != "main":
-                        compat_shim = target.with_name(f"{source.stem}.js")
-                        compat_shim.write_text(f"export * from './{source.stem}.min.js';\n", encoding="utf-8")
-                else:
-                    shutil.copy2(source, target)
-
+                copy_dashboard_file(source, source_root, target_root)
     # Existing tabs can still import the former dashboard module after a deploy.
     for name in (API_MODULE, "api.min.js"):
         (DIST / "dashboard" / name).write_text("export * from '../api.js';\n", encoding="utf-8")
+
+
+def main() -> None:
+    reset_dist()
+    copy_static_assets()
+    esbuild_bin = find_esbuild()
+    if esbuild_bin:
+        build_with_esbuild(esbuild_bin)
+    else:
+        fallback_bundle()
+    copy_public_files()
+    copy_dashboard_modules()
 
 
 if __name__ == "__main__":
