@@ -156,24 +156,7 @@ async def require_shell_access(session, device: Device, user: User | None, auth_
         raise HTTPException(status_code=403, detail="shell access requires explicit permission")
 
 
-def build_workspace_router(
-    database,
-    current_user,
-    add_audit,
-    auth_enabled: bool,
-    revoke_device_sessions=None,
-    issue_device_credentials=None,
-):
-    router = APIRouter(prefix="/api")
-
-    async def revoke_devices(
-        device_ids: list[str], reason: str, revoke_agent: bool = True
-    ) -> None:
-        if revoke_device_sessions is None:
-            return
-        for device_id in set(device_ids):
-            await revoke_device_sessions(device_id, reason, revoke_agent=revoke_agent)
-
+def _register_network_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.get("/networks", responses={401: {"description": "Authentication required"}})
     async def list_networks(user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -253,6 +236,8 @@ def build_workspace_router(
         await revoke_devices(revoked_device_ids, "network access revoked")
         return {"deleted": True}
 
+
+def _register_group_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.get("/networks/{network_id}/groups", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def list_groups(network_id: str, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -303,6 +288,8 @@ def build_workspace_router(
         await revoke_devices(revoked_device_ids, "group access revoked")
         return {"deleted": True}
 
+
+def _register_project_user_routes(router, database, current_user, add_audit, auth_enabled):
     @router.get("/networks/{network_id}/members", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def list_members(network_id: str, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -354,6 +341,8 @@ def build_workspace_router(
             await session.commit()
         return {"user": {"id": target.id, "username": target.username, "email": target.email, "display_name": target.display_name}, "role": membership.role, "created": created}
 
+
+def _register_invitation_routes(router, database, current_user, add_audit, auth_enabled):
     @router.post("/networks/{network_id}/invitations", status_code=status.HTTP_201_CREATED, responses={403: {"description": "Insufficient permissions"}, 400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 404: {"description": "Resource not found"}})
     async def create_invitation(network_id: str, request: InvitationRequest, user=Depends(current_user)) -> dict[str, Any]:
         email = _email(request.email)
@@ -453,6 +442,8 @@ def build_workspace_router(
     async def decline_invitation(invitation_id: str, user=Depends(current_user)):
         return await respond_invitation(invitation_id, False, user)
 
+
+def _register_membership_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.patch("/networks/{network_id}/members/{target_user_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def update_member(network_id: str, target_user_id: str, request: MemberRoleRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
@@ -544,6 +535,8 @@ def build_workspace_router(
             await session.commit()
         return {"network_id": network.id, "owner_id": target.id}
 
+
+def _register_pairing_routes(router, database, current_user, add_audit, auth_enabled):
     @router.post("/tokens/create", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def create_pairing_token(request: PairingTokenRequest, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -574,6 +567,8 @@ def build_workspace_router(
                 "expires_at": record.expires_at,
             }
 
+
+def _register_device_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices, issue_device_credentials):
     @router.post("/devices/register", status_code=status.HTTP_201_CREATED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 410: {"description": "Resource expired"}, 400: {"description": "Invalid request"}})
     async def register_device(request: RegisterDeviceRequest) -> dict[str, Any]:
         token_hash = _hash_token(request.pairing_token)
@@ -682,5 +677,32 @@ def build_workspace_router(
             await session.commit()
         await revoke_devices([device_id], "device unbound")
         return {"unbound": True}
+
+
+def build_workspace_router(
+    database,
+    current_user,
+    add_audit,
+    auth_enabled: bool,
+    revoke_device_sessions=None,
+    issue_device_credentials=None,
+):
+    router = APIRouter(prefix="/api")
+
+    async def revoke_devices(
+        device_ids: list[str], reason: str, revoke_agent: bool = True
+    ) -> None:
+        if revoke_device_sessions is None:
+            return
+        for device_id in set(device_ids):
+            await revoke_device_sessions(device_id, reason, revoke_agent=revoke_agent)
+
+    _register_network_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_group_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_project_user_routes(router, database, current_user, add_audit, auth_enabled)
+    _register_invitation_routes(router, database, current_user, add_audit, auth_enabled)
+    _register_membership_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_pairing_routes(router, database, current_user, add_audit, auth_enabled)
+    _register_device_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices, issue_device_credentials)
 
     return router
