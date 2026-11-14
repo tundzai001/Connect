@@ -47,6 +47,18 @@ import { backend } from './api.js';
     const next = url.searchParams.get('next');
     const redirect = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
 
+    const existingToken = localStorage.getItem('aitogy_access_token');
+    if (existingToken) {
+        backend.publicUser().then((response) => {
+            if (response.ok) {
+                window.location.replace(redirect);
+            } else if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('aitogy_access_token');
+                localStorage.removeItem('aitogy_user');
+            }
+        }).catch(() => {});
+    }
+
     // Remove credentials accidentally supplied by old clients or password-manager autofill.
     const sensitiveParams = ['email', 'password', 'username', 'pass', 'token', 'access_token', 'refresh_token'];
     let hadSensitiveParams = false;

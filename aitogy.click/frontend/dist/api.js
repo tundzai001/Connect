@@ -114,7 +114,11 @@ export function createBackend(request = api) {
         uploadFirmware: (formData) => request('/api/admin/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
-        publicUser: () => fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000)}),
+        publicUser: () => {
+            const token = localStorage.getItem('aitogy_access_token');
+            const headers = token ? { Authorization: `Bearer ${token}` } : {};
+            return fetch('/api/auth/me', { headers, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        },
         publicSummary: (signal) => fetch('/api/public/dashboard-summary', {signal, cache: 'no-store'}),
         exportAudit: (token) => fetch('/api/audit-events/export.csv', {headers: token ? {Authorization: `Bearer ${token}`} : {}}),
     };

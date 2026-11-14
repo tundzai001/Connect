@@ -114,6 +114,7 @@ test('public requests keep their cache and authentication behavior', async () =>
     assert.equal(calls[0].path, '/api/auth/me');
     assert.equal(calls[0].options.credentials, 'same-origin');
     assert.equal(calls[0].options.cache, 'no-store');
+    assert.equal(calls[0].options.headers.Authorization, 'Bearer access-token');
     assert.equal(calls[1].path, '/api/public/dashboard-summary');
     assert.equal(calls[1].options.signal, signal);
     assert.equal(calls[2].options.headers.Authorization, 'Bearer token');

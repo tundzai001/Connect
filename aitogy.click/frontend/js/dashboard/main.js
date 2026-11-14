@@ -364,11 +364,12 @@ async function bootDashboard() {
             button.disabled = false;
         }
     });
-    $('#logoutButton')?.addEventListener('click', (event) => {
+    document.addEventListener('click', (event) => {
+        const logoutBtn = event.target.closest('#logoutButton, .logout-button');
+        if (!logoutBtn) return;
         if (!window.confirm('Bạn có chắc muốn đăng xuất khỏi Aitogy Connect?')) return;
-        const button = event.currentTarget;
-        button.disabled = true;
-        button.setAttribute('aria-busy', 'true');
+        logoutBtn.disabled = true;
+        logoutBtn.setAttribute('aria-busy', 'true');
         localStorage.removeItem('aitogy_access_token');
         localStorage.removeItem('aitogy_user');
         window.location.assign('/login');
