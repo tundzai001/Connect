@@ -157,12 +157,14 @@ async function submitProvision(event) {
     }
 }
 
-function renderControlHealth(health, available = true) {
-    const mqtt = available && Boolean(health?.mqtt);
+function renderControlIndicators(mqtt) {
     const dot = $('#controlDot');
     if (dot) dot.className = `status-dot${mqtt ? ' online' : ''}`;
     const icon = $('#controlIcon');
     if (icon) icon.className = `control-icon bi ${mqtt ? 'bi-check-circle-fill is-ok' : 'bi-exclamation-triangle-fill is-danger'}`;
+}
+
+function renderControlSummary(mqtt, available) {
     const mqttStatus = mqtt ? 'MQTT đã kết nối' : 'MQTT mất kết nối';
     const status = $('#controlStatus');
     if (status) status.textContent = available ? mqttStatus : 'Không kiểm tra được MQTT';
@@ -175,12 +177,22 @@ function renderControlHealth(health, available = true) {
     const detail = $('#controlDetail');
     const mqttDetail = mqtt ? 'Health OK · MQTT đã kết nối.' : 'Health OK · MQTT mất kết nối; WebSocket là đường dự phòng.';
     if (detail) detail.textContent = available ? mqttDetail : 'Health HTTP không phản hồi; chưa xác định được trạng thái MQTT.';
+}
+
+function renderControlOperation(mqtt, available) {
     const operation = $('#managementOperation');
     const operationStatus = mqtt ? 'Hệ thống điều khiển sẵn sàng' : 'MQTT mất kết nối';
     if (operation) operation.textContent = available ? operationStatus : 'Không kiểm tra được health';
     const operationDetail = $('#managementOperationDetail');
     const mqttOperationDetail = mqtt ? 'MQTT đã kết nối, agent có thể nhận lệnh.' : 'WebSocket dự phòng vẫn hoạt động nếu agent đã kết nối.';
     if (operationDetail) operationDetail.textContent = available ? mqttOperationDetail : 'Health HTTP không phản hồi.';
+}
+
+function renderControlHealth(health, available = true) {
+    const mqtt = available && Boolean(health?.mqtt);
+    renderControlIndicators(mqtt);
+    renderControlSummary(mqtt, available);
+    renderControlOperation(mqtt, available);
 }
 
 async function refresh() {

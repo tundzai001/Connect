@@ -14,12 +14,14 @@ globalThis.healthHarness = {
 const {renderControlHealth} = await import(`data:text/javascript;base64,${Buffer.from(`const {$} = globalThis.healthHarness;\n${source}\nexport {renderControlHealth};`).toString('base64')}`);
 
 test('control health distinguishes connected, disconnected and unavailable', () => {
-    for (const [health, available, expected] of [
-        [{mqtt: true}, true, 'MQTT đã kết nối'],
-        [{mqtt: false}, true, 'MQTT mất kết nối'],
-        [null, false, 'Không kiểm tra được MQTT'],
+    for (const [health, available, expected, metric, operation] of [
+        [{mqtt: true}, true, 'MQTT đã kết nối', 'Sẵn sàng', 'Hệ thống điều khiển sẵn sàng'],
+        [{mqtt: false}, true, 'MQTT mất kết nối', 'Mất kết nối', 'MQTT mất kết nối'],
+        [null, false, 'Không kiểm tra được MQTT', 'Không rõ', 'Không kiểm tra được health'],
     ]) {
         renderControlHealth(health, available);
         assert.equal(nodes.get('#controlStatus').textContent, expected);
+        assert.equal(nodes.get('#metricControl').textContent, metric);
+        assert.equal(nodes.get('#managementOperation').textContent, operation);
     }
 });
