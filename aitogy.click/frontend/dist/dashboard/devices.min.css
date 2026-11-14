@@ -357,7 +357,7 @@
 .filter-field select { min-height: 42px; min-width: 132px; border-color: var(--dash-line); border-radius: 9px; background: #08171b; color: #b7cbcd; font-family: var(--sans); font-size: 11px; }
 
 .device-table { width: 100%; min-width: 1120px; border-collapse: collapse; text-align: left; }
-.device-table th { padding: 14px 16px; border-bottom: 1px solid var(--dash-line); background: rgba(5, 16, 19, .28); color: #789398; font: 500 9px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.device-table th { padding: 14px 16px; border-bottom: 1px solid var(--dash-line); background: #0a191d; color: #789398; font: 500 9px/1 var(--sans); transition: none; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .device-table th:first-child, .device-table td:first-child { padding-left: 20px; }
 .device-table th:last-child, .device-table td:last-child { padding-right: 20px; }
 .device-table td { padding: 16px; border-bottom: 1px solid rgba(174, 211, 214, .08); color: var(--dash-muted); font-size: 14px; vertical-align: middle; }
