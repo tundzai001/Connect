@@ -70,8 +70,10 @@ logging.basicConfig(level=os.getenv("AITOGY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("agent")
 
 AGENT_VERSION = "V2.4.2"
+_CPUINFO_PATH = "/proc/cpuinfo"
+_DEVICE_ID_FILENAME = "device_id.txt"
 IS_WINDOWS = platform.system() == "Windows"
-IS_RASPBERRY_PI = platform.system() == "Linux" and os.path.exists("/proc/cpuinfo")
+IS_RASPBERRY_PI = platform.system() == "Linux" and os.path.exists(_CPUINFO_PATH)
 HEARTBEAT_INTERVAL_SECONDS = max(
     5, min(int(os.getenv("AITOGY_HEARTBEAT_INTERVAL_SECONDS", "30")), 300)
 )
@@ -122,7 +124,7 @@ def get_machine_serial(base_dir: Path | str | None = None) -> str:
     ])
 
     for directory in search_dirs:
-        serial_file = directory / "device_id.txt"
+        serial_file = directory / _DEVICE_ID_FILENAME
         if serial_file.exists():
             try:
                 saved_serial = serial_file.read_text(encoding="utf-8").strip()
@@ -144,7 +146,7 @@ def get_machine_serial(base_dir: Path | str | None = None) -> str:
             final_serial = f"LP_RND_{uuid.uuid4().hex[:12]}"
     elif IS_RASPBERRY_PI:
         try:
-            with open("/proc/cpuinfo", "r", encoding="utf-8") as stream:
+            with open(_CPUINFO_PATH, "r", encoding="utf-8") as stream:
                 for line in stream:
                     if line.startswith("Serial"):
                         final_serial = line.strip().split(":")[-1].strip()
@@ -159,8 +161,8 @@ def get_machine_serial(base_dir: Path | str | None = None) -> str:
     target_dir = search_dirs[0] if search_dirs else _state_dir()
     try:
         target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / "device_id.txt").write_text(final_serial, encoding="utf-8")
-        logger.info("Saved new serial to %s/device_id.txt", target_dir)
+        (target_dir / _DEVICE_ID_FILENAME).write_text(final_serial, encoding="utf-8")
+        logger.info("Saved new serial to %s/%s", target_dir, _DEVICE_ID_FILENAME)
     except OSError as error:
         logger.warning("Cannot save device ID to %s: %s", target_dir, error)
 
@@ -203,7 +205,7 @@ def _write_secret(path: Path, value: str) -> None:
 
 def _cpuinfo_value(*names: str) -> str:
     wanted = {name.lower() for name in names}
-    for line in _read_text("/proc/cpuinfo", 32768).splitlines():
+    for line in _read_text(_CPUINFO_PATH, 32768).splitlines():
         key, separator, value = line.partition(":")
         if separator and key.strip().lower() in wanted and value.strip():
             return value.strip()
@@ -212,7 +214,7 @@ def _cpuinfo_value(*names: str) -> str:
 
 def _cpuinfo_fields() -> dict[str, str]:
     values = dict.fromkeys(("model name", "hardware", "processor", "cpu implementer", "cpu part"), "")
-    for line in _read_text("/proc/cpuinfo", 32768).splitlines():
+    for line in _read_text(_CPUINFO_PATH, 32768).splitlines():
         key, separator, value = line.partition(":")
         if not separator:
             continue
