@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
 import re
 from typing import Any
@@ -19,6 +18,7 @@ from .entities import User
 
 logger = logging.getLogger("backend.control_plane.firmware")
 
+DEFAULT_TARGET = "ESP32"
 ALLOWED_FIRMWARE_FILES = {
     "bootloader.bin": 0x7000,
     "partitions.bin": 0x1000,
@@ -38,6 +38,78 @@ def _safe_bin_path(firmware_dir: Path, filename: str) -> Path:
     return target
 
 
+def _load_firmware_metadata(firmware_dir: Path, default_version: str) -> dict[str, Any]:
+    meta_file = firmware_dir / "latest.json"
+    if meta_file.exists():
+        try:
+            data = json.loads(meta_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("version"):
+                return data
+        except (OSError, ValueError):
+            logger.warning("Could not read firmware metadata from %s", meta_file)
+    return {
+        "version": default_version,
+        "target": DEFAULT_TARGET,
+        "files": {},
+        "updated_at": None,
+        "is_default": True,
+    }
+
+
+def _validate_image_header(name: str, content: bytes) -> None:
+    if name == "partitions.bin" or len(content) < 24:
+        return
+    if content[0] != 0xe9 or content[12] != 0 or content[13] != 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"file {name}: cần ảnh firmware cho ESP32 (magic 0xE9), không phải chip khác",
+        )
+
+
+async def _process_upload_file(upload: UploadFile, firmware_dir: Path) -> tuple[str, dict[str, Any]]:
+    name = (upload.filename or "").strip().lower()
+    if not SAFE_FILENAME_RE.match(name):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"file {name} must have a valid .bin name",
+        )
+    content = await upload.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"file {name} is empty",
+        )
+    max_size = ALLOWED_FIRMWARE_FILES.get(name, 0x200000)
+    if len(content) > max_size:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"file {name} exceeds max allowed size of {max_size} bytes",
+        )
+
+    _validate_image_header(name, content)
+
+    target_file = _safe_bin_path(firmware_dir, name)
+    target_file.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    return name, {"size": len(content), "sha256": digest}
+
+
+async def _record_upload_audit(add_audit, database, user: Any, version: str, file_names: list[str]) -> None:
+    if not add_audit or not database:
+        return
+    try:
+        async with database.sessions() as session:
+            add_audit(
+                session,
+                "firmware.uploaded",
+                user,
+                details={"version": version, "files": file_names},
+            )
+            await session.commit()
+    except Exception as audit_err:
+        logger.warning("Could not record audit log for firmware upload: %s", audit_err)
+
+
 def build_firmware_router(
     settings: Settings,
     current_user,
@@ -47,31 +119,15 @@ def build_firmware_router(
 ) -> APIRouter:
     router = APIRouter(tags=["firmware"])
     firmware_dir = Path(settings.firmware_dir)
-
-    def _load_metadata() -> dict[str, Any]:
-        meta_file = firmware_dir / "latest.json"
-        if meta_file.exists():
-            try:
-                data = json.loads(meta_file.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and data.get("version"):
-                    return data
-            except (OSError, ValueError):
-                logger.warning("Could not read firmware metadata from %s", meta_file)
-        return {
-            "version": settings.expected_agent_version or "V2.4.2",
-            "target": "ESP32",
-            "files": {},
-            "updated_at": None,
-            "is_default": True,
-        }
+    default_version = settings.expected_agent_version or "V2.4.2"
 
     @router.get("/api/firmware/latest")
     async def get_latest_firmware() -> dict[str, Any]:
         """Return the latest firmware version and file metadata stored on the server."""
-        meta = _load_metadata()
-        download_urls = {}
-        for fname in meta.get("files", {}):
-            download_urls[fname] = f"/api/firmware/download/{fname}"
+        meta = _load_firmware_metadata(firmware_dir, default_version)
+        download_urls = {
+            fname: f"/api/firmware/download/{fname}" for fname in meta.get("files", {})
+        }
         return {
             **meta,
             "download_urls": download_urls,
@@ -100,77 +156,31 @@ def build_firmware_router(
         version_clean = version.strip()
         if not version_clean or len(version_clean) > 32:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid firmware version")
-
         if not files:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="no files provided")
 
         firmware_dir.mkdir(parents=True, exist_ok=True)
         saved_files: dict[str, dict[str, Any]] = {}
-        meta_previous = _load_metadata()
-        existing_files = dict(meta_previous.get("files") or {})
-
         for upload in files:
-            name = (upload.filename or "").strip().lower()
-            if not SAFE_FILENAME_RE.match(name):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"file {name} must have a valid .bin name",
-                )
-            content = await upload.read()
-            if not content:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"file {name} is empty",
-                )
-            max_size = ALLOWED_FIRMWARE_FILES.get(name, 0x200000)
-            if len(content) > max_size:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"file {name} exceeds max allowed size of {max_size} bytes",
-                )
+            fname, finfo = await _process_upload_file(upload, firmware_dir)
+            saved_files[fname] = finfo
 
-            # Check ESP32 image headers for bootloader/firmware
-            if name != "partitions.bin" and len(content) >= 24:
-                if content[0] != 0xe9 or content[12] != 0 or content[13] != 0:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"file {name}: cần ảnh firmware cho ESP32 (magic 0xE9), không phải chip khác",
-                    )
-
-            target_file = _safe_bin_path(firmware_dir, name)
-            target_file.write_bytes(content)
-            digest = hashlib.sha256(content).hexdigest()
-            saved_files[name] = {
-                "size": len(content),
-                "sha256": digest,
-            }
-
+        meta_previous = _load_firmware_metadata(firmware_dir, default_version)
+        existing_files = dict(meta_previous.get("files") or {})
         existing_files.update(saved_files)
-        now_iso = datetime.now(timezone.utc).isoformat()
+
         metadata = {
             "version": version_clean,
-            "target": "ESP32",
-            "updated_at": now_iso,
-            "uploaded_by": user.username if hasattr(user, "username") else "admin",
+            "target": DEFAULT_TARGET,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "uploaded_by": getattr(user, "username", "admin"),
             "files": existing_files,
             "is_default": False,
         }
 
         meta_file = firmware_dir / "latest.json"
         meta_file.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-
-        if add_audit and database:
-            try:
-                async with database.sessions() as session:
-                    add_audit(
-                        session,
-                        "firmware.uploaded",
-                        user,
-                        details={"version": version_clean, "files": list(saved_files.keys())},
-                    )
-                    await session.commit()
-            except Exception as audit_err:
-                logger.warning("Could not record audit log for firmware upload: %s", audit_err)
+        await _record_upload_audit(add_audit, database, user, version_clean, list(saved_files.keys()))
 
         return {
             "ok": True,
