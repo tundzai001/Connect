@@ -55,9 +55,9 @@ html[data-theme="dark"] .mobile-base-page { --base-on-accent: #06201d; }
 .base-version-val { font-family: var(--mono); color: var(--dash-ink); }
 .version-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
 .version-badge.is-waiting { background: var(--dash-surface-raised); color: var(--dash-muted); border: 1px solid var(--dash-line); }
-.version-badge.is-matched { background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); }
+.version-badge.is-matched { background: rgba(16, 185, 129, 0.15); color: #065f46; border: 1px solid rgba(16, 185, 129, 0.3); }
 html[data-theme="dark"] .version-badge.is-matched { color: #34d399; }
-.version-badge.is-mismatch { background: rgba(239, 68, 68, 0.15); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.3); }
+.version-badge.is-mismatch { background: rgba(239, 68, 68, 0.15); color: #991b1b; border: 1px solid rgba(239, 68, 68, 0.3); }
 html[data-theme="dark"] .version-badge.is-mismatch { color: #f87171; }
 .base-version-btn { width: 100%; margin-top: 6px; font-size: 12px; }
 .server-firmware-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--dash-line); border-radius: 10px; background: var(--dash-surface-raised); }

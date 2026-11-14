@@ -466,7 +466,7 @@ select.role-pill-viewer {
 }
 .device-type-pill.is-mobile_4g {
     background: rgba(168, 85, 247, 0.15);
-    color: #9333ea;
+    color: #6b21a8;
     border: 1px solid rgba(168, 85, 247, 0.35);
 }
 html[data-theme="dark"] .device-type-pill.is-mobile_4g {
@@ -474,7 +474,7 @@ html[data-theme="dark"] .device-type-pill.is-mobile_4g {
 }
 .device-type-pill.is-fixed_base {
     background: rgba(59, 130, 246, 0.15);
-    color: #2563eb;
+    color: #1e40af;
     border: 1px solid rgba(59, 130, 246, 0.35);
 }
 html[data-theme="dark"] .device-type-pill.is-fixed_base {

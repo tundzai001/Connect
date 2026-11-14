@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bindMobileBase } from '../aitogy.click/frontend/js/dashboard/mobile-base.js';
+import { bindMobileBase, cleanVersion } from '../aitogy.click/frontend/js/dashboard/mobile-base.js';
 
 class Element {
     constructor() { this.listeners = {}; this.classList = {toggle() {}}; this.value = ''; this.textContent = ''; this.hidden = false; }
@@ -205,4 +205,12 @@ test('unplugging the active USB port disables serial commands', async () => {
     assert.equal(get('baseSend').disabled, true);
     assert.match(get('baseTerminal').textContent, /Cáp USB đã bị ngắt/);
     await get('baseDisconnect').dispatch('click');
+});
+
+test('cleanVersion trims and normalizes version prefixes', () => {
+    assert.equal(cleanVersion('V2.4.2'), '2.4.2');
+    assert.equal(cleanVersion('v1.0.0'), '1.0.0');
+    assert.equal(cleanVersion('  2.4.2-beta  '), '2.4.2-BETA');
+    assert.equal(cleanVersion(''), '');
+    assert.equal(cleanVersion(null), '');
 });

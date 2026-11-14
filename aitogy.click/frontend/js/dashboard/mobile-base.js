@@ -2,6 +2,16 @@ import { images, validateImages } from './firmware.js';
 import { backend } from '../api.js';
 import { state } from './state.js';
 
+export function cleanVersion(val) {
+    return String(val || '').trim().toUpperCase().replace(/^V/, '');
+}
+
+const ESP_VERSION_PATTERNS = [
+    /\[FIRMWARE\]\s*([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_.-]+)?)/,
+    /"version"\s*:\s*"([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_.-]+)?)"/,
+    /(?:ESP32-Agent|Firmware|VERSION)[\s/:]+([v]?\d+(?:\.\d+)*(?:-[a-z0-9_.-]+)?)/i,
+];
+
 export function bindMobileBase() {
     if (!document.getElementById('mobileBasePage')) return;
     const $ = (id) => document.getElementById(id);
@@ -19,10 +29,6 @@ export function bindMobileBase() {
     let terminal = null;
     let serverFirmware = null;
     let detectedEspVersion = null;
-
-    function cleanVersion(val) {
-        return String(val || '').trim().toUpperCase().replace(/^V/, '');
-    }
 
     function updateVersionMatch() {
         const detectedEl = $('espDetectedVersion');
@@ -50,10 +56,12 @@ export function bindMobileBase() {
     }
 
     function checkVersionInText(text) {
-        const match = text.match(/\[FIRMWARE\]\s*([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)/) ||
-                      text.match(/"version"\s*:\s*"([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)"/) ||
-                      text.match(/(?:ESP32-Agent|Firmware|VERSION)[\s/:]+([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)/i);
-        if (match && match[1]) {
+        let match = null;
+        for (const pat of ESP_VERSION_PATTERNS) {
+            match = text.match(pat);
+            if (match) break;
+        }
+        if (match?.[1]) {
             detectedEspVersion = match[1];
             updateVersionMatch();
         }
@@ -302,14 +310,14 @@ export function bindMobileBase() {
         error();
         $('baseFlashStatus').textContent = 'Đang tải firmware từ máy chủ…';
         try {
-            const fileData = new Map();
-            for (const img of images) {
+            const downloads = await Promise.all(images.map(async (img) => {
                 const url = backend.firmwareDownloadUrl(img.name);
                 const resp = await fetch(url, {credentials: 'same-origin'});
                 if (!resp.ok) throw new Error(`Máy chủ chưa có tệp ${img.name}. Vui lòng upload firmware lên máy chủ trước.`);
                 const buf = await resp.arrayBuffer();
-                fileData.set(img.name, new Uint8Array(buf));
-            }
+                return [img.name, new Uint8Array(buf)];
+            }));
+            const fileData = new Map(downloads);
             firmware = validateImages(fileData);
             const serverVer = serverFirmware?.version || 'V2.4.2';
             $('baseFlashStatus').textContent = `Đã tải firmware ${serverVer} từ máy chủ. Sẵn sàng nạp.`;
@@ -341,7 +349,7 @@ export function bindMobileBase() {
         if (succEl) succEl.hidden = true;
         const ver = $('uploadFwVersion')?.value?.trim() || 'V2.4.2';
         const fileInput = $('uploadFwFiles');
-        if (!fileInput || !fileInput.files.length) {
+        if (!fileInput?.files?.length) {
             if (errEl) {
                 errEl.textContent = 'Vui lòng chọn ít nhất 1 tệp firmware .bin';
                 errEl.hidden = false;

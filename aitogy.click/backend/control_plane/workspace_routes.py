@@ -45,6 +45,9 @@ from .security import hash_token
 
 AUTHENTICATION_REQUIRED = "authentication required"
 MEMBER_NOT_FOUND = "member not found"
+NO_MANAGE_MOBILE_BASES = "không có quyền quản lý Base 4G"
+NO_MANAGE_FIXED_BASES = "không có quyền quản lý Base cố định"
+NO_VIEW_MOBILE_BASES = "không có quyền xem Base 4G"
 
 ROLE_LEVEL = {"viewer": 0, "member": 1, "admin": 2, "owner": 3}
 VALID_ROLES = set(ROLE_LEVEL)
@@ -118,6 +121,17 @@ async def _group(session, group_id: str) -> DeviceGroup:
     return group
 
 
+def _check_device_type_permission(device: Device, user: User, minimum: str) -> None:
+    dev_type = getattr(device, "device_type", "fixed_base")
+    if minimum != "viewer":
+        if dev_type == "mobile_4g" and not getattr(user, "can_manage_mobile_bases", True):
+            raise HTTPException(status_code=403, detail=NO_MANAGE_MOBILE_BASES)
+        if dev_type == "fixed_base" and not getattr(user, "can_manage_fixed_bases", True):
+            raise HTTPException(status_code=403, detail=NO_MANAGE_FIXED_BASES)
+    elif dev_type == "mobile_4g" and not getattr(user, "can_view_mobile_bases", True):
+        raise HTTPException(status_code=403, detail=NO_VIEW_MOBILE_BASES)
+
+
 async def require_device_role(
     session,
     device: Device,
@@ -134,15 +148,7 @@ async def require_device_role(
     if global_role in {"owner", "admin"}:
         return global_role
 
-    dev_type = device.device_type if hasattr(device, "device_type") else "fixed_base"
-    if minimum != "viewer":
-        if dev_type == "mobile_4g" and not getattr(user, "can_manage_mobile_bases", True):
-            raise HTTPException(status_code=403, detail="không có quyền quản lý Base 4G")
-        if dev_type == "fixed_base" and not getattr(user, "can_manage_fixed_bases", True):
-            raise HTTPException(status_code=403, detail="không có quyền quản lý Base cố định")
-    else:
-        if dev_type == "mobile_4g" and not getattr(user, "can_view_mobile_bases", True):
-            raise HTTPException(status_code=403, detail="không có quyền xem Base 4G")
+    _check_device_type_permission(device, user, minimum)
 
     if not device.group_id:
         raise HTTPException(status_code=403, detail="device is not assigned to a network")
@@ -495,7 +501,16 @@ async def _network_device_ids(session, network_id: str) -> list[str]:
     return [device.id for device in devices]
 
 
-def _register_member_permissions_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
+def _apply_member_permissions(member: NetworkMember, request: MemberRoleRequest) -> None:
+    fixed_bases_perm = getattr(request, "can_manage_fixed_bases", None)
+    if fixed_bases_perm is not None:
+        member.can_manage_fixed_bases = fixed_bases_perm
+    mobile_bases_perm = getattr(request, "can_manage_mobile_bases", None)
+    if mobile_bases_perm is not None:
+        member.can_manage_mobile_bases = mobile_bases_perm
+
+
+def _register_update_member_route(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.patch("/networks/{network_id}/members/{target_user_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def update_member(network_id: str, target_user_id: str, request: MemberRoleRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
@@ -508,12 +523,7 @@ def _register_member_permissions_routes(router, database, current_user, add_audi
                 raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             previous_role = member.role
             member.role = request.role
-            fixed_bases_perm = getattr(request, "can_manage_fixed_bases", None)
-            if fixed_bases_perm is not None:
-                member.can_manage_fixed_bases = fixed_bases_perm
-            mobile_bases_perm = getattr(request, "can_manage_mobile_bases", None)
-            if mobile_bases_perm is not None:
-                member.can_manage_mobile_bases = mobile_bases_perm
+            _apply_member_permissions(member, request)
             if ROLE_LEVEL.get(request.role, -1) < ROLE_LEVEL.get(previous_role, -1):
                 revoke_device_ids = await _network_device_ids(session, network.id)
             add_audit(session, "member.role_updated", user, details={"network_id": network.id, "user_id": target_user_id, "role": request.role})
@@ -526,6 +536,8 @@ def _register_member_permissions_routes(router, database, current_user, add_audi
             "can_manage_mobile_bases": getattr(member, "can_manage_mobile_bases", True),
         }
 
+
+def _register_update_member_sudo_route(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.put("/networks/{network_id}/members/{target_user_id}/sudo", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def update_member_sudo(network_id: str, target_user_id: str, request: MemberSudoRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
@@ -543,6 +555,11 @@ def _register_member_permissions_routes(router, database, current_user, add_audi
             await session.commit()
         await revoke_devices(revoke_device_ids, "privileged access changed", revoke_agent=False)
         return {"user_id": target_user_id, "sudo_allowed": request.allowed}
+
+
+def _register_member_permissions_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
+    _register_update_member_route(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_update_member_sudo_route(router, database, current_user, add_audit, auth_enabled, revoke_devices)
 
 
 
