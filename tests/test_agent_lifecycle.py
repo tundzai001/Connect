@@ -6,10 +6,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agent.agent import Agent, AitogyWebSocketControl
+from agent.agent import Agent, AitogyWebSocketControl, WebRtcPeerManager
 
 
 class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    def test_shell_messages_handle_resize_input_and_raw_data(self):
+        shell = Mock()
+        WebRtcPeerManager._handle_shell_message(shell, '{"type":"resize","cols":80,"rows":24}')
+        shell.resize.assert_called_once_with(80, 24)
+        WebRtcPeerManager._handle_shell_message(shell, '{"type":"input","data":"ls\\n"}')
+        WebRtcPeerManager._handle_shell_message(shell, '{invalid')
+        WebRtcPeerManager._handle_shell_message(shell, b'raw')
+        self.assertEqual([call.args[0] for call in shell.write.call_args_list], ['ls\n', '{invalid', b'raw'])
+
     async def test_websocket_requires_encryption_for_remote_hosts(self):
         agent = Agent.__new__(Agent)
         agent.device_id = 'device'

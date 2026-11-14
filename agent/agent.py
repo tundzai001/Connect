@@ -687,24 +687,28 @@ class WebRtcPeerManager:
             }
         )
 
+    @staticmethod
+    def _handle_shell_message(shell, data) -> None:
+        if isinstance(data, str) and data.startswith("{"):
+            try:
+                message = json.loads(data)
+            except json.JSONDecodeError:
+                message = None
+            if message and message.get("type") == "resize":
+                shell.resize(message.get("cols", 120), message.get("rows", 32))
+                return
+            if message and message.get("type") == "input":
+                shell.write(str(message.get("data", "")))
+                return
+        shell.write(data)
+
     async def _attach_shell(self, peer, channel) -> None:
         shell = await PtyShell.start()
         self._shells.add(shell)
 
         @channel.on("message")
         def on_message(data) -> None:
-            if isinstance(data, str) and data.startswith("{"):
-                try:
-                    message = json.loads(data)
-                except json.JSONDecodeError:
-                    message = None
-                if message and message.get("type") == "resize":
-                    shell.resize(message.get("cols", 120), message.get("rows", 32))
-                    return
-                if message and message.get("type") == "input":
-                    shell.write(str(message.get("data", "")))
-                    return
-            shell.write(data)
+            self._handle_shell_message(shell, data)
 
         try:
             while channel.readyState == "open":
