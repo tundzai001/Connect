@@ -557,6 +557,9 @@ def _register_audit_routes(app, database, current_user, require_admin):
             ]
         }
 
+
+
+def _register_audit_export_routes(app, database, current_user, require_admin):
     @app.get("/api/audit-events/export.csv", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     async def export_audit_events(
         device_id: str | None = None,
@@ -846,7 +849,6 @@ async def _forward_browser_signal(raw, remote_session_id, device_id, websocket, 
         return
     if not await registry.send(device_id, signal):
         await websocket.send_json({"type": "error", "detail": "agent signaling unavailable"})
-    return
 
 
 
@@ -869,7 +871,6 @@ async def _forward_browser_shell(raw, message_type, remote_session_id, device_id
         await tunnel_hub.remove(session_id, websocket)
         tunnel_sessions.discard(session_id)
         await websocket.send_json({"type": "tunnel_error", "detail": "agent tunnel unavailable"})
-    return
 
 
 
@@ -983,7 +984,7 @@ def _merge_agent_inventory(device, payload, settings):
     device.inventory_updated_at = utc_now()
 
 
-def _apply_agent_presence(device, message_type, payload, transport, command, settings):
+def _apply_agent_identity(device, message_type, payload, transport, command):
     fingerprint = str(payload.get("token_fingerprint") or "")
     expected = str(getattr(device, "device_token_hash", None) or "")
     authenticated = transport == "websocket" or (len(fingerprint) == 16 and hmac.compare_digest(fingerprint, expected[:16]))
@@ -994,6 +995,10 @@ def _apply_agent_presence(device, message_type, payload, transport, command, set
         activation_ack = command is not None and command.command_type == COMMAND_PROVISION and payload.get("ok") is True
         if authenticated or activation_ack:
             device.provisioned = bool(payload["provisioned"])
+
+
+def _apply_agent_presence(device, message_type, payload, transport, command, settings):
+    _apply_agent_identity(device, message_type, payload, transport, command)
     device.last_seen_at = utc_now()
     device.status = "online" if device.provisioned else "unprovisioned"
     if transport == "mqtt":
@@ -1403,6 +1408,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _register_tag_bulk_routes(app, database, settings, current_user, require_admin, add_audit)
 
     _register_audit_routes(app, database, current_user, require_admin)
+    _register_audit_export_routes(app, database, current_user, require_admin)
 
     _register_system_status_routes(app, settings, current_user, reconcile_presence, online_agent_count, mqtt_control, registry)
 
