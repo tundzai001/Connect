@@ -4,6 +4,7 @@ import ctypes
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from functools import partial
 import sys
 from types import SimpleNamespace
 from typing import Any
@@ -14,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "aitogy.click"))
 from backend.control_plane.schemas import ProvisionRequest, CommandOut
+from backend.control_plane.main import _apply_agent_presence, _apply_agent_command_result
 from fastapi import HTTPException
 from sqlalchemy import select
 from backend.control_plane.entities import Command
@@ -107,11 +109,13 @@ class AgentTelemetryTests(unittest.TestCase):
         context.__aexit__ = AsyncMock(return_value=False)
         self.database.sessions.return_value = context
         self.strip = Mock(side_effect=lambda value: value)
-        self.record = load_runtime_function("record_agent_message", {
+        self.record = partial(load_runtime_function("_record_agent_message", {
             "Any": Any, "database": self.database, "Device": Mock(),
             "AgentEvent": Mock(), "Command": Command, "select": select, "_strip_nul": self.strip,
             "utc_now": lambda: datetime.now(timezone.utc),
-        })
+            "_apply_agent_presence": _apply_agent_presence, "_apply_agent_command_result": _apply_agent_command_result,
+            "settings": SimpleNamespace(expected_agent_version="1.2.8"),
+        }), self.database, SimpleNamespace(expected_agent_version="1.2.8"), Mock())
 
     def test_shell_stream_never_opens_a_database_session(self):
         async def scenario():
@@ -222,7 +226,7 @@ class AgentTelemetryTests(unittest.TestCase):
         self.session.get.return_value = command
         asyncio.run(self.record("pi-office", {"type": "result", "command_id": "one", "payload": {"ok": False}}, "mqtt"))
         self.assertEqual(command.status, "completed")
-        self.session.get.assert_awaited_once_with(self.record.__globals__["Command"], "one", with_for_update=True)
+        self.session.get.assert_awaited_once_with(self.record.func.__globals__["Command"], "one", with_for_update=True)
         self.session.commit.assert_not_awaited()
 
     def test_rename_is_committed_from_ack_and_missing_ok_is_not_success(self):

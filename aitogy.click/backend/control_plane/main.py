@@ -8,6 +8,7 @@ import secrets
 import sys
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -832,6 +833,239 @@ def _register_agent_socket_routes(app, database, registry, record_agent_message,
                         await session.commit()
 
 
+async def _forward_browser_signal(raw, remote_session_id, device_id, websocket, database, mqtt_control, registry):
+    message = SignalMessage.model_validate(raw)
+    if message.session_id != remote_session_id:
+        await websocket.send_json({"type": "error", "detail": "invalid session id"})
+        return
+    signal = {"type": "signal", "payload": message.model_dump(exclude_none=True)}
+    async with database.sessions() as session:
+        device = await session.get(Device, device_id)
+    mqtt_available = bool(device and device.mqtt_connected)
+    if mqtt_available and await mqtt_control.publish_signal(device_id, signal):
+        return
+    if not await registry.send(device_id, signal):
+        await websocket.send_json({"type": "error", "detail": "agent signaling unavailable"})
+    return
+
+
+
+async def _forward_browser_shell(raw, message_type, remote_session_id, device_id, websocket, tunnel_hub, tunnel_sessions, registry):
+    session_id = str(raw.get("session_id", "")).strip()
+    if session_id != remote_session_id:
+        await websocket.send_json({"type": "tunnel_error", "detail": "invalid shell session"})
+        return
+    if message_type == "shell_open":
+        await tunnel_hub.add(session_id, websocket)
+        tunnel_sessions.add(session_id)
+    tunnel_message = {
+        "type": "tunnel_" + message_type.removeprefix("shell_"),
+        "session_id": session_id,
+        "data": str(raw.get("data", ""))[:65536],
+        "cols": raw.get("cols", 120),
+        "rows": raw.get("rows", 32),
+    }
+    if not await registry.send(device_id, tunnel_message):
+        await tunnel_hub.remove(session_id, websocket)
+        tunnel_sessions.discard(session_id)
+        await websocket.send_json({"type": "tunnel_error", "detail": "agent tunnel unavailable"})
+    return
+
+
+
+async def _authorize_browser_socket(database, settings, websocket, device_id, remote_session_id, remote_session_token):
+    browser_user = None
+    async with database.sessions() as session:
+        device = await session.get(Device, device_id)
+        if device is None:
+            raise ValueError(DEVICE_NOT_FOUND)
+        if settings.auth_enabled:
+            token = websocket.query_params.get("token", "")
+            claims = decode_access_token(token, settings)
+            browser_user = await session.get(User, claims.get("sub"))
+            if browser_user is None:
+                raise ValueError("user not found")
+            await require_shell_access(session, device, browser_user, settings.auth_enabled)
+        remote_session = await session.scalar(
+            select(RemoteSession).where(
+                RemoteSession.id == remote_session_id,
+                RemoteSession.device_id == device_id,
+                RemoteSession.token_hash == hash_token(remote_session_token),
+                RemoteSession.revoked_at.is_(None),
+                RemoteSession.expires_at > utc_now(),
+            )
+        )
+        if remote_session is None:
+            raise ValueError("session grant expired or invalid")
+        if remote_session.user_id != getattr(browser_user, "id", None):
+            raise ValueError("session grant owner mismatch")
+    return browser_user
+
+
+async def _browser_session_active(database, remote_session_id, device_id, browser_user) -> bool:
+    async with database.sessions() as session:
+        current = await session.get(RemoteSession, remote_session_id)
+        return bool(
+            current
+            and current.device_id == device_id
+            and current.revoked_at is None
+            and current.expires_at > utc_now()
+            and current.user_id == getattr(browser_user, "id", None)
+        )
+
+
+def _register_browser_socket_routes(app, database, settings, signal_hub, mqtt_control, registry, tunnel_hub):
+    @app.websocket("/ws/device/{device_id}")
+    async def browser_socket(websocket: WebSocket, device_id: str) -> None:
+        remote_session_id = websocket.query_params.get("session_id", "").strip()
+        remote_session_token = websocket.query_params.get("session_token", "")
+        try:
+            browser_user = await _authorize_browser_socket(
+                database, settings, websocket, device_id, remote_session_id, remote_session_token
+            )
+        except Exception:
+            await websocket.close(code=1008, reason="valid session grant required")
+            return
+
+
+        await websocket.accept()
+        await signal_hub.add(device_id, websocket)
+        tunnel_sessions: set[str] = set()
+        try:
+            while True:
+                if not await _browser_session_active(database, remote_session_id, device_id, browser_user):
+                    await websocket.send_json({"type": "session_revoked", "reason": "session expired or revoked"})
+                    await websocket.close(code=1008, reason="session expired or revoked")
+                    return
+                raw = await websocket.receive_json()
+                message_type = raw.get("type")
+                if message_type in {"offer", "answer", "candidate", "bye"}:
+                    await _forward_browser_signal(raw, remote_session_id, device_id, websocket, database, mqtt_control, registry)
+                    continue
+                if message_type in {"shell_open", "shell_input", "shell_resize", "shell_close"}:
+                    await _forward_browser_shell(raw, message_type, remote_session_id, device_id, websocket, tunnel_hub, tunnel_sessions, registry)
+                    continue
+
+                await websocket.send_json({"type": "error", "detail": "unsupported websocket message"})
+        except (WebSocketDisconnect, ValueError):
+            pass
+        finally:
+            for session_id in tunnel_sessions:
+                await tunnel_hub.remove(session_id, websocket)
+                await registry.send(device_id, {"type": "tunnel_close", "session_id": session_id, "data": ""})
+            await signal_hub.remove(device_id, websocket)
+            async with database.sessions() as session:
+                current = await session.get(RemoteSession, remote_session_id)
+                if current is not None and current.revoked_at is None:
+                    current.revoked_at = utc_now()
+                    await session.commit()
+
+
+def _merge_agent_inventory(device, payload, settings):
+    # Some older agents send a small heartbeat after their full
+    # inventory report. Merge useful values so that heartbeat does
+    # not erase model, CPU, memory, disk, or operating-system data.
+    reported_inventory = {
+        key: value
+        for key, value in payload.items()
+        if value is not None and value != ""
+    }
+    version_errors = agent_version_sync_errors(
+        device.agent_version,
+        settings.expected_agent_version,
+    )
+    reported_inventory.update(
+        is_synced=not version_errors,
+        expected_agent_version=settings.expected_agent_version,
+        sync_errors=version_errors,
+    )
+    device.inventory = {**(device.inventory or {}), **reported_inventory}
+    device.inventory_updated_at = utc_now()
+
+
+def _apply_agent_presence(device, message_type, payload, transport, command, settings):
+    fingerprint = str(payload.get("token_fingerprint") or "")
+    expected = str(getattr(device, "device_token_hash", None) or "")
+    authenticated = transport == "websocket" or (len(fingerprint) == 16 and hmac.compare_digest(fingerprint, expected[:16]))
+    reported_name = str(payload.get("name") or "").strip()
+    if message_type != "result" and reported_name and ((device.provisioned and authenticated) or not device.name or device.name == device.hostname):
+        device.name = reported_name[:160]
+    if "provisioned" in payload:
+        activation_ack = command is not None and command.command_type == COMMAND_PROVISION and payload.get("ok") is True
+        if authenticated or activation_ack:
+            device.provisioned = bool(payload["provisioned"])
+    device.last_seen_at = utc_now()
+    device.status = "online" if device.provisioned else "unprovisioned"
+    if transport == "mqtt":
+        device.mqtt_connected = True
+    else:
+        device.websocket_connected = True
+    device.transport = "mqtt" if device.mqtt_connected else "websocket"
+    for key in ("hostname", "platform", "architecture", "agent_version", "capabilities"):
+        if key in payload:
+            setattr(device, key, payload[key])
+    if message_type in {"hello", "heartbeat", "inventory"} and payload:
+        _merge_agent_inventory(device, payload, settings)
+
+
+async def _apply_agent_command_result(session, command, payload, transport, device, device_id):
+    if command is not None:
+        succeeded = payload.get("ok") is True
+        command.status = "completed" if succeeded else "failed"
+        command.acknowledged_at = utc_now()
+        command.transport = transport
+        command.result = payload
+        if succeeded and command.command_type in {COMMAND_RENAME, COMMAND_PROVISION}:
+            newer = await session.scalar(select(Command.id).where(
+                Command.device_id == device_id,
+                Command.command_type.in_((COMMAND_RENAME, COMMAND_PROVISION)),
+                Command.status == "completed", Command.issued_at > command.issued_at,
+            ).limit(1))
+            if newer is None:
+                device.name = str(command.payload.get("name") or device.name)[:160]
+
+
+async def _record_agent_message(database, settings, signal_hub, device_id: str, message: dict[str, Any], transport: str) -> None:
+    if message.get("type") in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
+        # Shell chunks are routed by receive_loop; heartbeat owns presence.
+        return
+    message = _strip_nul(message)
+    message_type = message.get("type", "event")
+    payload = message.get("payload") or {}
+    async with database.sessions() as session:
+        command = None
+        if message_type == "result":
+            command = await session.get(Command, message.get("command_id"), with_for_update=True)
+            if command is None or command.device_id != device_id:
+                return
+            if command.status in {"completed", "failed"}:
+                return  # QoS1 duplicates must not change a terminal result.
+        device = await session.get(Device, device_id)
+        if device is None:
+            device = Device(
+                id=device_id,
+                name=str(payload.get("name") or payload.get("hostname") or device_id),
+                provisioned=False,
+            )
+            await session.execute(insert(Device).values(
+                id=device_id, name=device.name, provisioned=False,
+            ).on_conflict_do_nothing(index_elements=[Device.id]))
+            device = await session.get(Device, device_id)
+        if command is not None and command.command_type == COMMAND_PROVISION and _hash_device_token(command.payload.get("device_token", "")) != device.device_token_hash:
+            command.status = "failed"
+            command.result = {"ok": False, "error": "activation superseded"}
+            command.acknowledged_at = utc_now()
+            await session.commit()
+            return
+        _apply_agent_presence(device, message_type, payload, transport, command, settings)
+        if message_type not in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
+            session.add(AgentEvent(device_id=device_id, event_type=message_type, payload=message))
+        await _apply_agent_command_result(session, command, payload, transport, device, device_id)
+        await session.commit()
+    if message_type == "signal":
+        await signal_hub.broadcast(device_id, {"type": "signal", "payload": payload})
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     database = Database(settings)
@@ -839,97 +1073,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     signal_hub = SignalHub()
     tunnel_hub = TunnelHub()
 
-    async def record_agent_message(device_id: str, message: dict[str, Any], transport: str) -> None:
-        if message.get("type") in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
-            # Shell chunks are routed by receive_loop; heartbeat owns presence.
-            return
-        message = _strip_nul(message)
-        message_type = message.get("type", "event")
-        payload = message.get("payload") or {}
-        async with database.sessions() as session:
-            command = None
-            if message_type == "result":
-                command = await session.get(Command, message.get("command_id"), with_for_update=True)
-                if command is None or command.device_id != device_id:
-                    return
-                if command.status in {"completed", "failed"}:
-                    return  # QoS1 duplicates must not change a terminal result.
-            device = await session.get(Device, device_id)
-            if device is None:
-                device = Device(
-                    id=device_id,
-                    name=str(payload.get("name") or payload.get("hostname") or device_id),
-                    provisioned=False,
-                )
-                await session.execute(insert(Device).values(
-                    id=device_id, name=device.name, provisioned=False,
-                ).on_conflict_do_nothing(index_elements=[Device.id]))
-                device = await session.get(Device, device_id)
-            if command is not None and command.command_type == COMMAND_PROVISION and _hash_device_token(command.payload.get("device_token", "")) != device.device_token_hash:
-                command.status = "failed"
-                command.result = {"ok": False, "error": "activation superseded"}
-                command.acknowledged_at = utc_now()
-                await session.commit()
-                return
-            fingerprint = str(payload.get("token_fingerprint") or "")
-            expected = str(getattr(device, "device_token_hash", None) or "")
-            authenticated = transport == "websocket" or (len(fingerprint) == 16 and hmac.compare_digest(fingerprint, expected[:16]))
-            reported_name = str(payload.get("name") or "").strip()
-            if message_type != "result" and reported_name and ((device.provisioned and authenticated) or not device.name or device.name == device.hostname):
-                device.name = reported_name[:160]
-            if "provisioned" in payload:
-                activation_ack = command is not None and command.command_type == COMMAND_PROVISION and payload.get("ok") is True
-                if authenticated or activation_ack:
-                    device.provisioned = bool(payload["provisioned"])
-            device.last_seen_at = utc_now()
-            device.status = "online" if device.provisioned else "unprovisioned"
-            if transport == "mqtt":
-                device.mqtt_connected = True
-            else:
-                device.websocket_connected = True
-            device.transport = "mqtt" if device.mqtt_connected else "websocket"
-            for key in ("hostname", "platform", "architecture", "agent_version", "capabilities"):
-                if key in payload:
-                    setattr(device, key, payload[key])
-            if message_type in {"hello", "heartbeat", "inventory"} and payload:
-                # Some older agents send a small heartbeat after their full
-                # inventory report. Merge useful values so that heartbeat does
-                # not erase model, CPU, memory, disk, or operating-system data.
-                reported_inventory = {
-                    key: value
-                    for key, value in payload.items()
-                    if value is not None and value != ""
-                }
-                version_errors = agent_version_sync_errors(
-                    device.agent_version,
-                    settings.expected_agent_version,
-                )
-                reported_inventory.update(
-                    is_synced=not version_errors,
-                    expected_agent_version=settings.expected_agent_version,
-                    sync_errors=version_errors,
-                )
-                device.inventory = {**(device.inventory or {}), **reported_inventory}
-                device.inventory_updated_at = utc_now()
-            if message_type not in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
-                session.add(AgentEvent(device_id=device_id, event_type=message_type, payload=message))
-            if command is not None:
-                succeeded = payload.get("ok") is True
-                command.status = "completed" if succeeded else "failed"
-                command.acknowledged_at = utc_now()
-                command.transport = transport
-                command.result = payload
-                if succeeded and command.command_type in {COMMAND_RENAME, COMMAND_PROVISION}:
-                    newer = await session.scalar(select(Command.id).where(
-                        Command.device_id == device_id,
-                        Command.command_type.in_((COMMAND_RENAME, COMMAND_PROVISION)),
-                        Command.status == "completed", Command.issued_at > command.issued_at,
-                    ).limit(1))
-                    if newer is None:
-                        device.name = str(command.payload.get("name") or device.name)[:160]
-            await session.commit()
-        if message_type == "signal":
-            await signal_hub.broadcast(device_id, {"type": "signal", "payload": payload})
+    record_agent_message = partial(_record_agent_message, database, settings, signal_hub)
 
     async def handle_mqtt_event(device_id: str, payload: dict) -> None:
         await record_agent_message(device_id, payload, "mqtt")
@@ -1238,111 +1382,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     _register_agent_socket_routes(app, database, registry, record_agent_message, tunnel_hub)
 
-    @app.websocket("/ws/device/{device_id}")
-    async def browser_socket(websocket: WebSocket, device_id: str) -> None:
-        remote_session_id = websocket.query_params.get("session_id", "").strip()
-        remote_session_token = websocket.query_params.get("session_token", "")
-        browser_user = None
-        try:
-            async with database.sessions() as session:
-                device = await session.get(Device, device_id)
-                if device is None:
-                    raise ValueError(DEVICE_NOT_FOUND)
-                if settings.auth_enabled:
-                    token = websocket.query_params.get("token", "")
-                    claims = decode_access_token(token, settings)
-                    browser_user = await session.get(User, claims.get("sub"))
-                    if browser_user is None:
-                        raise ValueError("user not found")
-                    await require_shell_access(session, device, browser_user, settings.auth_enabled)
-                remote_session = await session.scalar(
-                    select(RemoteSession).where(
-                        RemoteSession.id == remote_session_id,
-                        RemoteSession.device_id == device_id,
-                        RemoteSession.token_hash == hash_token(remote_session_token),
-                        RemoteSession.revoked_at.is_(None),
-                        RemoteSession.expires_at > utc_now(),
-                    )
-                )
-                if remote_session is None:
-                    raise ValueError("session grant expired or invalid")
-                if remote_session.user_id != getattr(browser_user, "id", None):
-                    raise ValueError("session grant owner mismatch")
-        except Exception:
-            await websocket.close(code=1008, reason="valid session grant required")
-            return
-
-        async def session_active() -> bool:
-            async with database.sessions() as session:
-                current = await session.get(RemoteSession, remote_session_id)
-                return bool(
-                    current
-                    and current.device_id == device_id
-                    and current.revoked_at is None
-                    and current.expires_at > utc_now()
-                    and current.user_id == getattr(browser_user, "id", None)
-                )
-
-        await websocket.accept()
-        await signal_hub.add(device_id, websocket)
-        tunnel_sessions: set[str] = set()
-        try:
-            while True:
-                if not await session_active():
-                    await websocket.send_json({"type": "session_revoked", "reason": "session expired or revoked"})
-                    await websocket.close(code=1008, reason="session expired or revoked")
-                    return
-                raw = await websocket.receive_json()
-                message_type = raw.get("type")
-                if message_type in {"offer", "answer", "candidate", "bye"}:
-                    message = SignalMessage.model_validate(raw)
-                    if message.session_id != remote_session_id:
-                        await websocket.send_json({"type": "error", "detail": "invalid session id"})
-                        continue
-                    signal = {"type": "signal", "payload": message.model_dump(exclude_none=True)}
-                    async with database.sessions() as session:
-                        device = await session.get(Device, device_id)
-                    mqtt_available = bool(device and device.mqtt_connected)
-                    if mqtt_available and await mqtt_control.publish_signal(device_id, signal):
-                        continue
-                    if not await registry.send(device_id, signal):
-                        await websocket.send_json({"type": "error", "detail": "agent signaling unavailable"})
-                    continue
-
-                if message_type in {"shell_open", "shell_input", "shell_resize", "shell_close"}:
-                    session_id = str(raw.get("session_id", "")).strip()
-                    if session_id != remote_session_id:
-                        await websocket.send_json({"type": "tunnel_error", "detail": "invalid shell session"})
-                        continue
-                    if message_type == "shell_open":
-                        await tunnel_hub.add(session_id, websocket)
-                        tunnel_sessions.add(session_id)
-                    tunnel_message = {
-                        "type": "tunnel_" + message_type.removeprefix("shell_"),
-                        "session_id": session_id,
-                        "data": str(raw.get("data", ""))[:65536],
-                        "cols": raw.get("cols", 120),
-                        "rows": raw.get("rows", 32),
-                    }
-                    if not await registry.send(device_id, tunnel_message):
-                        await tunnel_hub.remove(session_id, websocket)
-                        tunnel_sessions.discard(session_id)
-                        await websocket.send_json({"type": "tunnel_error", "detail": "agent tunnel unavailable"})
-                    continue
-
-                await websocket.send_json({"type": "error", "detail": "unsupported websocket message"})
-        except (WebSocketDisconnect, ValueError):
-            pass
-        finally:
-            for session_id in tunnel_sessions:
-                await tunnel_hub.remove(session_id, websocket)
-                await registry.send(device_id, {"type": "tunnel_close", "session_id": session_id, "data": ""})
-            await signal_hub.remove(device_id, websocket)
-            async with database.sessions() as session:
-                current = await session.get(RemoteSession, remote_session_id)
-                if current is not None and current.revoked_at is None:
-                    current.revoked_at = utc_now()
-                    await session.commit()
+    _register_browser_socket_routes(app, database, settings, signal_hub, mqtt_control, registry, tunnel_hub)
 
     return app
 

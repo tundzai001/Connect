@@ -464,3 +464,28 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as stale:
             _validate_activation_request(command, device, 'Office')
         self.assertEqual(stale.exception.status_code, 409)
+
+    async def test_browser_signal_uses_mqtt_and_shell_closes_on_disconnect(self):
+        from backend.control_plane.entities import Device, RemoteSession
+        from fastapi import WebSocketDisconnect
+
+        device = self.device(mqtt_connected=True)
+        grant = SimpleNamespace(id='s', device_id='pi', user_id=None, revoked_at=None,
+                                expires_at=datetime.now(timezone.utc) + timedelta(minutes=1))
+        async def lookup(model, key, **kwargs):
+            return device if model is Device else grant if model is RemoteSession else None
+        self.session.get.side_effect = lookup
+        self.session.scalar.return_value = grant
+        self.mqtt.publish_signal = AsyncMock(return_value=True)
+        websocket = MagicMock(query_params={'session_id': 's', 'session_token': 'secret'},
+                              close=AsyncMock(), accept=AsyncMock(), send_json=AsyncMock(),
+                              receive_json=AsyncMock(side_effect=[
+                                  {'type': 'offer', 'session_id': 's', 'sdp': 'hello'},
+                                  {'type': 'shell_open', 'session_id': 's'}, WebSocketDisconnect(),
+                              ]))
+        with patch('backend.control_plane.main.AgentRegistry.send', new=AsyncMock(return_value=True)) as send:
+            await self.routes['browser_socket'](websocket, 'pi')
+        self.mqtt.publish_signal.assert_awaited_once()
+        self.assertEqual([call.args[1]['type'] for call in send.await_args_list], ['tunnel_open', 'tunnel_close'])
+        websocket.send_json.assert_not_awaited()
+        self.assertIsNotNone(grant.revoked_at)
