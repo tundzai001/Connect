@@ -387,3 +387,80 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(details['device']['group'], {'id': 'group', 'name': 'Lab', 'network_id': 'network'})
             self.session.scalars.side_effect = [SimpleNamespace(all=lambda: []), SimpleNamespace(all=lambda: [item])]
             self.assertEqual((await self.routes['list_agents'](None))['agents'], [{'id': 'pi'}])
+
+    async def test_session_grant_requires_online_device(self):
+        route = self.routes['session_config']
+        self.session.get.return_value = None
+        with self.assertRaises(HTTPException) as missing:
+            await route('pi', None)
+        self.assertEqual(missing.exception.status_code, 404)
+        self.session.get.return_value = self.device(status='offline')
+        with self.assertRaises(HTTPException) as offline:
+            await route('pi', None)
+        self.assertEqual(offline.exception.status_code, 503)
+        self.session.get.return_value = self.device()
+        result = await route('pi', None)
+        grant = self.session.add.call_args.args[0]
+        self.assertEqual((result['device_id'], result['mode']), ('pi', 'webrtc'))
+        self.assertEqual(grant.device_id, 'pi')
+        self.assertTrue(result['session_token'])
+        self.assertTrue(result['ice_servers'])
+        self.session.commit.assert_awaited_once()
+
+    async def test_system_status_reports_transport_and_agent_count(self):
+        self.session.scalar.return_value = 2
+        status = await self.routes['system_status'](None)
+        self.assertEqual((status['control_plane'], status['agents']), ('websocket-fallback', 2))
+        self.mqtt.connected = True
+        status = await self.routes['system_status'](None)
+        self.assertEqual(status['control_plane'], 'mqtt')
+
+    async def test_command_status_and_sensitive_operation_guard(self):
+        from backend.control_plane.schemas import CommandRequest
+        route = self.routes['send_command']
+        with self.assertRaises(HTTPException) as forbidden:
+            await route('pi', CommandRequest(type='device.provision'), None)
+        self.assertEqual(forbidden.exception.status_code, 400)
+        command = SimpleNamespace(id='cmd', device_id='pi', transport='mqtt', status='sent',
+                                  expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
+        self.session.get.side_effect = [command, self.device()]
+        result = await self.routes['command_status']('cmd', None)
+        self.assertEqual(result.status, 'expired')
+        self.assertEqual(command.status, 'sent')
+        self.session.get.side_effect = [None]
+        with self.assertRaises(HTTPException) as missing:
+            await self.routes['command_status']('missing', None)
+        self.assertEqual(missing.exception.status_code, 404)
+
+    async def test_provision_and_rename_reject_invalid_device_state(self):
+        from backend.control_plane.schemas import ProvisionRequest
+        request = ProvisionRequest(name='Office')
+        self.session.get.return_value = None
+        with self.assertRaises(HTTPException) as missing:
+            await self.routes['provision_device']('pi', request, None)
+        self.assertEqual(missing.exception.status_code, 404)
+        self.session.get.return_value = self.device(provisioned=True)
+        self.session.scalar.return_value = None
+        with self.assertRaises(HTTPException) as already:
+            await self.routes['provision_device']('pi', request, None)
+        self.assertEqual(already.exception.status_code, 409)
+        self.session.get.return_value = self.device(provisioned=False, websocket_connected=False)
+        with self.assertRaises(HTTPException) as offline:
+            await self.routes['provision_device']('pi', request, None)
+        self.assertEqual(offline.exception.status_code, 503)
+        with self.assertRaises(HTTPException) as rename:
+            await self.routes['rename_device']('pi', request, None)
+        self.assertEqual(rename.exception.status_code, 409)
+
+    def test_activation_retries_preserve_current_request(self):
+        from backend.control_plane.main import _validate_activation_request
+        device = self.device(provisioned=False)
+        command = SimpleNamespace(status='queued', payload={'name': 'Office'})
+        _validate_activation_request(command, device, 'Office')
+        with self.assertRaises(HTTPException) as changed:
+            _validate_activation_request(command, device, 'Other')
+        self.assertEqual(changed.exception.status_code, 409)
+        command.status = 'completed'
+        with self.assertRaises(HTTPException) as stale:
+            _validate_activation_request(command, device, 'Office')
+        self.assertEqual(stale.exception.status_code, 409)

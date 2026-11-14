@@ -450,6 +450,388 @@ def _register_device_telemetry_routes(app, database, settings, current_user, rec
         return {"device_id": device.id, "tags": device.tags or {}}
 
 
+def _apply_bulk_tags(devices, additions, removals):
+    changed = 0
+    for device in devices:
+        current = dict(device.tags or {})
+        current.update(additions)
+        for key in removals:
+            current.pop(key, None)
+        try:
+            updated = normalize_tags(current)
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        if dict(device.tags or {}) != updated:
+            device.tags = updated
+            changed += 1
+    return changed
+
+
+def _register_tag_update_routes(app, database, settings, current_user, require_admin, add_audit):
+    @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def replace_tags(
+        device_id: str,
+        request: TagsRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        require_admin(user)
+        try:
+            tags = normalize_tags(request.tags)
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "member")
+            if (device.tags or {}) == tags:
+                return {"device_id": device.id, "tags": tags, "changed": False}
+            device.tags = tags
+            add_audit(session, "device.tags_updated", user, device_id, {"tag_count": len(tags)})
+            await session.commit()
+        return {"device_id": device_id, "tags": tags, "changed": True}
+
+
+def _register_tag_bulk_routes(app, database, settings, current_user, require_admin, add_audit):
+    @app.post("/api/devices/tags/bulk", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def bulk_tags(request: BulkTagsRequest, user=Depends(current_user)) -> dict[str, Any]:
+        require_admin(user)
+        if len(request.device_ids) > MAX_BULK_DEVICES:
+            raise HTTPException(status_code=400, detail=f"at most {MAX_BULK_DEVICES} devices per request")
+        try:
+            additions = normalize_tags(request.add)
+            removals = {normalize_tag_key(key) for key in request.remove}
+        except DeviceFeatureError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        async with database.sessions() as session:
+            devices = (
+                await session.scalars(select(Device).where(Device.id.in_(request.device_ids)))
+            ).all()
+            if len(devices) != len(set(request.device_ids)):
+                raise HTTPException(status_code=404, detail="one or more devices not found")
+            for device in devices:
+                await require_device_role(session, device, user, settings.auth_enabled, "member")
+            changed = _apply_bulk_tags(devices, additions, removals)
+            if changed:
+                add_audit(
+                    session,
+                    "device.tags_bulk_updated",
+                    user,
+                    details={"device_count": changed, "requested_device_count": len(devices)},
+                )
+                await session.commit()
+        return {"changed_count": changed, "requested_count": len(request.device_ids)}
+
+
+def _register_audit_routes(app, database, current_user, require_admin):
+    @app.get("/api/audit-events", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def list_audit_events(
+        device_id: str | None = None,
+        action: str | None = None,
+        limit: int = 100,
+        _user=Depends(current_user),
+    ) -> dict[str, Any]:
+        require_admin(_user)
+        limit = max(1, min(limit, 500))
+        async with database.sessions() as session:
+            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
+            if device_id:
+                query = query.where(AuditEvent.device_id == device_id)
+            if action:
+                query = query.where(AuditEvent.action == action)
+            events = (await session.scalars(query)).all()
+        return {
+            "events": [
+                {
+                    "id": item.id,
+                    "action": item.action,
+                    "actor_id": item.actor_id,
+                    "actor_email": item.actor_email,
+                    "device_id": item.device_id,
+                    "metadata": item.details or {},
+                    "created_at": item.created_at,
+                }
+                for item in events
+            ]
+        }
+
+    @app.get("/api/audit-events/export.csv", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def export_audit_events(
+        device_id: str | None = None,
+        action: str | None = None,
+        _user=Depends(current_user),
+    ) -> StreamingResponse:
+        require_admin(_user)
+        async with database.sessions() as session:
+            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(5000)
+            if device_id:
+                query = query.where(AuditEvent.device_id == device_id)
+            if action:
+                query = query.where(AuditEvent.action == action)
+            events = (await session.scalars(query)).all()
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(("id", "created_at", "action", "actor_email", "device_id", "metadata"))
+        for item in events:
+            writer.writerow(
+                (
+                    item.id,
+                    item.created_at.isoformat() if item.created_at else "",
+                    item.action,
+                    item.actor_email,
+                    item.device_id or "",
+                    json.dumps(item.details or {}, ensure_ascii=False, separators=(",", ":")),
+                )
+            )
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=aitogy-audit.csv"},
+        )
+
+
+def _register_system_status_routes(app, settings, current_user, reconcile_presence, online_agent_count, mqtt_control, registry):
+    @app.get("/api/system/status")
+    async def system_status(_user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        return {
+            "brand": "Aitogy",
+            "product": "Pi-Connect",
+            "control_plane": "mqtt" if mqtt_control.connected else "websocket-fallback",
+            "agents": await online_agent_count(),
+            "websocket_agents": len(await registry.snapshot()),
+            "stun": settings.stun_url_list,
+            "turn": settings.turn_url_list,
+        }
+
+
+def _register_session_routes(app, database, settings, current_user, reconcile_presence):
+    @app.get("/api/devices/{device_id}/session", responses={404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def session_config(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        session_id = f"sess_{secrets.token_urlsafe(18)}"
+        session_token = secrets.token_urlsafe(32)
+        expires_at = utc_now() + timedelta(seconds=settings.session_lifetime_seconds)
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_shell_access(session, device, _user, settings.auth_enabled)
+            if device.status != "online":
+                raise HTTPException(status_code=503, detail="device is offline")
+            session.add(
+                RemoteSession(
+                    id=session_id,
+                    device_id=device_id,
+                    user_id=getattr(_user, "id", None),
+                    token_hash=hash_token(session_token),
+                    expires_at=expires_at,
+                )
+            )
+            await session.commit()
+        subject = getattr(_user, "id", "browser") or "browser"
+        turn_username, turn_credential = turn_credentials(settings, subject)
+        ice_servers = []
+        if settings.stun_url_list:
+            ice_servers.append({"urls": settings.stun_url_list})
+        if settings.turn_url_list:
+            ice_servers.append(
+                {
+                    "urls": settings.turn_url_list,
+                    "username": turn_username,
+                    "credential": turn_credential,
+                }
+            )
+        return {
+            "device_id": device_id,
+            "mode": "webrtc",
+            "signaling_path": f"/ws/device/{device_id}",
+            "ice_servers": ice_servers,
+            "session_id": session_id,
+            "session_token": session_token,
+            "expires_at": expires_at,
+        }
+
+
+def _validate_activation_request(command, device, name):
+    if command.status == "completed" and not device.provisioned:
+        raise HTTPException(status_code=409, detail="activation request is no longer current")
+    if command.payload.get("name") != name:
+        raise HTTPException(status_code=409, detail="another activation is already in progress")
+
+
+def _register_device_activation_routes(app, database, settings, current_user, add_audit, deliver_command):
+    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def provision_device(
+        device_id: str,
+        request: ProvisionRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        name = request.name.strip()
+        async with database.sessions() as session:
+            # Serialize all activations for this device, including other workers.
+            device = await session.get(Device, device_id, with_for_update=True)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            now = utc_now()
+            command = None
+            base_query = select(Command).where(Command.device_id == device_id, Command.command_type == COMMAND_PROVISION)
+            if request.request_id:
+                command = await session.scalar(base_query.where(Command.payload["request_id"].as_string() == request.request_id))
+            if command is None:
+                if device.provisioned:
+                    raise HTTPException(status_code=409, detail="device is already provisioned")
+                command = await session.scalar(base_query.where(
+                    Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > now,
+                ).order_by(Command.issued_at.desc()).limit(1))
+            if command is not None:
+                _validate_activation_request(command, device, name)
+            else:
+                if not device.mqtt_connected and not device.websocket_connected:
+                    raise HTTPException(status_code=503, detail="agent is not connected")
+                device_token = secrets.token_urlsafe(32)
+                command = Command(
+                    id=secrets.token_urlsafe(18), device_id=device_id, command_type=COMMAND_PROVISION,
+                    payload={"name": name, "device_token": device_token,
+                             "command_signing_key": derive_device_command_key(settings, device_id),
+                             "request_id": request.request_id},
+                    issued_at=now, expires_at=now + timedelta(seconds=60),
+                )
+                session.add(command)
+                device.device_token_hash = _hash_device_token(device_token)
+                add_audit(session, "device.provision_requested", user, device_id, {"name": name})
+            command_id = command.id
+            await session.commit()
+        result = await deliver_command(command_id)
+        return {"device_id": device_id, "name": name, **result}
+
+
+def _register_device_rename_routes(app, database, settings, current_user, add_audit, dispatch_command):
+    @app.put("/api/devices/{device_id}/name", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
+    @app.post("/api/devices/{device_id}/rename", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
+    async def rename_device(
+        device_id: str,
+        request: ProvisionRequest,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        name = request.name.strip()
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "member")
+            if not device.provisioned:
+                raise HTTPException(status_code=409, detail="device is not provisioned")
+            add_audit(session, "device.rename_requested", user, device_id, {"name": name})
+            await session.commit()
+        result = await dispatch_command(device_id, COMMAND_RENAME, {"name": name}, 60, user)
+        return {"device_id": device_id, "name": name, **result}
+
+
+def _register_command_routes(app, database, settings, current_user, add_audit, dispatch_command):
+    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED, responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}})
+    async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
+        if request.type not in {"ping", "agent.info", "system.info"}:
+            raise HTTPException(status_code=400, detail="use the dedicated device operation endpoint")
+        result = await dispatch_command(
+            device_id,
+            request.type,
+            request.payload,
+            request.ttl_seconds,
+            user,
+        )
+        async with database.sessions() as session:
+            add_audit(session, "device.command_sent", user, device_id, {"type": request.type})
+            await session.commit()
+        return result
+
+    @app.get("/api/commands/{command_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
+        async with database.sessions() as session:
+            command = await session.get(Command, command_id)
+            if command is None:
+                raise HTTPException(status_code=404, detail="command not found")
+            device = await session.get(Device, command.device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, _user, settings.auth_enabled, "member")
+        return CommandOut(
+            command_id=command.id,
+            device_id=command.device_id,
+            transport=command.transport,
+            status=(
+                "expired" if command.status in {"queued", "sent"}
+                and command.expires_at <= utc_now() else command.status
+            ),
+        )
+
+
+async def _agent_send_loop(websocket, connection) -> None:
+    while True:
+        message = await connection.outbox.get()
+        await websocket.send_json(message)
+        if message.get("type") == "disconnect":
+            await websocket.close(code=1012, reason=str(message.get("reason") or "agent disconnected")[:120])
+            return
+
+
+async def _agent_receive_loop(websocket, connection, device_id, record_agent_message, tunnel_hub) -> None:
+    while True:
+        message = AgentMessage.model_validate(await websocket.receive_json())
+        connection.touch()
+        await record_agent_message(device_id, message.model_dump(exclude_none=True), "websocket")
+        if message.type == "hello":
+            await websocket.send_json({"type": "hello_ack", "device_id": device_id})
+        elif message.type in {"tunnel_ready", "tunnel_output", "tunnel_exit"} and message.session_id:
+            await tunnel_hub.send(
+                message.session_id,
+                {"type": message.type, "session_id": message.session_id, "data": message.data or ""},
+            )
+
+
+def _register_agent_socket_routes(app, database, registry, record_agent_message, tunnel_hub):
+    @app.websocket("/ws/agent/{device_id}")
+    async def agent_socket(websocket: WebSocket, device_id: str) -> None:
+        token = websocket.query_params.get("token", "")
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            valid = bool(device and device.provisioned and _valid_device_token(token, device.device_token_hash))
+        if not valid:
+            await websocket.close(code=1008, reason="invalid agent token")
+            return
+        await websocket.accept()
+        connection = AgentConnection(device_id=device_id)
+        await registry.register(connection)
+        await record_agent_message(device_id, {"type": "hello", "payload": {}}, "websocket")
+
+
+
+        sender = asyncio.create_task(_agent_send_loop(websocket, connection))
+        receiver = asyncio.create_task(_agent_receive_loop(websocket, connection, device_id, record_agent_message, tunnel_hub))
+        try:
+            done, _ = await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        except (WebSocketDisconnect, ValueError):
+            logger.info("Agent WebSocket disconnected: %r", device_id)
+        finally:
+            sender.cancel()
+            receiver.cancel()
+            await asyncio.gather(sender, receiver, return_exceptions=True)
+            removed = await registry.unregister(connection)
+            if removed:
+                async with database.sessions() as session:
+                    device = await session.get(Device, device_id)
+                    if device is not None:
+                        device.websocket_connected = False
+                        if not device.mqtt_connected:
+                            device.status = "offline" if device.provisioned else "unprovisioned"
+                            device.transport = "none"
+                        await session.commit()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     database = Database(settings)
@@ -765,148 +1147,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     _register_device_telemetry_routes(app, database, settings, current_user, reconcile_presence)
 
-    @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def replace_tags(
-        device_id: str,
-        request: TagsRequest,
-        user=Depends(current_user),
-    ) -> dict[str, Any]:
-        require_admin(user)
-        try:
-            tags = normalize_tags(request.tags)
-        except DeviceFeatureError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, user, settings.auth_enabled, "member")
-            if (device.tags or {}) == tags:
-                return {"device_id": device.id, "tags": tags, "changed": False}
-            device.tags = tags
-            add_audit(session, "device.tags_updated", user, device_id, {"tag_count": len(tags)})
-            await session.commit()
-        return {"device_id": device_id, "tags": tags, "changed": True}
+    _register_tag_update_routes(app, database, settings, current_user, require_admin, add_audit)
 
-    @app.post("/api/devices/tags/bulk", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def bulk_tags(request: BulkTagsRequest, user=Depends(current_user)) -> dict[str, Any]:
-        require_admin(user)
-        if len(request.device_ids) > MAX_BULK_DEVICES:
-            raise HTTPException(status_code=400, detail=f"at most {MAX_BULK_DEVICES} devices per request")
-        try:
-            additions = normalize_tags(request.add)
-            removals = {normalize_tag_key(key) for key in request.remove}
-        except DeviceFeatureError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
-        async with database.sessions() as session:
-            devices = (
-                await session.scalars(select(Device).where(Device.id.in_(request.device_ids)))
-            ).all()
-            if len(devices) != len(set(request.device_ids)):
-                raise HTTPException(status_code=404, detail="one or more devices not found")
-            for device in devices:
-                await require_device_role(session, device, user, settings.auth_enabled, "member")
-            changed = 0
-            for device in devices:
-                current = dict(device.tags or {})
-                current.update(additions)
-                for key in removals:
-                    current.pop(key, None)
-                try:
-                    updated = normalize_tags(current)
-                except DeviceFeatureError as error:
-                    raise HTTPException(status_code=400, detail=str(error)) from error
-                if dict(device.tags or {}) != updated:
-                    device.tags = updated
-                    changed += 1
-            if changed:
-                add_audit(
-                    session,
-                    "device.tags_bulk_updated",
-                    user,
-                    details={"device_count": changed, "requested_device_count": len(devices)},
-                )
-                await session.commit()
-        return {"changed_count": changed, "requested_count": len(request.device_ids)}
+    _register_tag_bulk_routes(app, database, settings, current_user, require_admin, add_audit)
 
-    @app.get("/api/audit-events", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def list_audit_events(
-        device_id: str | None = None,
-        action: str | None = None,
-        limit: int = 100,
-        _user=Depends(current_user),
-    ) -> dict[str, Any]:
-        require_admin(_user)
-        limit = max(1, min(limit, 500))
-        async with database.sessions() as session:
-            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
-            if device_id:
-                query = query.where(AuditEvent.device_id == device_id)
-            if action:
-                query = query.where(AuditEvent.action == action)
-            events = (await session.scalars(query)).all()
-        return {
-            "events": [
-                {
-                    "id": item.id,
-                    "action": item.action,
-                    "actor_id": item.actor_id,
-                    "actor_email": item.actor_email,
-                    "device_id": item.device_id,
-                    "metadata": item.details or {},
-                    "created_at": item.created_at,
-                }
-                for item in events
-            ]
-        }
+    _register_audit_routes(app, database, current_user, require_admin)
 
-    @app.get("/api/audit-events/export.csv", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def export_audit_events(
-        device_id: str | None = None,
-        action: str | None = None,
-        _user=Depends(current_user),
-    ) -> StreamingResponse:
-        require_admin(_user)
-        async with database.sessions() as session:
-            query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(5000)
-            if device_id:
-                query = query.where(AuditEvent.device_id == device_id)
-            if action:
-                query = query.where(AuditEvent.action == action)
-            events = (await session.scalars(query)).all()
-        output = io.StringIO(newline="")
-        writer = csv.writer(output)
-        writer.writerow(("id", "created_at", "action", "actor_email", "device_id", "metadata"))
-        for item in events:
-            writer.writerow(
-                (
-                    item.id,
-                    item.created_at.isoformat() if item.created_at else "",
-                    item.action,
-                    item.actor_email,
-                    item.device_id or "",
-                    json.dumps(item.details or {}, ensure_ascii=False, separators=(",", ":")),
-                )
-            )
-        return StreamingResponse(
-            iter([output.getvalue()]),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=aitogy-audit.csv"},
-        )
-
-    @app.get("/api/system/status")
-    async def system_status(_user=Depends(current_user)) -> dict[str, Any]:
-        await reconcile_presence()
-        return {
-            "brand": "Aitogy",
-            "product": "Pi-Connect",
-            "control_plane": "mqtt" if mqtt_control.connected else "websocket-fallback",
-            "agents": await online_agent_count(),
-            "websocket_agents": len(await registry.snapshot()),
-            "stun": settings.stun_url_list,
-            "turn": settings.turn_url_list,
-        }
+    _register_system_status_routes(app, settings, current_user, reconcile_presence, online_agent_count, mqtt_control, registry)
 
     async def deliver_command(command_id: str) -> dict[str, Any]:
         """Deliver an already committed command; retry always uses its original ID."""
@@ -981,213 +1228,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await session.commit()
         return await deliver_command(command_id)
 
-    @app.post("/api/devices/{device_id}/provision", status_code=status.HTTP_202_ACCEPTED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def provision_device(
-        device_id: str,
-        request: ProvisionRequest,
-        user=Depends(current_user),
-    ) -> dict[str, Any]:
-        name = request.name.strip()
-        async with database.sessions() as session:
-            # Serialize all activations for this device, including other workers.
-            device = await session.get(Device, device_id, with_for_update=True)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, user, settings.auth_enabled, "admin")
-            now = utc_now()
-            command = None
-            base_query = select(Command).where(Command.device_id == device_id, Command.command_type == COMMAND_PROVISION)
-            if request.request_id:
-                command = await session.scalar(base_query.where(Command.payload["request_id"].as_string() == request.request_id))
-            if command is None:
-                if device.provisioned:
-                    raise HTTPException(status_code=409, detail="device is already provisioned")
-                command = await session.scalar(base_query.where(
-                    Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > now,
-                ).order_by(Command.issued_at.desc()).limit(1))
-            if command is not None:
-                if command.status == "completed" and not device.provisioned:
-                    raise HTTPException(status_code=409, detail="activation request is no longer current")
-                if command.payload.get("name") != name:
-                    raise HTTPException(status_code=409, detail="another activation is already in progress")
-            else:
-                if not device.mqtt_connected and not device.websocket_connected:
-                    raise HTTPException(status_code=503, detail="agent is not connected")
-                device_token = secrets.token_urlsafe(32)
-                command = Command(
-                    id=secrets.token_urlsafe(18), device_id=device_id, command_type=COMMAND_PROVISION,
-                    payload={"name": name, "device_token": device_token,
-                             "command_signing_key": derive_device_command_key(settings, device_id),
-                             "request_id": request.request_id},
-                    issued_at=now, expires_at=now + timedelta(seconds=60),
-                )
-                session.add(command)
-                device.device_token_hash = _hash_device_token(device_token)
-                add_audit(session, "device.provision_requested", user, device_id, {"name": name})
-            command_id = command.id
-            await session.commit()
-        result = await deliver_command(command_id)
-        return {"device_id": device_id, "name": name, **result}
+    _register_device_activation_routes(app, database, settings, current_user, add_audit, deliver_command)
 
-    @app.put("/api/devices/{device_id}/name", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
-    @app.post("/api/devices/{device_id}/rename", responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 503: {"description": "Service unavailable"}})
-    async def rename_device(
-        device_id: str,
-        request: ProvisionRequest,
-        user=Depends(current_user),
-    ) -> dict[str, Any]:
-        name = request.name.strip()
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, user, settings.auth_enabled, "member")
-            if not device.provisioned:
-                raise HTTPException(status_code=409, detail="device is not provisioned")
-            add_audit(session, "device.rename_requested", user, device_id, {"name": name})
-            await session.commit()
-        result = await dispatch_command(device_id, COMMAND_RENAME, {"name": name}, 60, user)
-        return {"device_id": device_id, "name": name, **result}
+    _register_device_rename_routes(app, database, settings, current_user, add_audit, dispatch_command)
 
-    @app.post("/api/devices/{device_id}/commands", status_code=status.HTTP_202_ACCEPTED, responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}})
-    async def send_command(device_id: str, request: CommandRequest, user=Depends(current_user)) -> dict[str, Any]:
-        if request.type not in {"ping", "agent.info", "system.info"}:
-            raise HTTPException(status_code=400, detail="use the dedicated device operation endpoint")
-        result = await dispatch_command(
-            device_id,
-            request.type,
-            request.payload,
-            request.ttl_seconds,
-            user,
-        )
-        async with database.sessions() as session:
-            add_audit(session, "device.command_sent", user, device_id, {"type": request.type})
-            await session.commit()
-        return result
+    _register_command_routes(app, database, settings, current_user, add_audit, dispatch_command)
 
-    @app.get("/api/commands/{command_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def command_status(command_id: str, _user=Depends(current_user)) -> CommandOut:
-        async with database.sessions() as session:
-            command = await session.get(Command, command_id)
-            if command is None:
-                raise HTTPException(status_code=404, detail="command not found")
-            device = await session.get(Device, command.device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, _user, settings.auth_enabled, "member")
-        return CommandOut(
-            command_id=command.id,
-            device_id=command.device_id,
-            transport=command.transport,
-            status=(
-                "expired" if command.status in {"queued", "sent"}
-                and command.expires_at <= utc_now() else command.status
-            ),
-        )
+    _register_session_routes(app, database, settings, current_user, reconcile_presence)
 
-    @app.get("/api/devices/{device_id}/session", responses={404: {"description": "Resource not found"}, 503: {"description": "Service unavailable"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def session_config(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
-        await reconcile_presence()
-        session_id = f"sess_{secrets.token_urlsafe(18)}"
-        session_token = secrets.token_urlsafe(32)
-        expires_at = utc_now() + timedelta(seconds=settings.session_lifetime_seconds)
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_shell_access(session, device, _user, settings.auth_enabled)
-            if device.status != "online":
-                raise HTTPException(status_code=503, detail="device is offline")
-            session.add(
-                RemoteSession(
-                    id=session_id,
-                    device_id=device_id,
-                    user_id=getattr(_user, "id", None),
-                    token_hash=hash_token(session_token),
-                    expires_at=expires_at,
-                )
-            )
-            await session.commit()
-        subject = getattr(_user, "id", "browser") or "browser"
-        turn_username, turn_credential = turn_credentials(settings, subject)
-        ice_servers = []
-        if settings.stun_url_list:
-            ice_servers.append({"urls": settings.stun_url_list})
-        if settings.turn_url_list:
-            ice_servers.append(
-                {
-                    "urls": settings.turn_url_list,
-                    "username": turn_username,
-                    "credential": turn_credential,
-                }
-            )
-        return {
-            "device_id": device_id,
-            "mode": "webrtc",
-            "signaling_path": f"/ws/device/{device_id}",
-            "ice_servers": ice_servers,
-            "session_id": session_id,
-            "session_token": session_token,
-            "expires_at": expires_at,
-        }
-
-    @app.websocket("/ws/agent/{device_id}")
-    async def agent_socket(websocket: WebSocket, device_id: str) -> None:
-        token = websocket.query_params.get("token", "")
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            valid = bool(device and device.provisioned and _valid_device_token(token, device.device_token_hash))
-        if not valid:
-            await websocket.close(code=1008, reason="invalid agent token")
-            return
-        await websocket.accept()
-        connection = AgentConnection(device_id=device_id)
-        await registry.register(connection)
-        await record_agent_message(device_id, {"type": "hello", "payload": {}}, "websocket")
-
-        async def send_loop() -> None:
-            while True:
-                message = await connection.outbox.get()
-                await websocket.send_json(message)
-                if message.get("type") == "disconnect":
-                    await websocket.close(code=1012, reason=str(message.get("reason") or "agent disconnected")[:120])
-                    return
-
-        async def receive_loop() -> None:
-            while True:
-                message = AgentMessage.model_validate(await websocket.receive_json())
-                connection.touch()
-                await record_agent_message(device_id, message.model_dump(exclude_none=True), "websocket")
-                if message.type == "hello":
-                    await websocket.send_json({"type": "hello_ack", "device_id": device_id})
-                elif message.type in {"tunnel_ready", "tunnel_output", "tunnel_exit"} and message.session_id:
-                    await tunnel_hub.send(
-                        message.session_id,
-                        {"type": message.type, "session_id": message.session_id, "data": message.data or ""},
-                    )
-
-        sender = asyncio.create_task(send_loop())
-        receiver = asyncio.create_task(receive_loop())
-        try:
-            done, _ = await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                task.result()
-        except (WebSocketDisconnect, ValueError):
-            logger.info("Agent WebSocket disconnected: %r", device_id)
-        finally:
-            sender.cancel()
-            receiver.cancel()
-            await asyncio.gather(sender, receiver, return_exceptions=True)
-            removed = await registry.unregister(connection)
-            if removed:
-                async with database.sessions() as session:
-                    device = await session.get(Device, device_id)
-                    if device is not None:
-                        device.websocket_connected = False
-                        if not device.mqtt_connected:
-                            device.status = "offline" if device.provisioned else "unprovisioned"
-                            device.transport = "none"
-                        await session.commit()
+    _register_agent_socket_routes(app, database, registry, record_agent_message, tunnel_hub)
 
     @app.websocket("/ws/device/{device_id}")
     async def browser_socket(websocket: WebSocket, device_id: str) -> None:
