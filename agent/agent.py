@@ -109,6 +109,59 @@ def _verify_command(command: dict, key: str) -> bool:
     return hmac.compare_digest(signature, expected)
 
 
+def _is_valid_serial(serial: str) -> bool:
+    return (serial.startswith("LP_") and len(serial) > 10) or bool(
+        re.fullmatch(r"(?:PI_[0-9a-f]{12}|[0-9a-f]{16})", serial, re.IGNORECASE)
+    )
+
+
+def _read_saved_serial(search_dirs: list[Path]) -> str | None:
+    for directory in search_dirs:
+        serial_file = directory / _DEVICE_ID_FILENAME
+        if not serial_file.exists():
+            continue
+        try:
+            saved = serial_file.read_text(encoding="utf-8").strip()
+            if _is_valid_serial(saved):
+                return saved
+        except OSError:
+            pass
+    return None
+
+
+def _generate_hardware_serial() -> str:
+    if IS_WINDOWS:
+        try:
+            mac_str = f"{uuid.getnode():012X}"
+            logger.info("Generated new serial from MAC: LP_%s", mac_str)
+            return f"LP_{mac_str}"
+        except (ValueError, TypeError, OSError):
+            return f"LP_RND_{uuid.uuid4().hex[:12]}"
+
+    if IS_RASPBERRY_PI:
+        try:
+            with open(_CPUINFO_PATH, "r", encoding="utf-8") as stream:
+                for line in stream:
+                    if line.startswith("Serial"):
+                        val = line.strip().split(":")[-1].strip()
+                        if val:
+                            return val
+        except OSError:
+            pass
+        return f"PI_{uuid.uuid4().hex[:12]}"
+
+    return f"UNK_{uuid.uuid4().hex[:12]}"
+
+
+def _save_serial(target_dir: Path, serial: str) -> None:
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / _DEVICE_ID_FILENAME).write_text(serial, encoding="utf-8")
+        logger.info("Saved new serial to %s/%s", target_dir, _DEVICE_ID_FILENAME)
+    except OSError as error:
+        logger.warning("Cannot save device ID to %s: %s", target_dir, error)
+
+
 def get_machine_serial(base_dir: Path | str | None = None) -> str:
     """Resolve device serial identically to cors/geodetic/agent_universal.py V2.4.2."""
     search_dirs: list[Path] = []
@@ -123,49 +176,13 @@ def get_machine_serial(base_dir: Path | str | None = None) -> str:
         Path(os.path.expanduser("~/GeodeticAgent")),
     ])
 
-    for directory in search_dirs:
-        serial_file = directory / _DEVICE_ID_FILENAME
-        if serial_file.exists():
-            try:
-                saved_serial = serial_file.read_text(encoding="utf-8").strip()
-                if (saved_serial.startswith("LP_") and len(saved_serial) > 10) or re.fullmatch(
-                    r'(?:PI_[0-9a-f]{12}|[0-9a-f]{16})', saved_serial, re.IGNORECASE
-                ):
-                    return saved_serial
-            except OSError:
-                pass
+    saved = _read_saved_serial(search_dirs)
+    if saved:
+        return saved
 
-    final_serial = ""
-    if IS_WINDOWS:
-        try:
-            mac = uuid.getnode()
-            mac_str = f"{mac:012X}"
-            final_serial = f"LP_{mac_str}"
-            logger.info("Generated new serial from MAC: %s", final_serial)
-        except (ValueError, TypeError, OSError):
-            final_serial = f"LP_RND_{uuid.uuid4().hex[:12]}"
-    elif IS_RASPBERRY_PI:
-        try:
-            with open(_CPUINFO_PATH, "r", encoding="utf-8") as stream:
-                for line in stream:
-                    if line.startswith("Serial"):
-                        final_serial = line.strip().split(":")[-1].strip()
-                        break
-        except OSError:
-            pass
-        if not final_serial:
-            final_serial = f"PI_{uuid.uuid4().hex[:12]}"
-    else:
-        final_serial = f"UNK_{uuid.uuid4().hex[:12]}"
-
+    final_serial = _generate_hardware_serial()
     target_dir = search_dirs[0] if search_dirs else _state_dir()
-    try:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / _DEVICE_ID_FILENAME).write_text(final_serial, encoding="utf-8")
-        logger.info("Saved new serial to %s/%s", target_dir, _DEVICE_ID_FILENAME)
-    except OSError as error:
-        logger.warning("Cannot save device ID to %s: %s", target_dir, error)
-
+    _save_serial(target_dir, final_serial)
     return final_serial
 
 
