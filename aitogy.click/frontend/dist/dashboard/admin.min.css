@@ -90,6 +90,12 @@
 .invite-form label { display: grid; gap: 8px; color: var(--dash-subtle); font: 500 10px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .invite-form input, .invite-form select { width: 100%; padding: 8px 10px; }
 .invite-form button { width: 100%; margin-top: 3px; }
+#accountUserFields:not([hidden]) { display: grid; gap: 16px; }
+.password-requirements { display: grid; gap: 6px; margin: -6px 0 0; padding: 0; list-style: none; color: var(--dash-muted); font: 400 12px/1.4 var(--sans); }
+.password-requirements li { display: flex; align-items: baseline; gap: 8px; }
+.password-requirements li::before { flex: 0 0 6px; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; content: ""; }
+.password-requirements li.is-met { color: var(--dash-green); }
+.password-requirements li.is-met::before { background: currentColor; }
 .form-message { margin: 0 20px 16px; padding: 10px 12px; border: 1px solid rgba(94, 234, 212, .24); border-radius: 9px; background: rgba(94, 234, 212, .07); color: var(--dash-teal); font-size: 13px; }
 .pending-list h3 { margin: 0; padding: 16px 20px 8px; border-top: 1px solid var(--dash-line); color: var(--dash-muted); font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .member-item { display: grid; grid-template-columns: 36px minmax(150px, 1fr) minmax(250px, auto); align-items: center; gap: 12px; padding: 14px 20px; }
