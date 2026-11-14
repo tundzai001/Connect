@@ -110,6 +110,22 @@ def _semver(value: Any) -> tuple[tuple[int, int, int], list[str] | None] | None:
     )
 
 
+def _compare_prerelease_identifiers(left: str, right: str) -> int:
+    left_numeric, right_numeric = left.isdigit(), right.isdigit()
+    if left_numeric and right_numeric:
+        return -1 if int(left) < int(right) else 1
+    if left_numeric != right_numeric:
+        return -1 if left_numeric else 1
+    return -1 if left < right else 1
+
+
+def _compare_prereleases(left: list[str], right: list[str]) -> int:
+    for left_item, right_item in zip(left, right):
+        if left_item != right_item:
+            return _compare_prerelease_identifiers(left_item, right_item)
+    return (len(left) > len(right)) - (len(left) < len(right))
+
+
 def compare_versions(left: Any, right: Any) -> int | None:
     left_key = _semver(left)
     right_key = _semver(right)
@@ -123,16 +139,7 @@ def compare_versions(left: Any, right: Any) -> int | None:
         if left_pre is right_pre:
             return 0
         return 1 if left_pre is None else -1
-    for left_item, right_item in zip(left_pre, right_pre):
-        if left_item == right_item:
-            continue
-        left_numeric, right_numeric = left_item.isdigit(), right_item.isdigit()
-        if left_numeric and right_numeric:
-            return -1 if int(left_item) < int(right_item) else 1
-        if left_numeric != right_numeric:
-            return -1 if left_numeric else 1
-        return -1 if left_item < right_item else 1
-    return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
+    return _compare_prereleases(left_pre, right_pre)
 
 
 def parse_bytes(value: str) -> int:

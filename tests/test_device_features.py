@@ -62,6 +62,11 @@ class DeviceFeatureTests(unittest.TestCase):
     def test_versions_use_semantic_order(self):
         self.assertEqual(-1, compare_versions("1.9.0", "1.10.0"))
         self.assertEqual(1, compare_versions("1.0.0", "1.0.0-rc.1"))
+        self.assertEqual(-1, compare_versions("1.0.0-rc.2", "1.0.0-rc.10"))
+        self.assertEqual(-1, compare_versions("1.0.0-rc.2", "1.0.0-rc.beta"))
+        self.assertEqual(-1, compare_versions("1.0.0-alpha", "1.0.0-alpha.1"))
+        self.assertEqual(0, compare_versions("1.0.0-beta", "1.0.0-beta"))
+        self.assertIsNone(compare_versions("invalid", "1.0.0"))
 
     def test_agent_version_sync_uses_cors_exact_match_contract(self):
         self.assertTrue(agent_version_matches(" v1.1.0 ", "V1.1.0"))

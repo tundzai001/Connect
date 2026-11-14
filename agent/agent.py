@@ -204,19 +204,18 @@ def _os_release() -> dict[str, str]:
     return result
 
 
-def _hardware_inventory(device_id: str) -> dict[str, object]:
-    memory_total = None
+def _memory_total_bytes() -> int | None:
     for line in _read_text("/proc/meminfo", 8192).splitlines():
         key, separator, value = line.partition(":")
         if key.strip() == "MemTotal" and separator:
             try:
-                memory_total = int(value.strip().split()[0]) * 1024
+                return int(value.strip().split()[0]) * 1024
             except (IndexError, ValueError):
-                pass
-            break
-    os_release = _os_release()
-    serial = _cpuinfo_value("Serial")
-    model = ""
+                return None
+    return None
+
+
+def _device_tree_model() -> str:
     for model_path in ("/proc/device-tree/model", "/sys/firmware/devicetree/base/model"):
         try:
             model = (
@@ -229,7 +228,15 @@ def _hardware_inventory(device_id: str) -> dict[str, object]:
         except OSError:
             continue
         if model:
-            break
+            return model
+    return ""
+
+
+def _hardware_inventory(device_id: str) -> dict[str, object]:
+    memory_total = _memory_total_bytes()
+    os_release = _os_release()
+    serial = _cpuinfo_value("Serial")
+    model = _device_tree_model()
     try:
         disk_total = shutil.disk_usage("/").total
     except OSError:
