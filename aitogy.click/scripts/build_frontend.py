@@ -91,14 +91,18 @@ def fallback_bundle() -> None:
         landing_template = template_path.read_text(encoding="utf-8")
         landing_template = re.sub(r"export\s+function\s+", "function ", landing_template)
 
+    api_source = (FRONTEND / "js" / "dashboard" / "api.js").read_text(encoding="utf-8")
+    api_source = re.sub(r"^export\s+", "", api_source, flags=re.MULTILINE)
     landing_common = ""
     common_path = FRONTEND / "js" / "landing-common.js"
     if common_path.exists():
         landing_common = common_path.read_text(encoding="utf-8")
+        landing_common = re.sub(r"^import\s+.*?;\s*$", "", landing_common, flags=re.MULTILINE)
         landing_common = re.sub(r"export\s+\{[^}]*\};?", "", landing_common)
 
     bundled_js = f"""(() => {{
 'use strict';
+{api_source}
 {landing_template}
 {landing_common}
 const root = document.getElementById('landing-root') || document.getElementById('landing-app');

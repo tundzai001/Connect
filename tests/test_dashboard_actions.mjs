@@ -1,3 +1,4 @@
+import {createBackend} from '../aitogy.click/frontend/js/dashboard/api.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
@@ -7,8 +8,8 @@ const admin = await readFile(new URL('../aitogy.click/frontend/js/dashboard/admi
 const permission = admin.slice(admin.indexOf('export async function updateMemberPermission'), admin.indexOf('export function bindAdmin'));
 let run = 0;
 async function load(source, harness) {
-    globalThis.actionHarness = harness;
-    return import(`data:text/javascript;base64,${Buffer.from(`const {api, state, $, waitForCommand, loadUsers} = globalThis.actionHarness;\n${source}\n// ${run++}`).toString('base64')}`);
+    globalThis.actionHarness = {...harness, backend: createBackend(harness.api)};
+    return import(`data:text/javascript;base64,${Buffer.from(`const {api, backend, state, $, waitForCommand, loadUsers} = globalThis.actionHarness;\n${source}\n// ${run++}`).toString('base64')}`);
 }
 function element(extra = {}) {
     return {textContent: '', value: '', hidden: true, disabled: false, classList: {}, setAttribute() {}, removeAttribute() {}, ...extra};

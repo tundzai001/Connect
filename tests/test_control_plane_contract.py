@@ -190,7 +190,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         admin_js = (CLICK_ROOT / "frontend" / "js" / "dashboard" / "admin.js").read_text(encoding="utf-8")
         self.assertIn("data-project-id", admin_js)
         self.assertIn("data-member-role", admin_js)
-        self.assertIn("/invitations", admin_js)
+        self.assertIn("backend.invitations", admin_js)
         self.assertNotIn("Personal", html)
         self.assertNotIn("settings-placeholder", html)
 

@@ -71,11 +71,58 @@ export async function api(path, options = {}) {
 }
 
 
+const encoded = (value) => encodeURIComponent(value);
+const payload = (method, data) => ({method, body: JSON.stringify(data)});
+
+export function createBackend(request = api) {
+    const device = (id) => `/api/devices/${encoded(id)}`;
+    const network = (id) => `/api/networks/${encoded(id)}`;
+    const group = (id) => `/api/groups/${encoded(id)}`;
+    return {
+        currentUser: () => request('/api/auth/me'),
+        health: () => request('/health/ready'),
+        devices: (query = '') => request(`/api/devices${query}`),
+        device: (id) => request(device(id)),
+        deviceHealth: (id) => request(`${device(id)}/health`),
+        deviceInventory: (id) => request(`${device(id)}/inventory`),
+        deviceTags: (id) => request(`${device(id)}/tags`),
+        saveDeviceTags: (id, tags) => request(`${device(id)}/tags`, payload('POST', {tags})),
+        deviceSession: (id) => request(`${device(id)}/session`),
+        provisionDevice: (id, data) => request(`${device(id)}/provision`, payload('POST', data)),
+        renameDevice: (id, name) => request(`${device(id)}/rename`, payload('POST', {name})),
+        placeDevice: (id, groupId) => request(`${device(id)}/placement`, payload('PUT', {group_id: groupId})),
+        removeDevice: (id) => request(device(id), {method: 'DELETE'}),
+        createPairingToken: (networkId, groupId) => request('/api/tokens/create', payload('POST', {network_id: networkId, group_id: groupId})),
+        auditEvents: (query = '') => request(`/api/audit-events${query}`),
+        networks: () => request('/api/networks'),
+        createNetwork: (name) => request('/api/networks', payload('POST', {name})),
+        renameNetwork: (id, name) => request(network(id), payload('PATCH', {name})),
+        removeNetwork: (id) => request(network(id), {method: 'DELETE'}),
+        groups: (id) => request(`${network(id)}/groups`),
+        createGroup: (id, name) => request(`${network(id)}/groups`, payload('POST', {name})),
+        renameGroup: (id, name) => request(group(id), payload('PATCH', {name})),
+        removeGroup: (id) => request(group(id), {method: 'DELETE'}),
+        members: (id) => request(`${network(id)}/members`),
+        invitations: (id) => request(`${network(id)}/invitations`),
+        addMember: (id, invite, data) => request(`${network(id)}/${invite ? 'invitations' : 'users'}`, payload('POST', data)),
+        removeMember: (id, userId) => request(`${network(id)}/members/${encoded(userId)}`, {method: 'DELETE'}),
+        cancelInvitation: (id, inviteId) => request(`${network(id)}/invitations/${encoded(inviteId)}`, {method: 'DELETE'}),
+        updateMember: (id, userId, shell, roleChange, value) => request(`${network(id)}/members/${encoded(userId)}${shell ? '/sudo' : ''}`, payload(roleChange ? 'PATCH' : 'PUT', roleChange ? {role: value} : {allowed: value})),
+        command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
+        login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
+        publicUser: () => fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000)}),
+        publicSummary: (signal) => fetch('/api/public/dashboard-summary', {signal, cache: 'no-store'}),
+        exportAudit: (token) => fetch('/api/audit-events/export.csv', {headers: token ? {Authorization: `Bearer ${token}`} : {}}),
+    };
+}
+
+export const backend = createBackend();
+
 export async function waitForCommand(commandId, {timeoutMs = 65000} = {}) {
     if (!commandId) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        const command = await api(`/api/commands/${encodeURIComponent(commandId)}`, {
+        const command = await backend.command(commandId, {
             timeoutMs: Math.min(15000, deadline - Date.now()),
         });
         if (command.status === 'completed') return command;

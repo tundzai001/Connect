@@ -1,3 +1,5 @@
+import { backend } from './dashboard/api.js';
+
 (() => {
     function setTheme(theme, persist = true) {
         const validTheme = theme === 'dark' ? 'dark' : 'light';
@@ -64,11 +66,7 @@
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         try {
-            const response = await fetch(form.action, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({username: form.elements.username.value, password: form.elements.password.value}),
-            });
+            const response = await backend.login(form.action, form.elements.username.value, form.elements.password.value);
             const body = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(body.detail || body.message || 'Tên đăng nhập hoặc mật khẩu không đúng.');
             if (body.access_token) localStorage.setItem('aitogy_access_token', body.access_token);

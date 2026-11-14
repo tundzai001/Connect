@@ -1,3 +1,5 @@
+import { backend } from './dashboard/api.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -26,11 +28,7 @@ function setupAuthLinks() {
         if (checking) return;
         checking = true;
         try {
-            const response = await fetch('/api/auth/me', {
-                credentials: 'same-origin',
-                cache: 'no-store',
-                signal: AbortSignal.timeout(8000),
-            });
+            const response = await backend.publicUser();
             let label, href;
             if (response.ok) {
                 const data = await response.json();
@@ -171,10 +169,7 @@ function setupMetrics() {
         let timeout;
         try {
             timeout = setTimeout(() => controller?.abort(), 10000);
-            const response = await fetch('/api/public/dashboard-summary', {
-                signal: controller.signal,
-                cache: 'no-store',
-            });
+            const response = await backend.publicSummary(controller.signal);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
             const stations = data?.stations || data?.devices || {};

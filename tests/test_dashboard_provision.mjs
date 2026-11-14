@@ -1,3 +1,4 @@
+import {createBackend} from '../aitogy.click/frontend/js/dashboard/api.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
@@ -23,9 +24,9 @@ async function scenario(api) {
     node('#provisionForm').querySelectorAll = () => [node('#provisionName'), node('#submitProvision'), node('#cancelProvision')];
     const state = {provisioningDeviceId: 'pi', devices: []}; // Device is hidden by a list filter.
     let now = 0;
-    globalThis.provisionHarness = {api, state, node, now: () => now};
+    globalThis.provisionHarness = {api, backend: createBackend(api), state, node, now: () => now};
     globalThis.window = {setTimeout: (callback, milliseconds) => { now += milliseconds; queueMicrotask(callback); }};
-    const moduleSource = `const {api, state, node: $, now} = globalThis.provisionHarness; const Date = {now};\n${waiter}\n${source}\nrefresh = async () => {}; export {submitProvision, closeProvision, openProvision}; // ${run++}`;
+    const moduleSource = `const {api, backend, state, node: $, now} = globalThis.provisionHarness; const Date = {now};\n${waiter}\n${source}\nrefresh = async () => {}; export {submitProvision, closeProvision, openProvision}; // ${run++}`;
     const actions = await import(`data:text/javascript;base64,${Buffer.from(moduleSource).toString('base64')}`);
     return {node, state, ...actions, submit: () => actions.submitProvision({preventDefault() {}})};
 }

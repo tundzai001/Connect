@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { backend } from './api.js';
 import { $, escapeHtml, relativeTime, state } from './state.js';
 
 function formatBytes(value) {
@@ -109,7 +109,7 @@ function renderHealth(response) {
 }
 
 async function loadHealth(deviceId) {
-    const response = await api(`/api/devices/${encodeURIComponent(deviceId)}/health`);
+    const response = await backend.deviceHealth(deviceId);
     if (state.healthDeviceId === deviceId) renderHealth(response);
 }
 
@@ -179,7 +179,7 @@ export async function openInventory(deviceId) {
     $('#inventoryContent').innerHTML = '<p class="feature-loading">Đang tải thông tin phần cứng…</p>';
     dialog?.showModal();
     try {
-        const response = await api(`/api/devices/${encodeURIComponent(deviceId)}/inventory`);
+        const response = await backend.deviceInventory(deviceId);
         const inventory = {...response.inventory};
         inventory.architecture ||= device?.architecture;
         inventory.os_pretty_name ||= device?.platform;
@@ -202,7 +202,7 @@ export async function openTags(deviceId) {
     $('#tagsInput').value = Object.entries(device?.tags || {}).map(([key, value]) => `${key}=${value}`).join('\n');
     $('#tagsDialog')?.showModal();
     try {
-        const response = await api(`/api/devices/${encodeURIComponent(deviceId)}/tags`);
+        const response = await backend.deviceTags(deviceId);
         $('#tagsInput').value = Object.entries(response.tags || {}).map(([key, value]) => `${key}=${value}`).join('\n');
     } catch (error) {
         $('#tagsError').textContent = error.message;
@@ -230,10 +230,7 @@ export async function saveTags(event, refresh) {
     const submit = $('#saveTagsButton');
     submit.disabled = true;
     try {
-        await api(`/api/devices/${encodeURIComponent(state.tagsDeviceId)}/tags`, {
-            method: 'POST',
-            body: JSON.stringify({tags}),
-        });
+        await backend.saveDeviceTags(state.tagsDeviceId, tags);
         closeDialog('tagsDialog');
         await refresh();
     } catch (cause) {

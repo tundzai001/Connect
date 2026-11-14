@@ -1,4 +1,4 @@
-import { api, waitForCommand } from './api.js';
+import { backend, waitForCommand } from './api.js';
 import { $, escapeHtml, state } from './state.js';
 import { fetchGroups } from './workspace.js';
 
@@ -32,7 +32,7 @@ export async function openManageDevice(deviceId) {
     state.managingDeviceId = deviceId;
     setError('manageDeviceError');
     const dialog = $('#manageDeviceDialog');
-    const device = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
+    const device = await backend.device(deviceId);
     const item = device.device || {};
     $('#manageDeviceTitle').textContent = `Quản lý · ${item.name || deviceId}`;
     $('#manageDeviceName').value = item.name || '';
@@ -60,9 +60,9 @@ export async function saveDeviceName(event, refresh) {
     setError('manageDeviceError');
     let completed = false;
     try {
-        const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/rename`, {method: 'POST', body: JSON.stringify({name})});
+        const command = await backend.renameDevice(deviceId, name);
         await waitForCommand(command.command_id);
-        const {device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
+        const {device} = await backend.device(deviceId);
         if (device?.name !== name) throw new Error('Agent đã xác nhận nhưng tên chưa đồng bộ. Vui lòng làm mới trạng thái.');
         completed = true;
     } catch (error) {
@@ -84,7 +84,7 @@ export async function moveDevice(refresh) {
     const groupId = $('#manageDeviceGroup').value;
     if (!groupId) return setError('manageDeviceError', 'Hãy chọn cụm đích trước.');
     try {
-        await api(`/api/devices/${encodeURIComponent(state.managingDeviceId)}/placement`, {method: 'PUT', body: JSON.stringify({group_id: groupId})});
+        await backend.placeDevice(state.managingDeviceId, groupId);
         $('#manageDeviceDialog').close();
         await refresh();
     } catch (error) {
@@ -95,7 +95,7 @@ export async function moveDevice(refresh) {
 export async function unbindDevice(refresh) {
     if (managingBusy || !state.managingDeviceId || !window.confirm('Gỡ liên kết agent này và thu hồi thông tin xác thực?')) return;
     try {
-        await api(`/api/devices/${encodeURIComponent(state.managingDeviceId)}`, {method: 'DELETE'});
+        await backend.removeDevice(state.managingDeviceId);
         $('#manageDeviceDialog').close();
         await refresh();
     } catch (error) {
@@ -130,7 +130,7 @@ export async function createPairing(event) {
     button.disabled = true;
     setError('pairingError');
     try {
-        const response = await api('/api/tokens/create', {method: 'POST', body: JSON.stringify({network_id: networkId, group_id: groupId})});
+        const response = await backend.createPairingToken(networkId, groupId);
         const token = response.token || '';
         const shellToken = token.replaceAll("'", String.raw`'\''`);
         $('#pairingToken').value = token;
@@ -149,7 +149,7 @@ export async function loadAudit() {
     const action = $('#auditAction').value.trim();
     try {
         const query = action ? `?limit=50&action=${encodeURIComponent(action)}` : '?limit=50';
-        const response = await api(`/api/audit-events${query}`);
+        const response = await backend.auditEvents(query);
         const events = response.events || [];
         list.innerHTML = events.length ? events.map((event) => `<div class="audit-event"><strong>${escapeHtml(event.action)}</strong><span>${escapeHtml(event.actor_email || 'hệ thống')} · ${escapeHtml(event.created_at || '')}</span><span>${escapeHtml(event.device_id || 'không gian làm việc')} ${escapeHtml(JSON.stringify(event.metadata || {}))}</span></div>`).join('') : '<p class="feature-loading">Không có hoạt động phù hợp.</p>';
     } catch (error) {

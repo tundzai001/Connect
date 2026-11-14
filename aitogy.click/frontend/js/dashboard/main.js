@@ -1,4 +1,4 @@
-import { api, waitForCommand } from './api.js';
+import { backend, waitForCommand } from './api.js';
 import { bindDeviceActions, renderDevices, showDeviceError } from './devices.js';
 import { openHealth, openInventory, openTags, refreshOpenHealth, saveTags } from './features.js';
 import { openShellWindow } from './shell.js';
@@ -82,7 +82,7 @@ function closeProvision(event) {
 
 async function provisionDevice(deviceId, name, button, progress) {
     // Read the device directly: an active list filter may hide it after activation.
-    let {device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
+    let {device} = await backend.device(deviceId);
     if (device?.provisioned) return;
     let operation = getProvision(deviceId);
     if (!operation) {
@@ -93,10 +93,7 @@ async function provisionDevice(deviceId, name, button, progress) {
     if (!commandId) {
         button.textContent = 'Đang gửi lệnh…';
         progress.textContent = 'Đang gửi yêu cầu thiết lập tới agent.';
-        const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/provision`, {
-            method: 'POST',
-            body: JSON.stringify({name: operation.name, request_id: operation.requestId}),
-        });
+        const command = await backend.provisionDevice(deviceId, {name: operation.name, request_id: operation.requestId});
         if (!command.command_id) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
         commandId = command.command_id;
         saveProvision(deviceId, {...operation, commandId});
@@ -105,7 +102,7 @@ async function provisionDevice(deviceId, name, button, progress) {
     progress.textContent = 'Đã gửi yêu cầu. Đang chờ agent xác nhận, tối đa 65 giây.';
     await waitForCommandCompletion(commandId, deviceId);
     progress.textContent = 'Agent đã xác nhận. Đang đồng bộ trạng thái.';
-    ({device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`));
+    ({device} = await backend.device(deviceId));
     if (!device?.provisioned) throw new Error('Agent đã xác nhận nhưng trạng thái chưa đồng bộ. Chọn Kiểm tra lại để cập nhật.');
 }
 
@@ -230,8 +227,8 @@ async function refresh() {
     refreshButton?.setAttribute('aria-busy', 'true');
     const query = deviceFilterQuery();
     const [devicesResult, healthResult] = await Promise.allSettled([
-        deviceView ? api(`/api/devices${query}`) : Promise.resolve(null),
-        api('/health/ready'),
+        deviceView ? backend.devices(query) : Promise.resolve(null),
+        backend.health(),
     ]);
     try {
         if (sequence !== refreshSequence) return;
@@ -286,7 +283,7 @@ function initThemeToggle() {
 }
 
 async function bootDashboard() {
-    const {user} = await api('/api/auth/me');
+    const {user} = await backend.currentUser();
     await mountDashboard();
     document.getElementById('auth-loading').remove();
     renderAccount(user);
@@ -353,7 +350,7 @@ async function bootDashboard() {
         button.disabled = true;
         try {
             const token = localStorage.getItem('aitogy_access_token');
-            const response = await fetch('/api/audit-events/export.csv', {headers: token ? {Authorization: `Bearer ${token}`} : {}});
+            const response = await backend.exportAudit(token);
             if (!response.ok) throw new Error(`Xuất nhật ký thất bại (${response.status})`);
             const blob = await response.blob();
             const link = document.createElement('a');

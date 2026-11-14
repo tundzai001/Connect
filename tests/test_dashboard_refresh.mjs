@@ -1,3 +1,4 @@
+import {createBackend} from '../aitogy.click/frontend/js/dashboard/api.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
@@ -15,7 +16,8 @@ test('older refresh responses cannot overwrite a newer filter result', async () 
         api: path => path.startsWith('/api/devices') ? new Promise(resolve => pending.push(resolve)) : Promise.resolve({mqtt: true}),
         renderDevices: () => { rendered++; }, refreshOpenHealth: async () => {},
     };
-    const prefix = 'const {api, state, $, renderDevices, refreshOpenHealth} = globalThis.refreshHarness;';
+    globalThis.refreshHarness.backend = createBackend(globalThis.refreshHarness.api);
+    const prefix = 'const {api, backend, state, $, renderDevices, refreshOpenHealth} = globalThis.refreshHarness;';
     const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);
     const first = refresh();
     state.query = 'new';
@@ -40,7 +42,8 @@ test('refresh reports device API errors and preserves selected filters', async (
         api: async path => { if (path.startsWith('/api/devices')) { requested = path; throw new Error('network down'); } return {mqtt: true}; },
         showDeviceError: error => { shown = error.message; },
     };
-    const prefix = 'const {api, state, $, showDeviceError} = globalThis.refreshHarness;';
+    globalThis.refreshHarness.backend = createBackend(globalThis.refreshHarness.api);
+    const prefix = 'const {api, backend, state, $, showDeviceError} = globalThis.refreshHarness;';
     const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);
     await refresh();
     assert.equal(requested, '/api/devices?q=pi+one&status_filter=online&network_id=net&group_id=grp');
