@@ -235,7 +235,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn("username: str", schemas)
         self.assertIn("username: Mapped[str]", entities)
         self.assertIn('@router.post("/networks/{network_id}/users"', workspace)
-        self.assertIn('@router.get("/networks/{network_id}/invitations")', workspace)
+        self.assertIn('@router.get("/networks/{network_id}/invitations"', workspace)
         self.assertIn("inviteMode", admin_js)
         self.assertIn("payload.username", admin_js)
 

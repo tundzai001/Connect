@@ -17,6 +17,10 @@ class ApiErrorResponseTests(unittest.TestCase):
             ('/api/devices/{device_id}/health', 'get', {'404'}),
             ('/api/networks/{network_id}/members/{target_user_id}', 'delete', {'400', '403', '404'}),
             ('/api/devices/register', 'post', {'404', '409', '410'}),
+            ('/api/networks', 'post', {'400'}),
+            ('/api/networks/{network_id}/groups', 'post', {'400', '401', '403', '404'}),
+            ('/api/networks/{network_id}/invitations', 'get', {'401', '403', '404'}),
+            ('/api/invitations/{invitation_id}/accept', 'post', {'401', '404', '410'}),
         ]:
             self.assertLessEqual(expected, paths[path][method]['responses'].keys(), path)
         response = paths['/api/commands/{command_id}']['get']['responses']['200']
