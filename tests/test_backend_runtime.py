@@ -148,7 +148,7 @@ class AgentTelemetryTests(unittest.TestCase):
                     mqtt = SimpleNamespace(connected=True, publish_command=AsyncMock())
                     registry = SimpleNamespace(disconnect=AsyncMock())
                     hub = SimpleNamespace(close_device=AsyncMock())
-                    revoke = load_runtime_function("revoke_device_sessions", {
+                    revoke = partial(load_runtime_function("_revoke_device_sessions", {
                         "utc_now": lambda: datetime.now(timezone.utc), "timedelta": timedelta,
                         "secrets": SimpleNamespace(token_urlsafe=lambda size: "nonce"),
                         "settings": Mock(), "sign_command": Mock(return_value="signature"),
@@ -157,7 +157,7 @@ class AgentTelemetryTests(unittest.TestCase):
                         "RemoteSession": SimpleNamespace(device_id=Mock(), revoked_at=Mock()),
                         "select": Mock(), "mqtt_control": mqtt, "registry": registry,
                         "signal_hub": hub,
-                    })
+                    }), self.database, Mock(), mqtt, registry, hub)
                     await revoke("pi-office", "permissions changed", revoke_agent=revoke_agent)
                     self.assertIsNotNone(remote_session.revoked_at)
                     hub.close_device.assert_awaited_once()

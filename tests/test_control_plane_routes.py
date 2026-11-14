@@ -30,8 +30,9 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.mqtt = SimpleNamespace(connected=False)
         settings = Settings(_env_file=None, auth_enabled=False)
         with patch('backend.control_plane.main.Database', return_value=self.database), \
-             patch('backend.control_plane.main.MqttControl', return_value=self.mqtt):
+             patch('backend.control_plane.main.MqttControl', return_value=self.mqtt) as mqtt_factory:
             self.app = create_app(settings)
+        self.mqtt_state = mqtt_factory.call_args.args[2]
         self.routes = {route.name: route.endpoint for route in self.app.routes if hasattr(route, 'endpoint')}
 
     def device(self, **changes):
@@ -489,3 +490,102 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([call.args[1]['type'] for call in send.await_args_list], ['tunnel_open', 'tunnel_close'])
         websocket.send_json.assert_not_awaited()
         self.assertIsNotNone(grant.revoked_at)
+
+    async def test_broker_reconnect_resets_presence_without_claiming_agents_connected(self):
+        websocket_device = self.device(websocket_connected=True)
+        mqtt_only = self.device(id='pi-2', websocket_connected=False)
+        unprovisioned = self.device(id='pi-3', provisioned=False, websocket_connected=False)
+        self.session.scalars.return_value = SimpleNamespace(all=lambda: [websocket_device, mqtt_only, unprovisioned])
+        await self.mqtt_state(True)
+        self.assertEqual((websocket_device.status, websocket_device.transport), ('online', 'websocket'))
+        self.assertEqual((mqtt_only.status, mqtt_only.transport), ('offline', 'none'))
+        self.assertEqual(unprovisioned.status, 'unprovisioned')
+        self.assertFalse(websocket_device.mqtt_connected)
+        self.session.commit.assert_awaited_once()
+
+    async def test_command_delivery_preserves_id_and_uses_available_transport(self):
+        from backend.control_plane.entities import Command, Device
+        from backend.control_plane.main import _deliver_command
+        now = datetime.now(timezone.utc)
+        command = SimpleNamespace(id='cmd', device_id='pi', command_type='ping', payload={},
+                                  issued_at=now, expires_at=now + timedelta(minutes=1),
+                                  status='queued', transport='none')
+        device = self.device(mqtt_connected=True)
+        async def lookup(model, key, **kwargs):
+            return command if model is Command else device if model is Device else None
+        self.session.get.side_effect = lookup
+        self.session.execute = AsyncMock()
+        mqtt = SimpleNamespace(publish_command=AsyncMock(return_value=True))
+        registry = SimpleNamespace(send=AsyncMock(return_value=False))
+        with patch('backend.control_plane.main.derive_device_command_key', return_value='key'), \
+             patch('backend.control_plane.main.sign_command', return_value='signed'):
+            result = await _deliver_command(self.database, Settings(_env_file=None), mqtt, registry, 'cmd')
+        self.assertEqual(result['command_id'], 'cmd')
+        envelope = mqtt.publish_command.await_args.args[1]
+        self.assertEqual((envelope['command_id'], envelope['signature']), ('cmd', 'signed'))
+        registry.send.assert_not_awaited()
+        self.session.commit.assert_awaited_once()
+        command.status = 'completed'
+        mqtt.publish_command.reset_mock()
+        result = await _deliver_command(self.database, Settings(_env_file=None), mqtt, registry, 'cmd')
+        self.assertEqual(result['status'], 'completed')
+        mqtt.publish_command.assert_not_awaited()
+
+    def test_production_requires_auth_and_bootstrap_credentials(self):
+        from backend.control_plane.main import _validate_production_settings
+        settings = Settings(_env_file=None, environment='development', auth_enabled=False)
+        _validate_production_settings(settings)
+        settings.environment = 'production'
+        with self.assertRaisesRegex(RuntimeError, 'AUTH_ENABLED'):
+            _validate_production_settings(settings)
+        settings.auth_enabled = True
+        with self.assertRaisesRegex(RuntimeError, 'JWT_SECRET'):
+            _validate_production_settings(settings)
+        settings.jwt_secret = 'non-default-secret'
+        with self.assertRaisesRegex(RuntimeError, 'BOOTSTRAP_ADMIN_PASSWORD'):
+            _validate_production_settings(settings)
+        settings.bootstrap_admin_password = 'test-password'
+        _validate_production_settings(settings)
+
+    async def test_agent_result_acknowledges_current_rename_without_losing_inventory(self):
+        from backend.control_plane.entities import Command, Device
+        from backend.control_plane.main import _record_agent_message
+        now = datetime.now(timezone.utc)
+        command = SimpleNamespace(device_id='pi', status='sent', command_type='device.rename',
+                                  payload={'name': 'New name'}, issued_at=now)
+        device = self.device(name='Old name', hostname='pi', device_token_hash='a' * 64,
+                             websocket_connected=False)
+        async def lookup(model, key, **kwargs):
+            return command if model is Command else device if model is Device else None
+        self.session.get.side_effect = lookup
+        self.session.scalar.return_value = None
+        signal_hub = SimpleNamespace(broadcast=AsyncMock())
+        settings = Settings(_env_file=None)
+        await _record_agent_message(self.database, settings, signal_hub, 'pi',
+                                    {'type': 'result', 'command_id': 'cmd', 'payload': {'ok': True}}, 'websocket')
+        self.assertEqual((command.status, device.name), ('completed', 'New name'))
+        self.assertEqual(device.inventory, {'system_info': {'cpu': 'x'}})
+        self.session.commit.assert_awaited_once()
+        command.status = 'sent'
+        self.session.scalar.return_value = 'newer-command'
+        device.name = 'Newer name'
+        await _record_agent_message(self.database, settings, signal_hub, 'pi',
+                                    {'type': 'result', 'command_id': 'cmd', 'payload': {'ok': True}}, 'websocket')
+        self.assertEqual(device.name, 'Newer name')
+
+    async def test_agent_heartbeat_merges_inventory_only_for_authenticated_agent(self):
+        from backend.control_plane.main import _record_agent_message
+        device = self.device(name='Old name', hostname='pi', device_token_hash='a' * 64,
+                             websocket_connected=False)
+        self.session.get.return_value = device
+        signal_hub = SimpleNamespace(broadcast=AsyncMock())
+        await _record_agent_message(self.database, Settings(_env_file=None), signal_hub, 'pi',
+                                    {'type': 'heartbeat', 'payload': {'name': 'New name', 'token_fingerprint': 'a' * 16}}, 'mqtt')
+        self.assertEqual((device.name, device.status, device.transport), ('New name', 'online', 'mqtt'))
+        self.assertEqual(device.inventory['system_info'], {'cpu': 'x'})
+        self.assertEqual(device.inventory['name'], 'New name')
+        self.session.commit.assert_awaited_once()
+        await _record_agent_message(self.database, Settings(_env_file=None), signal_hub, 'pi',
+                                    {'type': 'heartbeat', 'payload': {'name': 'Spoofed', 'provisioned': False,
+                                                                      'token_fingerprint': 'b' * 16}}, 'mqtt')
+        self.assertEqual((device.name, device.provisioned), ('New name', True))
