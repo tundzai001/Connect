@@ -189,7 +189,7 @@ CREATE INDEX IF NOT EXISTS ix_remote_sessions_device_active
     ON remote_sessions(device_id, expires_at);
 
 UPDATE alembic_version SET version_num = '0006_base_permissions'
-WHERE version_num IN ('0001_initial', '0002_device_features', '0003_workspace', '0004_remote_sessions')
+WHERE version_num IN ('0001_initial', '0002_device_features', '0003_workspace', '0004_remote_sessions', '0005_usernames')
   AND (SELECT COUNT(*) FROM alembic_version) = 1;
 INSERT INTO alembic_version(version_num)
 SELECT '0006_base_permissions' WHERE NOT EXISTS (SELECT 1 FROM alembic_version);
