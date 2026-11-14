@@ -1,8 +1,8 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,6 +62,15 @@ class Settings(BaseSettings):
         populate_by_name=True,
         extra="ignore",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_backend_host(cls, values: Any) -> Any:
+        if isinstance(values, dict) and "backend_host" in {k.lower(): k for k in values}:
+            keys = {k.lower(): k for k in values}
+            if "host" not in keys:
+                values["host"] = values[keys["backend_host"]]
+        return values
 
     @field_validator("database_url")
     @classmethod

@@ -25,6 +25,19 @@ class PollingAccessLogFilter(logging.Filter):
         )
 
 
+class UvicornWebsocketFilter(logging.Filter):
+    """Filter out routine connection open/closed messages from WebSocket clients."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        if record.levelname == "ERROR" and "data transfer failed" in message:
+            return False
+        return not (
+            record.levelno <= logging.INFO
+            and message in {"connection open", "connection closed"}
+        )
+
+
 def configure_file_logging(level: str = "info") -> None:
     log_dir = Path(__file__).resolve().parents[2] / "logs"
     log_dir.mkdir(exist_ok=True)
@@ -39,6 +52,7 @@ def configure_file_logging(level: str = "info") -> None:
 
 
 def run() -> None:
+    logging.getLogger("uvicorn.error").addFilter(UvicornWebsocketFilter())
     settings = get_settings()
     configure_file_logging(settings.log_level)
     log_config = deepcopy(uvicorn.config.LOGGING_CONFIG)
