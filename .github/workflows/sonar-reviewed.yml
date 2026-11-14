@@ -1,0 +1,52 @@
+name: Apply reviewed Sonar decisions
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply individual decisions
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.parse, urllib.request
+          headers = {'Authorization': 'Basic ' + base64.b64encode((os.environ['SONAR_TOKEN'] + ':').encode()).decode()}
+          def request(endpoint, params, post=False):
+              encoded = urllib.parse.urlencode(params).encode()
+              url = 'https://sonarcloud.io/api/' + endpoint
+              req = urllib.request.Request(url if post else url + '?' + encoded.decode(), data=encoded if post else None, headers=headers)
+              with urllib.request.urlopen(req) as response:
+                  data = response.read()
+                  return json.loads(data) if data else {}
+          decisions = {
+              'AaHVdMEqZOqweJPoi9Ly': ('accept', 'The legacy beforeunload returnValue assignment is retained for browsers that require it to show the unsaved-flash warning.'),
+              'AaHVdMFJZOqweJPoi9L3': ('falsepositive', 'The catch already explains that unavailable or blocked WebGL should leave the rest of the page usable.'),
+              'AaHVdMHZZOqweJPoi9O7': ('accept', 'SQL DDL column defaults must be expressed in each column definition; a procedural constant would complicate the standalone schema.'),
+              'AaHVdMGxZOqweJPoi9OG': ('accept', 'The service lifecycle uses an async interface shared with its event-loop callers; Paho itself starts its own loop.'),
+              'AaHVdMGxZOqweJPoi9OH': ('accept', 'The service lifecycle uses an async interface shared with its event-loop callers; Paho stops its own loop.'),
+              'AaHVdMGxZOqweJPoi9OI': ('accept', 'The publish helper preserves the async transport interface used by command and signal callers.'),
+              'AaHVdMGeZOqweJPoi9Nn': ('accept', 'This app factory registers nested route handlers; the complexity score aggregates independent endpoints.'),
+              'AaHVdMG4ZOqweJPoi9OL': ('accept', 'This router factory registers nested route handlers; the complexity score aggregates independent endpoints.'),
+              'AaHVdMEbZOqweJPoi9Lq': ('accept', 'The event dispatcher is one point above the threshold because it handles independent management controls.'),
+              'AaHVdMEAZOqweJPoi9LU': ('accept', 'The function updates several independent status indicators and tolerates optional dashboard elements.'),
+              'AaHVdMH7ZOqweJPoi9PL': ('accept', 'CPU model selection is one point above the threshold and retains tested platform fallback precedence.'),
+              'AaHVdMHlZOqweJPoi9O_': ('accept', 'The Blender material helper is one point above the threshold and handles version-specific rendering APIs.'),
+          }
+          for key, (decision, reason) in decisions.items():
+              result = request('issues/search', {'issues': key, 'additionalFields': 'transitions'})
+              issues = result.get('issues', [])
+              if not issues:
+                  raise RuntimeError('Issue not found: ' + key)
+              issue = issues[0]
+              if issue.get('status') not in ('OPEN', 'CONFIRMED', 'REOPENED'):
+                  print('Already resolved:', key)
+                  continue
+              options = issue.get('transitions', [])
+              transition = decision if decision in options else ('wontfix' if decision == 'accept' and 'wontfix' in options else None)
+              if not transition:
+                  raise RuntimeError('No matching transition for ' + key + ': ' + str(options))
+              request('issues/do_transition', {'issue': key, 'transition': transition, 'comment': reason}, post=True)
+              print('Reviewed:', key, transition)
+          PY
