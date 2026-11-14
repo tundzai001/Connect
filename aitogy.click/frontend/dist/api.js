@@ -63,7 +63,7 @@ export async function api(path, options = {}) {
         window.clearTimeout(timeout);
     }
     if (response.status === 401) {
-        clearToken();
+        clearToken().catch(() => {});
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }
     if (!response.ok) {

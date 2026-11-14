@@ -71,7 +71,7 @@ import { clearToken, getToken, setToken } from './auth.js';
             if (response.ok) {
                 window.location.replace(redirect);
             } else if (response.status === 401 || response.status === 403) {
-                clearToken();
+                clearToken().catch(() => {});
             }
         }).catch(() => {});
     }

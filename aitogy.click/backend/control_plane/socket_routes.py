@@ -132,7 +132,8 @@ def _register_agent_socket_routes(app, database, registry, record_agent_message,
             for task in done:
                 task.result()
         except (WebSocketDisconnect, ValueError):
-            logger.info("Agent WebSocket disconnected: %r", device_id)
+            safe_id = "".join(ch for ch in device_id if ch.isalnum() or ch in "-_.")[:64]
+            logger.info("Agent WebSocket disconnected: %s", safe_id)
         finally:
             sender.cancel()
             receiver.cancel()

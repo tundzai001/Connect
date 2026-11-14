@@ -4,11 +4,15 @@
 export async function clearToken() {
     try {
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    } catch (_) {}
+    } catch (_) {
+        // Network errors during logout can be safely ignored
+    }
     try {
         globalThis.localStorage?.removeItem('access_token');
         globalThis.sessionStorage?.removeItem('access_token');
-    } catch (_) {}
+    } catch (_) {
+        // Browser storage access may be denied
+    }
 }
 
 export function clearAuthToken() {
@@ -21,6 +25,7 @@ export function getToken() {
     try {
         return globalThis.localStorage?.getItem('access_token') || globalThis.sessionStorage?.getItem('access_token') || null;
     } catch (_) {
+        // Browser storage access may be denied
         return null;
     }
 }
@@ -39,7 +44,9 @@ export function setToken(_token, _remember = false) {
     try {
         globalThis.localStorage?.removeItem('access_token');
         globalThis.sessionStorage?.removeItem('access_token');
-    } catch (_) {}
+    } catch (_) {
+        // Browser storage access may be denied
+    }
 }
 
 export const saveAuthSession = setToken;

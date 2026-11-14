@@ -370,7 +370,7 @@ async function bootDashboard() {
         if (!window.confirm('Bạn có chắc muốn đăng xuất khỏi Aitogy Connect?')) return;
         logoutBtn.disabled = true;
         logoutBtn.setAttribute('aria-busy', 'true');
-        clearToken();
+        clearToken().catch(() => {});
         window.location.assign('/login');
     });
     const reloadWorkspace = async () => {
