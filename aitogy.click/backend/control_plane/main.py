@@ -537,3 +537,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _register_browser_socket_routes(app, database, settings, signal_hub, mqtt_control, registry, tunnel_hub)
 
     return app
+
+
+app = create_app()
+

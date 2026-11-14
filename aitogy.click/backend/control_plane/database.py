@@ -11,6 +11,32 @@ class Base(DeclarativeBase):
     pass
 
 
+def _sync_add_missing_columns(connection) -> None:
+    if connection.dialect.name != "postgresql":
+        return
+    for table in Base.metadata.sorted_tables:
+        for col in table.columns:
+            if col.primary_key:
+                continue
+            col_type = col.type.compile(connection.dialect)
+            default_clause = ""
+            if col.server_default is not None:
+                default_clause = f" DEFAULT {col.server_default.arg}"
+            elif col.default is not None and hasattr(col.default, "arg"):
+                arg = col.default.arg
+                if isinstance(arg, bool):
+                    default_clause = f" DEFAULT {str(arg).upper()}"
+                elif isinstance(arg, (int, float)):
+                    default_clause = f" DEFAULT {arg}"
+                elif isinstance(arg, str):
+                    escaped = arg.replace("'", "''")
+                    default_clause = f" DEFAULT '{escaped}'"
+            elif col.type.__class__.__name__ == "JSONB":
+                default_clause = " DEFAULT '{}'::jsonb"
+            stmt = f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS "{col.name}" {col_type}{default_clause}'
+            connection.execute(text(stmt))
+
+
 class Database:
     def __init__(self, settings: Settings) -> None:
         self.engine: AsyncEngine = create_async_engine(
@@ -28,134 +54,7 @@ class Database:
 
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
-            await connection.execute(
-                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(128)")
-            )
-            await connection.execute(
-                text(
-                    "UPDATE users SET username = lower(trim(email)) "
-                    "WHERE username IS NULL OR username = ''"
-                )
-            )
-            await connection.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
-            await connection.execute(text("ALTER TABLE users ALTER COLUMN username SET NOT NULL"))
-            await connection.execute(
-                text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username)")
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "device_token_hash VARCHAR(128)"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "provisioned BOOLEAN NOT NULL DEFAULT FALSE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "inventory JSONB NOT NULL DEFAULT '{}'::jsonb"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "tags JSONB NOT NULL DEFAULT '{}'::jsonb"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "inventory_updated_at TIMESTAMPTZ"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS "
-                    "group_id VARCHAR(128)"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE network_members ADD COLUMN IF NOT EXISTS "
-                    "sudo_allowed BOOLEAN NOT NULL DEFAULT FALSE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
-                    "can_view_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
-                    "can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
-                    "can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE network_members ADD COLUMN IF NOT EXISTS "
-                    "can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "ALTER TABLE network_members ADD COLUMN IF NOT EXISTS "
-                    "can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
-                )
-            )
-            await connection.execute(
-                text(
-                    "DO $$ BEGIN "
-                    "IF NOT EXISTS (SELECT 1 FROM pg_constraint c "
-                    "JOIN pg_class t ON t.oid = c.conrelid "
-                    "WHERE t.relname = 'devices' AND c.contype = 'f' "
-                    "AND pg_get_constraintdef(c.oid) LIKE "
-                    "'FOREIGN KEY (group_id) REFERENCES device_groups(id)%') THEN "
-                    "ALTER TABLE devices ADD CONSTRAINT fk_devices_group_id "
-                    "FOREIGN KEY (group_id) REFERENCES device_groups(id) ON DELETE SET NULL; "
-                    "END IF; END $$"
-                )
-            )
-            await connection.execute(
-                text(
-                    "CREATE TABLE IF NOT EXISTS audit_events ("
-                    "id BIGSERIAL PRIMARY KEY, action VARCHAR(120) NOT NULL, "
-                    "actor_id VARCHAR(128) NOT NULL DEFAULT 'system', "
-                    "actor_email VARCHAR(320) NOT NULL DEFAULT 'system', "
-                    "device_id VARCHAR(128) REFERENCES devices(id) ON DELETE SET NULL, "
-                    "metadata JSONB NOT NULL DEFAULT '{}'::jsonb, "
-                    "created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
-                    ")"
-                )
-            )
-            await connection.execute(
-                text("CREATE INDEX IF NOT EXISTS ix_audit_events_created ON audit_events(created_at DESC)")
-            )
-            await connection.execute(
-                text(
-                    "CREATE TABLE IF NOT EXISTS alembic_version "
-                    "(version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
-                )
-            )
-            # ponytail: this table is a single deployment marker, so keep one
-            # row instead of maintaining a second migration mechanism here.
-            await connection.execute(text("DELETE FROM alembic_version"))
-            await connection.execute(
-                text(
-                    "INSERT INTO alembic_version(version_num) VALUES ('0006_base_permissions')"
-                )
-            )
+            await connection.run_sync(_sync_add_missing_columns)
 
     async def session(self) -> AsyncIterator[AsyncSession]:
         async with self.sessions() as session:
