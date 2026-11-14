@@ -18,21 +18,28 @@ from .entities import User
 logger = logging.getLogger("backend.control_plane.firmware")
 
 DEFAULT_TARGET = "ESP32"
+BOOTLOADER_BIN = "bootloader.bin"
+PARTITIONS_BIN = "partitions.bin"
+FIRMWARE_BIN = "firmware.bin"
+LATEST_META_FILE = "latest.json"
+INVALID_FILENAME_MSG = "invalid filename"
+FILE_NOT_FOUND_MSG = "firmware file not found"
+
 SAFE_FIRMWARE_NAMES: dict[str, str] = {
-    "bootloader.bin": "bootloader.bin",
-    "partitions.bin": "partitions.bin",
-    "firmware.bin": "firmware.bin",
+    BOOTLOADER_BIN: BOOTLOADER_BIN,
+    PARTITIONS_BIN: PARTITIONS_BIN,
+    FIRMWARE_BIN: FIRMWARE_BIN,
 }
 ALLOWED_FIRMWARE_FILES = {
-    "bootloader.bin": 0x7000,
-    "partitions.bin": 0x1000,
-    "firmware.bin": 0x140000,
+    BOOTLOADER_BIN: 0x7000,
+    PARTITIONS_BIN: 0x1000,
+    FIRMWARE_BIN: 0x140000,
 }
 
 
 def _safe_bin_path(firmware_dir: Path, filename: str) -> Path:
     if ".." in filename or "/" in filename or "\\" in filename:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_FILENAME_MSG)
     clean = Path(filename).name.lower()
     safe_name = SAFE_FIRMWARE_NAMES.get(clean)
     if not safe_name:
@@ -46,7 +53,7 @@ def _safe_bin_path(firmware_dir: Path, filename: str) -> Path:
 
 
 def _load_firmware_metadata(firmware_dir: Path, default_version: str) -> dict[str, Any]:
-    meta_file = firmware_dir / "latest.json"
+    meta_file = firmware_dir / LATEST_META_FILE
     if meta_file.exists():
         try:
             data = json.loads(meta_file.read_text(encoding="utf-8"))
@@ -64,7 +71,7 @@ def _load_firmware_metadata(firmware_dir: Path, default_version: str) -> dict[st
 
 
 def _validate_image_header(name: str, content: bytes) -> None:
-    if name == "partitions.bin" or len(content) < 24:
+    if name == PARTITIONS_BIN or len(content) < 24:
         return
     if content[0] != 0xe9 or content[12] != 0 or content[13] != 0:
         raise HTTPException(
@@ -76,7 +83,7 @@ def _validate_image_header(name: str, content: bytes) -> None:
 async def _process_upload_file(upload: UploadFile, firmware_dir: Path) -> tuple[str, dict[str, Any]]:
     raw_name = upload.filename or ""
     if ".." in raw_name or "/" in raw_name or "\\" in raw_name:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_FILENAME_MSG)
     clean_name = Path(raw_name).name.lower()
     safe_name = SAFE_FIRMWARE_NAMES.get(clean_name)
     if not safe_name:
@@ -149,14 +156,14 @@ def build_firmware_router(
     async def download_firmware_file(filename: str):
         """Download a firmware binary file from server storage."""
         if ".." in filename or "/" in filename or "\\" in filename:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_FILENAME_MSG)
         clean_name = Path(filename).name.lower()
         safe_name = SAFE_FIRMWARE_NAMES.get(clean_name)
         if not safe_name:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="firmware file not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FILE_NOT_FOUND_MSG)
         target_path = (firmware_dir / safe_name).resolve()
         if not target_path.exists() or not target_path.is_file():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="firmware file not found")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FILE_NOT_FOUND_MSG)
         return FileResponse(
             path=str(target_path),
             media_type="application/octet-stream",
@@ -196,7 +203,7 @@ def build_firmware_router(
             "is_default": False,
         }
 
-        meta_file = firmware_dir / "latest.json"
+        meta_file = firmware_dir / LATEST_META_FILE
         meta_file.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         await _record_upload_audit(add_audit, database, user, version_clean, list(saved_files.keys()))
 
