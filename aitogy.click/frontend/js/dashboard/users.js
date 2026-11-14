@@ -137,7 +137,9 @@ export function openEditUserModal(userId, name, displayName, role, sudo) {
     const sudoCheckbox = $('#editMemberSudoCheckbox');
     const error = $('#editMemberError');
     if (title) title.textContent = 'Chỉnh sửa người dùng';
-    if (target) target.textContent = `${name}${displayName ? ` · ${displayName}` : ''}`;
+    if (target) {
+        target.textContent = displayName ? `${name} · ${displayName}` : name;
+    }
     if (roleSelect) {
         roleSelect.value = role || 'viewer';
         roleSelect.dataset.memberRole = userId;

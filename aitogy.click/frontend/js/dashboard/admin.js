@@ -4,9 +4,6 @@ import {
     bindUserManagement,
     handleUserActions,
     loadUsers,
-    openEditUserModal,
-    renderMemberRow,
-    renderMembersTable,
     roleLabels,
 } from './users.js';
 import { loadGroups } from './workspace.js';
@@ -15,11 +12,13 @@ export {
     bindUserManagement,
     handleUserActions,
     loadUsers,
+    roleLabels,
+};
+export {
     openEditUserModal,
     renderMemberRow,
     renderMembersTable,
-    roleLabels,
-};
+} from './users.js';
 
 let activeProjectId = location.hash.startsWith('#projects/') ? decodeURIComponent(location.hash.slice('#projects/'.length)) : '';
 let editingProjectId = '';
@@ -275,6 +274,34 @@ export function bindInvitationMode() {
     return updatePasswordRequirements;
 }
 
+function clearInvitationInputs() {
+    ['#inviteUsername', '#inviteDisplayName', '#inviteEmail', '#invitePassword'].forEach((sel) => {
+        const input = $(sel);
+        if (input) input.value = '';
+    });
+}
+
+function getInvitationPayload(invite, updatePasswordRequirements, message) {
+    const payload = {role: $('#inviteRole').value};
+    if (invite) {
+        payload.email = $('#inviteEmail')?.value.trim() || '';
+        return payload;
+    }
+    payload.username = $('#inviteUsername')?.value.trim() || '';
+    payload.password = $('#invitePassword')?.value || '';
+    const displayName = $('#inviteDisplayName')?.value?.trim();
+    if (displayName) payload.display_name = displayName;
+    if (!updatePasswordRequirements()) {
+        if (message) {
+            message.textContent = 'Mật khẩu chưa đủ yêu cầu hiển thị.';
+            message.hidden = false;
+        }
+        $('#invitePassword')?.focus();
+        return null;
+    }
+    return payload;
+}
+
 export function bindInvitationSubmit(updatePasswordRequirements) {
     $('#inviteForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -286,30 +313,10 @@ export function bindInvitationSubmit(updatePasswordRequirements) {
         }
         try {
             const invite = $('#inviteMode')?.value === 'invite';
-            const payload = {role: $('#inviteRole').value};
-            if (invite) {
-                payload.email = $('#inviteEmail')?.value.trim() || '';
-            } else {
-                payload.username = $('#inviteUsername')?.value.trim() || '';
-                payload.password = $('#invitePassword')?.value || '';
-                const displayName = $('#inviteDisplayName')?.value?.trim();
-                if (displayName) {
-                    payload.display_name = displayName;
-                }
-                if (!updatePasswordRequirements()) {
-                    if (message) {
-                        message.textContent = 'Mật khẩu chưa đủ yêu cầu hiển thị.';
-                        message.hidden = false;
-                    }
-                    $('#invitePassword')?.focus();
-                    return;
-                }
-            }
+            const payload = getInvitationPayload(invite, updatePasswordRequirements, message);
+            if (!payload) return;
             await backend.addMember(projectId, invite, payload);
-            if ($('#inviteUsername')) $('#inviteUsername').value = '';
-            if ($('#inviteDisplayName')) $('#inviteDisplayName').value = '';
-            if ($('#inviteEmail')) $('#inviteEmail').value = '';
-            if ($('#invitePassword')) $('#invitePassword').value = '';
+            clearInvitationInputs();
             if (message) {
                 message.textContent = invite ? 'Đã tạo lời mời. Người nhận cần có tài khoản gắn với email này để chấp nhận.' : 'Đã tạo tài khoản và thêm vào dự án.';
                 message.hidden = false;
