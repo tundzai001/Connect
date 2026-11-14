@@ -29,6 +29,15 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def set_material_transparency(material, alpha):
+    if not alpha < 1.0:
+        return
+    if hasattr(material, "surface_render_method"):
+        material.surface_render_method = "BLENDED"
+    elif hasattr(material, "blend_method"):
+        material.blend_method = "BLEND"
+
+
 def make_material(
     name: str,
     base_color=(0.06, 0.42, 0.39, 1.0),
@@ -63,11 +72,7 @@ def make_material(
         if emission_color and "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (*emission_color[:3], 1.0)
             bsdf.inputs["Emission Strength"].default_value = emission_strength
-    if alpha < 1.0:
-        if hasattr(mat, "surface_render_method"):
-            mat.surface_render_method = "BLENDED"
-        elif hasattr(mat, "blend_method"):
-            mat.blend_method = "BLEND"
+    set_material_transparency(mat, alpha)
     return mat
 
 
