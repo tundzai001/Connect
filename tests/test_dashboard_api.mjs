@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const {api} = await import('../aitogy.click/frontend/js/dashboard/api.js');
+const {api} = await import('../aitogy.click/frontend/js/api.js');
 globalThis.window = {setTimeout, clearTimeout};
 globalThis.localStorage = {getItem: () => 'access-token'};
 
@@ -45,7 +45,7 @@ test('network failures show a readable message without claiming the action was n
 });
 
 test('central API client encodes identifiers and preserves request methods and bodies', async () => {
-    const {createBackend} = await import('../aitogy.click/frontend/js/dashboard/api.js');
+    const {createBackend} = await import('../aitogy.click/frontend/js/api.js');
     const calls = [];
     const client = createBackend(async (path, options) => { calls.push({path, options}); return {}; });
     await client.provisionDevice('pi/1', {name: 'Pi', request_id: 'abc'});
@@ -62,7 +62,7 @@ test('central API client encodes identifiers and preserves request methods and b
 });
 
 test('login uses JSON and does not send the dashboard token', async () => {
-    const {backend} = await import('../aitogy.click/frontend/js/dashboard/api.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
     let request;
     globalThis.fetch = async (path, options) => { request = {path, options}; return {ok: true}; };
     await backend.login('/api/auth/login', 'alice', 'password');
@@ -72,7 +72,7 @@ test('login uses JSON and does not send the dashboard token', async () => {
 });
 
 test('central API client routes dashboard operations to their contracts', async () => {
-    const {createBackend} = await import('../aitogy.click/frontend/js/dashboard/api.js');
+    const {createBackend} = await import('../aitogy.click/frontend/js/api.js');
     const calls = [];
     const client = createBackend(async (path, options) => { calls.push({path, options}); return {}; });
     const cases = [
@@ -104,7 +104,7 @@ test('central API client routes dashboard operations to their contracts', async 
 });
 
 test('public requests keep their cache and authentication behavior', async () => {
-    const {backend} = await import('../aitogy.click/frontend/js/dashboard/api.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
     const calls = [];
     globalThis.fetch = async (path, options) => { calls.push({path, options}); return {ok: true}; };
     const signal = new AbortController().signal;

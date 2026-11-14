@@ -1,4 +1,4 @@
-import { backend } from './dashboard/api.js';
+import { backend } from './api.js';
 
 (() => {
     function setTheme(theme, persist = true) {

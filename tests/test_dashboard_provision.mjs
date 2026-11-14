@@ -1,4 +1,4 @@
-import {createBackend} from '../aitogy.click/frontend/js/dashboard/api.js';
+import {createBackend} from '../aitogy.click/frontend/js/api.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
@@ -6,7 +6,7 @@ import test from 'node:test';
 const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/^try \{ await bootDashboard\(\); \} catch \(error\) \{ handleBootError\(error\); \}$/m, '');
-const apiSource = await readFile(new URL('../aitogy.click/frontend/js/dashboard/api.js', import.meta.url), 'utf8');
+const apiSource = await readFile(new URL('../aitogy.click/frontend/js/api.js', import.meta.url), 'utf8');
 const waiter = apiSource.slice(apiSource.indexOf('export async function waitForCommand')).replace('export ', '');
 let run = 0;
 

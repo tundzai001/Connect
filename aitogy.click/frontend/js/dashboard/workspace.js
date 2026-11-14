@@ -1,4 +1,4 @@
-import { backend } from './api.js';
+import { backend } from '../api.js';
 import { $, state } from './state.js';
 
 function options(select, items, emptyLabel) {

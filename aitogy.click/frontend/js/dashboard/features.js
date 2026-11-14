@@ -1,4 +1,4 @@
-import { backend } from './api.js';
+import { backend } from '../api.js';
 import { $, escapeHtml, relativeTime, state } from './state.js';
 
 function formatBytes(value) {

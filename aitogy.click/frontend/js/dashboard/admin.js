@@ -1,4 +1,4 @@
-import { backend } from './api.js';
+import { backend } from '../api.js';
 import { $, escapeHtml, state } from './state.js';
 import { loadGroups } from './workspace.js';
 

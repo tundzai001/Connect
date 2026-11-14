@@ -118,7 +118,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         view = (CLICK_ROOT / "frontend" / "js" / "dashboard" / "view.js").read_text(encoding="utf-8")
         self.assertNotIn("device.mqtt_connected ? '' : ' disabled'", devices)
         self.assertIn("waitForCommandCompletion", main)
-        self.assertIn("/api/commands/", (CLICK_ROOT / "frontend/js/dashboard/api.js").read_text())
+        self.assertIn("/api/commands/", (CLICK_ROOT / "frontend/js/api.js").read_text())
         self.assertIn("button.setAttribute('aria-busy', 'true')", main)
         self.assertIn("'aria-live': 'polite'", view)
 
@@ -214,7 +214,9 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertTrue((CLICK_ROOT / "frontend" / "dist" / "dashboard" / "shell-window.min.js").exists())
         self.assertTrue((CLICK_ROOT / "frontend" / "dist" / "dashboard" / "terminal.min.css").exists())
         built_main = (CLICK_ROOT / "frontend" / "dist" / "dashboard" / "main.min.js").read_text(encoding="utf-8")
-        self.assertIn("from './api.min.js'", built_main)
+        self.assertIn("from '../api.js'", built_main)
+        for name in ('api.js', 'api.min.js'):
+            self.assertEqual("export * from '../api.js';\n", (CLICK_ROOT / 'frontend' / 'dist' / 'dashboard' / name).read_text())
         self.assertFalse((CLICK_ROOT / "frontend" / "dist" / "dashboard" / "main.js").exists())
         self.assertTrue((CLICK_ROOT / "frontend" / "js" / "dashboard" / "management.js").exists())
         self.assertTrue((CLICK_ROOT / "frontend" / "css" / "dashboard" / "base.css").exists())

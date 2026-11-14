@@ -1,4 +1,4 @@
-import { backend } from './api.js';
+import { backend } from '../api.js';
 import { $, newSessionId, state, wsUrl } from './state.js';
 
 function writeTerminal(value) {

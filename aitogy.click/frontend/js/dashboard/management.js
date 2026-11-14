@@ -1,4 +1,4 @@
-import { backend, waitForCommand } from './api.js';
+import { backend, waitForCommand } from '../api.js';
 import { $, escapeHtml, state } from './state.js';
 import { fetchGroups } from './workspace.js';
 

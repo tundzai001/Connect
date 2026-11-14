@@ -1,1 +1,1 @@
-export * from './api.min.js';
+export * from '../api.js';

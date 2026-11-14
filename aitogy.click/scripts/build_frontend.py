@@ -91,7 +91,7 @@ def fallback_bundle() -> None:
         landing_template = template_path.read_text(encoding="utf-8")
         landing_template = re.sub(r"export\s+function\s+", "function ", landing_template)
 
-    api_source = (FRONTEND / "js" / "dashboard" / "api.js").read_text(encoding="utf-8")
+    api_source = (FRONTEND / "js" / "api.js").read_text(encoding="utf-8")
     api_source = re.sub(r"^export\s+", "", api_source, flags=re.MULTILINE)
     landing_common = ""
     common_path = FRONTEND / "js" / "landing-common.js"
@@ -158,6 +158,7 @@ def main() -> None:
         "css/tokens.css": "app-base.css",
         "css/login.css": "login.css",
         "js/login.js": "login.js",
+        "js/api.js": "api.js",
     }
     for source_name, public_name in public_files.items():
         src = FRONTEND / source_name
@@ -187,6 +188,10 @@ def main() -> None:
                         compat_shim.write_text(f"export * from './{source.stem}.min.js';\n", encoding="utf-8")
                 else:
                     shutil.copy2(source, target)
+
+    # Existing tabs can still import the former dashboard module after a deploy.
+    for name in ("api.js", "api.min.js"):
+        (DIST / "dashboard" / name).write_text("export * from '../api.js';\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import {createBackend} from '../aitogy.click/frontend/js/dashboard/api.js';
+import {createBackend} from '../aitogy.click/frontend/js/api.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';

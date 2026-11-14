@@ -1,4 +1,4 @@
-import { backend, waitForCommand } from './api.js';
+import { backend, waitForCommand } from '../api.js';
 import { bindDeviceActions, renderDevices, showDeviceError } from './devices.js';
 import { openHealth, openInventory, openTags, refreshOpenHealth, saveTags } from './features.js';
 import { openShellWindow } from './shell.js';
