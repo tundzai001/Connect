@@ -74,6 +74,33 @@ class WorkspacePermissionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(revoke.await_count, 1)
                 self.assertFalse(revoke.await_args.kwargs['revoke_agent'])
 
+    async def test_list_members_includes_display_name_and_roles(self):
+        session = MagicMock()
+        network = SimpleNamespace(id='network', owner_id='owner')
+        owner_user = SimpleNamespace(id='owner', username='owner_u', email='owner@example.com', display_name='The Owner')
+        member_record = SimpleNamespace(user_id='member1', role='member', sudo_allowed=True)
+        member_user = SimpleNamespace(id='member1', username='mem_u', email='mem@example.com', display_name='Member Person')
+
+        session.get = AsyncMock(return_value=network)
+        session.scalar = AsyncMock(return_value=SimpleNamespace(role='viewer'))
+        session.scalars = AsyncMock(side_effect=[
+            SimpleNamespace(all=lambda: [member_record]),
+            SimpleNamespace(all=lambda: [owner_user, member_user]),
+        ])
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=session)
+        context.__aexit__ = AsyncMock(return_value=False)
+        database = Mock()
+        database.sessions.return_value = context
+
+        router = build_workspace_router(database, lambda: None, Mock(), False)
+        endpoint = next(route.endpoint for route in router.routes if route.endpoint.__name__ == 'list_members')
+        result = await endpoint('network', SimpleNamespace(id='owner', role='owner'))
+        self.assertEqual(result['members'], [
+            {'user_id': 'owner', 'username': 'owner_u', 'email': 'owner@example.com', 'display_name': 'The Owner', 'role': 'owner'},
+            {'user_id': 'member1', 'username': 'mem_u', 'email': 'mem@example.com', 'display_name': 'Member Person', 'role': 'member', 'sudo_allowed': True},
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()

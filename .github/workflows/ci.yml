@@ -64,3 +64,30 @@ jobs:
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
+      - name: Report Sonar details
+        if: always()
+        run: |
+          python3 -c "
+          import urllib.request, json, os, base64
+          token = os.environ.get('SONAR_TOKEN', '')
+          if not token:
+              print('No SONAR_TOKEN')
+              exit(0)
+          auth = 'Basic ' + base64.b64encode((token + ':').encode()).decode()
+          try:
+              req = urllib.request.Request('https://sonarcloud.io/api/qualitygates/project_status?projectKey=tundzai001_Connect', headers={'Authorization': auth})
+              with urllib.request.urlopen(req) as r:
+                  res = json.loads(r.read().decode())
+                  print('QUALITY GATE STATUS:\n', json.dumps(res, indent=2))
+          except Exception as e:
+              print('ERR status:', e)
+          try:
+              req2 = urllib.request.Request('https://sonarcloud.io/api/issues/search?componentKeys=tundzai001_Connect&resolved=false&ps=100', headers={'Authorization': auth})
+              with urllib.request.urlopen(req2) as r:
+                  res2 = json.loads(r.read().decode())
+                  print('OPEN ISSUES:\n', json.dumps(res2.get('issues', []), indent=2))
+          except Exception as e:
+              print('ERR issues:', e)
+          "
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
