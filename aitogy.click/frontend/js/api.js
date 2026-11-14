@@ -32,10 +32,30 @@ function localizeError(message, status) {
     return value || 'Đã xảy ra lỗi. Vui lòng thử lại.';
 }
 
+export function getAuthToken() {
+    try {
+        const local = globalThis.localStorage ? globalThis.localStorage.getItem('aitogy_access_token') : null;
+        if (local) return local;
+        const session = globalThis.sessionStorage ? globalThis.sessionStorage.getItem('aitogy_access_token') : null;
+        return session || null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function clearAuthToken() {
+    try {
+        globalThis.localStorage?.removeItem('aitogy_access_token');
+        globalThis.localStorage?.removeItem('aitogy_user');
+        globalThis.sessionStorage?.removeItem('aitogy_access_token');
+        globalThis.sessionStorage?.removeItem('aitogy_user');
+    } catch (_) {}
+}
+
 export async function api(path, options = {}) {
     const isForm = options.body instanceof FormData || options.isFormData;
     const headers = isForm ? { ...options.headers } : { 'Content-Type': 'application/json', ...options.headers };
-    const token = localStorage.getItem('aitogy_access_token');
+    const token = getAuthToken();
     if (token) headers.Authorization = `Bearer ${token}`;
 
     // Dashboard calls stay same-origin; the server's CORS allowlist is only for approved external clients.
@@ -60,7 +80,7 @@ export async function api(path, options = {}) {
         window.clearTimeout(timeout);
     }
     if (response.status === 401) {
-        localStorage.removeItem('aitogy_access_token');
+        clearAuthToken();
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     }
     if (!response.ok) {
@@ -115,7 +135,7 @@ export function createBackend(request = api) {
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
         publicUser: () => {
-            const token = localStorage.getItem('aitogy_access_token');
+            const token = getAuthToken();
             const headers = token ? { Authorization: `Bearer ${token}` } : {};
             return fetch('/api/auth/me', { headers, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) });
         },

@@ -1,4 +1,4 @@
-import { backend } from '../api.js';
+import { backend, getAuthToken } from '../api.js';
 import { $, newSessionId, state, wsUrl } from './state.js';
 
 function writeTerminal(value) {
@@ -229,7 +229,7 @@ export async function openShell(deviceId, devices = []) {
         const config = await backend.deviceSession(deviceId);
         state.sessionId = config.session_id || newSessionId();
         state.sessionToken = config.session_token || '';
-        const token = localStorage.getItem('aitogy_access_token');
+        const token = getAuthToken();
         const query = new URLSearchParams({
             session_id: state.sessionId,
             session_token: state.sessionToken,

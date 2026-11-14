@@ -1,4 +1,4 @@
-import { backend } from './api.js';
+import { backend, clearAuthToken, getAuthToken } from './api.js';
 
 (() => {
     function setTheme(theme, persist = true) {
@@ -43,6 +43,19 @@ import { backend } from './api.js';
 
     const error = document.querySelector('#loginError');
     const button = form.querySelector('button[type="submit"]');
+
+    const rememberLabel = document.createElement('label');
+    rememberLabel.className = 'login-remember';
+    rememberLabel.setAttribute('for', 'rememberMe');
+    const rememberInput = document.createElement('input');
+    rememberInput.id = 'rememberMe';
+    rememberInput.name = 'remember';
+    rememberInput.type = 'checkbox';
+    const rememberSpan = document.createElement('span');
+    rememberSpan.textContent = 'Ghi nhớ đăng nhập';
+    rememberLabel.append(rememberInput, rememberSpan);
+    button.before(rememberLabel);
+
     const url = new URL(window.location.href);
     let redirect = '/dashboard';
     const rawNext = url.searchParams.get('next');
@@ -51,14 +64,13 @@ import { backend } from './api.js';
     else if (rawNext === '/management') redirect = '/management';
     else if (rawNext === '/shell') redirect = '/shell';
 
-    const existingToken = localStorage.getItem('aitogy_access_token');
+    const existingToken = getAuthToken();
     if (existingToken) {
         backend.publicUser().then((response) => {
             if (response.ok) {
                 window.location.replace(redirect);
             } else if (response.status === 401 || response.status === 403) {
-                localStorage.removeItem('aitogy_access_token');
-                localStorage.removeItem('aitogy_user');
+                clearAuthToken();
             }
         }).catch(() => {});
     }
@@ -85,8 +97,15 @@ import { backend } from './api.js';
             const response = await backend.login(form.action, form.elements.username.value, form.elements.password.value);
             const body = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(body.detail || body.message || 'Tên đăng nhập hoặc mật khẩu không đúng.');
-            if (body.access_token) localStorage.setItem('aitogy_access_token', body.access_token);
-            if (body.user) localStorage.setItem('aitogy_user', JSON.stringify(body.user));
+
+            const remember = Boolean(rememberInput.checked);
+            const targetStorage = remember ? globalThis.localStorage : globalThis.sessionStorage;
+            const otherStorage = remember ? globalThis.sessionStorage : globalThis.localStorage;
+            otherStorage?.removeItem('aitogy_access_token');
+            otherStorage?.removeItem('aitogy_user');
+
+            if (body.access_token) targetStorage?.setItem('aitogy_access_token', body.access_token);
+            if (body.user) targetStorage?.setItem('aitogy_user', JSON.stringify(body.user));
             window.location.assign(redirect);
         } catch (cause) {
             error.textContent = cause.message === 'Invalid credentials' ? 'Tên đăng nhập hoặc mật khẩu không đúng.' : cause.message;
