@@ -52,10 +52,10 @@
 .provision-button { border-color: var(--dash-lime); color: var(--dash-lime); }
 .provision-button:hover:not(:disabled) { background: var(--dash-lime); color: #152006; }
 .provision-button.is-disconnected { border-style: dashed; color: var(--dash-muted); }
-.table-message { height: 260px; color: var(--dash-muted) !important; text-align: center; }
+:root .device-table td.table-message { height: 260px; color: var(--dash-muted); text-align: center; }
 .table-message strong { color: var(--dash-ink); }
 .loading-spinner { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid var(--dash-line-strong); border-top-color: var(--dash-teal); border-radius: 50%; vertical-align: -2px; animation: dashboard-spin .8s linear infinite; }
-.table-message.is-error { color: var(--dash-red) !important; }
+:root .device-table td.table-message.is-error { color: var(--dash-red); }
 .table-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; padding: 13px 22px; border-top: 1px solid var(--dash-line); color: var(--dash-subtle); font: 400 11px/1.4 var(--mono); }
 .pagination { display: flex; align-items: center; gap: 5px; }
 .page-button { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid var(--dash-line); border-radius: 7px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); }
