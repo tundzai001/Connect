@@ -80,6 +80,35 @@ function closeProvision(event) {
     state.provisioningDeviceId = null;
 }
 
+async function provisionDevice(deviceId, name, button, progress) {
+    // Read the device directly: an active list filter may hide it after activation.
+    let {device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
+    if (device?.provisioned) return;
+    let operation = getProvision(deviceId);
+    if (!operation) {
+        operation = {name, requestId: globalThis.crypto.randomUUID()};
+        saveProvision(deviceId, operation); // Persist before POST, including a lost response.
+    }
+    let commandId = operation.commandId;
+    if (!commandId) {
+        button.textContent = 'Đang gửi lệnh…';
+        progress.textContent = 'Đang gửi yêu cầu thiết lập tới agent.';
+        const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/provision`, {
+            method: 'POST',
+            body: JSON.stringify({name: operation.name, request_id: operation.requestId}),
+        });
+        if (!command.command_id) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
+        commandId = command.command_id;
+        saveProvision(deviceId, {...operation, commandId});
+    }
+    button.textContent = 'Đang chờ agent…';
+    progress.textContent = 'Đã gửi yêu cầu. Đang chờ agent xác nhận, tối đa 65 giây.';
+    await waitForCommandCompletion(commandId, deviceId);
+    progress.textContent = 'Agent đã xác nhận. Đang đồng bộ trạng thái.';
+    ({device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`));
+    if (!device?.provisioned) throw new Error('Agent đã xác nhận nhưng trạng thái chưa đồng bộ. Chọn Kiểm tra lại để cập nhật.');
+}
+
 async function submitProvision(event) {
     event.preventDefault();
     const name = $('#provisionName').value.trim();
@@ -107,33 +136,7 @@ async function submitProvision(event) {
     error.classList.remove('is-warning');
     error.hidden = true;
     try {
-        // Read the device directly: an active list filter may hide it after activation.
-        let {device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`);
-        if (!device?.provisioned) {
-            let operation = getProvision(deviceId);
-            if (!operation) {
-                operation = {name, requestId: globalThis.crypto.randomUUID()};
-                saveProvision(deviceId, operation); // Persist before POST, including a lost response.
-            }
-            let commandId = operation.commandId;
-            if (!commandId) {
-                button.textContent = 'Đang gửi lệnh…';
-                progress.textContent = 'Đang gửi yêu cầu thiết lập tới agent.';
-                const command = await api(`/api/devices/${encodeURIComponent(deviceId)}/provision`, {
-                    method: 'POST',
-                    body: JSON.stringify({name: operation.name, request_id: operation.requestId}),
-                });
-                if (!command.command_id) throw new Error('Máy chủ không trả về mã lệnh. Vui lòng làm mới trạng thái agent.');
-                commandId = command.command_id;
-                saveProvision(deviceId, {...operation, commandId});
-            }
-            button.textContent = 'Đang chờ agent…';
-            progress.textContent = 'Đã gửi yêu cầu. Đang chờ agent xác nhận, tối đa 65 giây.';
-            await waitForCommandCompletion(commandId, deviceId);
-            progress.textContent = 'Agent đã xác nhận. Đang đồng bộ trạng thái.';
-            ({device} = await api(`/api/devices/${encodeURIComponent(deviceId)}`));
-            if (!device?.provisioned) throw new Error('Agent đã xác nhận nhưng trạng thái chưa đồng bộ. Chọn Kiểm tra lại để cập nhật.');
-        }
+        await provisionDevice(deviceId, name, button, progress);
         clearProvision(deviceId);
         progress.textContent = 'Thiết lập thành công.';
         completed = true;
