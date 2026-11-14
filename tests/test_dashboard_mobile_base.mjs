@@ -187,6 +187,7 @@ test('flash reports reset failure after a successful write', async () => {
         await get('baseFlash').dispatch('click');
         assert.match(get('baseError').textContent, /Đã ghi firmware, nhưng chưa khởi động lại được/);
         assert.match(get('baseError').textContent, /reset failed/);
+        assert.match(get('baseFlashStatus').textContent, /Nhấn RESET/);
         assert.equal(get('baseSend').disabled, false);
         await get('baseDisconnect').dispatch('click');
     } finally {

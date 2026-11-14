@@ -169,6 +169,7 @@ export function bindMobileBase() {
         error();
         let transport;
         let flashed = false;
+        let reset = false;
         try {
             await stopMonitor();
             $('baseFlashStatus').textContent = 'Đang tải công cụ nạp…';
@@ -191,6 +192,7 @@ export function bindMobileBase() {
             });
             flashed = true;
             await loader.after('hard_reset');
+            reset = true;
             $('baseProgress').value = 100;
             $('basePercent').textContent = '100%';
             $('baseFlashStatus').textContent = 'Nạp thành công. Đang mở lại Serial Monitor…';
@@ -200,7 +202,7 @@ export function bindMobileBase() {
             $('baseFlashStatus').textContent = flashed ? 'Đã ghi firmware. Nhấn RESET trên ESP32 để khởi động.' : 'Nạp chưa hoàn tất. Kiểm tra kết nối và thử lại.';
         } finally {
             if (transport) await transport.disconnect().catch((cause) => note(`Đóng cổng: ${cause.message}`));
-            try { await startMonitor(); if (flashed) $('baseFlashStatus').textContent = 'Đã ghi firmware. Theo dõi log để xác nhận thiết bị khởi động.'; }
+            try { await startMonitor(); if (reset) $('baseFlashStatus').textContent = 'Đã ghi firmware. Theo dõi log để xác nhận thiết bị khởi động.'; }
             catch (cause) { error(`Không mở lại được Serial Monitor: ${cause.message}`); }
             busy = false;
             update();

@@ -1,5 +1,4 @@
 .management-tabs { display: flex; align-items: center; gap: 4px; width: max-content; padding: 4px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(11, 25, 25, .72); }
-.management-tabs .nav-button { min-height: 38px; }
 .management-main { width: 100%; max-width: none; margin: 0; padding: 0; }
 .management-page { display: flex; min-height: 100vh; background: var(--dash-bg); }
 .management-sidebar { display: flex; flex: 0 0 236px; flex-direction: column; min-height: 100vh; padding: 26px 14px 18px; border-right: 1px solid var(--dash-line); background: rgba(11, 25, 25, .82); }
@@ -91,7 +90,7 @@
 .invite-form label { display: grid; gap: 8px; color: var(--dash-subtle); font: 500 10px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .invite-form input, .invite-form select { width: 100%; padding: 8px 10px; }
 .invite-form button { width: 100%; margin-top: 3px; }
-.form-message { margin: 0 20px 16px; color: var(--dash-teal); font-size: 13px; }
+.form-message { margin: 0 20px 16px; padding: 10px 12px; border: 1px solid rgba(94, 234, 212, .24); border-radius: 9px; background: rgba(94, 234, 212, .07); color: var(--dash-teal); font-size: 13px; }
 .pending-list h3 { margin: 0; padding: 16px 20px 8px; border-top: 1px solid var(--dash-line); color: var(--dash-muted); font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .member-item { display: grid; grid-template-columns: 36px minmax(150px, 1fr) minmax(250px, auto); align-items: center; gap: 12px; padding: 14px 20px; }
 .member-avatar { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--dash-line-strong); border-radius: 50%; color: var(--dash-teal); font-weight: 600; }
@@ -107,7 +106,6 @@
 .audit-page-card .audit-list { max-height: 620px; margin-bottom: 22px; }
 .inventory-notice { margin: 0 22px; padding: 12px 14px; border: 1px solid rgba(199, 230, 93, .24); border-radius: 9px; background: rgba(199, 230, 93, .07); color: var(--dash-muted); font-size: 12px; line-height: 1.55; }
 .inventory-notice strong { color: var(--dash-lime); }
-.form-message { padding: 10px 12px; border: 1px solid rgba(94, 234, 212, .24); border-radius: 9px; background: rgba(94, 234, 212, .07); }
 @media (max-width: 1040px) {
     .header-main { flex-wrap: wrap; padding-block: 12px; }
     .dashboard-nav { order: 3; width: 100%; }
