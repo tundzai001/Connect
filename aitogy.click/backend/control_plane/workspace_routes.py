@@ -568,7 +568,42 @@ def _register_pairing_routes(router, database, current_user, add_audit, auth_ena
             }
 
 
-def _register_device_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices, issue_device_credentials):
+async def _pairing_target(session, request, token_hash, device_token):
+    """Lock and validate the token and device before activating credentials."""
+    record = await session.scalar(
+        select(PairingToken)
+        .where(PairingToken.token_hash == token_hash)
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="pairing token not found")
+    if record.expires_at < utc_now():
+        raise HTTPException(status_code=410, detail="pairing token expired")
+    device = await session.get(Device, request.device_id, with_for_update=True)
+    if record.used_at is not None:
+        if (device is None or record.device_id != request.device_id or not device.provisioned
+                or device.group_id != record.group_id or device.device_token_hash != _hash_token(device_token)):
+            raise HTTPException(status_code=409, detail="pairing token already used or credentials superseded")
+        return record, device, True
+    if device is None:
+        await session.execute(insert(Device).values(
+            id=request.device_id,
+            name=_name(request.name, 160) if request.name.strip() else request.device_id,
+            group_id=record.group_id,
+        ).on_conflict_do_nothing(index_elements=[Device.id]))
+        device = await session.get(Device, request.device_id, with_for_update=True)
+    active = await session.scalar(select(Command.id).where(
+        Command.device_id == request.device_id, Command.command_type == "device.provision",
+        Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > utc_now(),
+    ).limit(1))
+    if active is not None:
+        raise HTTPException(status_code=409, detail="another activation is already in progress")
+    if device.group_id and device.group_id != record.group_id:
+        raise HTTPException(status_code=409, detail="device is already assigned to another group")
+    return record, device, False
+
+
+def _register_pairing_device_routes(router, database, revoke_devices, issue_device_credentials):
     @router.post("/devices/register", status_code=status.HTTP_201_CREATED, responses={404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 410: {"description": "Resource expired"}, 400: {"description": "Invalid request"}})
     async def register_device(request: RegisterDeviceRequest) -> dict[str, Any]:
         token_hash = _hash_token(request.pairing_token)
@@ -579,37 +614,10 @@ def _register_device_routes(router, database, current_user, add_audit, auth_enab
         )
         device_token = credentials["device_token"]
         async with database.sessions() as session:
-            record = await session.scalar(
-                select(PairingToken)
-                .where(PairingToken.token_hash == token_hash)
-                .with_for_update()
-            )
-            if record is None:
-                raise HTTPException(status_code=404, detail="pairing token not found")
-            if record.expires_at < utc_now():
-                raise HTTPException(status_code=410, detail="pairing token expired")
-            device = await session.get(Device, request.device_id, with_for_update=True)
-            if record.used_at is not None:
-                if (device is None or record.device_id != request.device_id or not device.provisioned
-                        or device.group_id != record.group_id or device.device_token_hash != _hash_token(device_token)):
-                    raise HTTPException(status_code=409, detail="pairing token already used or credentials superseded")
+            record, device, replayed = await _pairing_target(session, request, token_hash, device_token)
+            if replayed:
                 return {"device_id": device.id, "network_id": record.network_id, "group_id": record.group_id,
                         "name": device.name, "status": "registered", **credentials}
-            if device is None:
-                await session.execute(insert(Device).values(
-                    id=request.device_id,
-                    name=_name(request.name, 160) if request.name.strip() else request.device_id,
-                    group_id=record.group_id,
-                ).on_conflict_do_nothing(index_elements=[Device.id]))
-                device = await session.get(Device, request.device_id, with_for_update=True)
-            active = await session.scalar(select(Command.id).where(
-                Command.device_id == request.device_id, Command.command_type == "device.provision",
-                Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > utc_now(),
-            ).limit(1))
-            if active is not None:
-                raise HTTPException(status_code=409, detail="another activation is already in progress")
-            if device.group_id and device.group_id != record.group_id:
-                raise HTTPException(status_code=409, detail="device is already assigned to another group")
             device.group_id = record.group_id
             if request.name.strip():
                 device.name = _name(request.name, 160)
@@ -630,6 +638,9 @@ def _register_device_routes(router, database, current_user, add_audit, auth_enab
             "command_signing_key": credentials["command_signing_key"],
         }
 
+
+
+def _register_device_placement_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.put("/devices/{device_id}/placement", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def move_device(device_id: str, request: MoveDeviceRequest, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -703,6 +714,7 @@ def build_workspace_router(
     _register_invitation_routes(router, database, current_user, add_audit, auth_enabled)
     _register_membership_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
     _register_pairing_routes(router, database, current_user, add_audit, auth_enabled)
-    _register_device_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices, issue_device_credentials)
+    _register_pairing_device_routes(router, database, revoke_devices, issue_device_credentials)
+    _register_device_placement_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
 
     return router

@@ -170,3 +170,95 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         websocket.close.assert_awaited_once_with(code=1008, reason='session expired or revoked')
         self.assertIsNotNone(grant.revoked_at)
         self.session.commit.assert_awaited_once()
+
+    async def test_pairing_target_validates_replays_and_conflicts(self):
+        from backend.control_plane.workspace_routes import _hash_token, _pairing_target
+
+        now = datetime.now(timezone.utc)
+        request = SimpleNamespace(device_id='pi', name='Office')
+        record = SimpleNamespace(expires_at=now + timedelta(minutes=1), used_at=None,
+                                 device_id=None, group_id='group')
+        device = self.device(group_id='group', device_token_hash=_hash_token('token'))
+        self.session.get.return_value = device
+        self.session.scalar.side_effect = [None]
+        with self.assertRaises(HTTPException) as missing:
+            await _pairing_target(self.session, request, 'hash', 'token')
+        self.assertEqual(missing.exception.status_code, 404)
+        record.expires_at = now - timedelta(seconds=1)
+        self.session.scalar.side_effect = [record]
+        with self.assertRaises(HTTPException) as expired:
+            await _pairing_target(self.session, request, 'hash', 'token')
+        self.assertEqual(expired.exception.status_code, 410)
+        record.expires_at = now + timedelta(minutes=1)
+        record.used_at, record.device_id = now, 'pi'
+        self.session.scalar.side_effect = [record]
+        self.assertEqual(await _pairing_target(self.session, request, 'hash', 'token'), (record, device, True))
+        device.device_token_hash = _hash_token('different')
+        self.session.scalar.side_effect = [record]
+        with self.assertRaises(HTTPException) as superseded:
+            await _pairing_target(self.session, request, 'hash', 'token')
+        self.assertEqual(superseded.exception.status_code, 409)
+        record.used_at = None
+        self.session.scalar.side_effect = [record, 'active-command']
+        with self.assertRaises(HTTPException) as active:
+            await _pairing_target(self.session, request, 'hash', 'token')
+        self.assertEqual(active.exception.status_code, 409)
+        device.group_id = 'other'
+        self.session.scalar.side_effect = [record, None]
+        with self.assertRaises(HTTPException) as group:
+            await _pairing_target(self.session, request, 'hash', 'token')
+        self.assertEqual(group.exception.status_code, 409)
+        device.group_id = None
+        self.session.scalar.side_effect = [record, None]
+        self.assertEqual(await _pairing_target(self.session, request, 'hash', 'token'), (record, device, False))
+
+    async def test_browser_signaling_and_shell_reject_unavailable_agent(self):
+        from backend.control_plane.entities import Device, RemoteSession
+        from fastapi import WebSocketDisconnect
+
+        device = self.device()
+        grant = SimpleNamespace(id='s', device_id='pi', user_id=None, revoked_at=None,
+                                expires_at=datetime.now(timezone.utc) + timedelta(minutes=1))
+        async def lookup(model, key, **kwargs):
+            return device if model is Device else grant if model is RemoteSession else None
+        self.session.get.side_effect = lookup
+        self.session.scalar.return_value = grant
+        messages = [
+            {'type': 'offer', 'session_id': 'wrong'},
+            {'type': 'offer', 'session_id': 's', 'sdp': 'offer'},
+            {'type': 'shell_input', 'session_id': 'wrong'},
+            {'type': 'shell_open', 'session_id': 's'},
+            {'type': 'unknown'},
+            WebSocketDisconnect(),
+        ]
+        websocket = MagicMock(query_params={'session_id': 's', 'session_token': 'secret'},
+                              close=AsyncMock(), accept=AsyncMock(), send_json=AsyncMock(),
+                              receive_json=AsyncMock(side_effect=messages))
+        await self.routes['browser_socket'](websocket, 'pi')
+        self.assertEqual([call.args[0] for call in websocket.send_json.await_args_list], [
+            {'type': 'error', 'detail': 'invalid session id'},
+            {'type': 'error', 'detail': 'agent signaling unavailable'},
+            {'type': 'tunnel_error', 'detail': 'invalid shell session'},
+            {'type': 'tunnel_error', 'detail': 'agent tunnel unavailable'},
+            {'type': 'error', 'detail': 'unsupported websocket message'},
+        ])
+        self.assertIsNotNone(grant.revoked_at)
+        self.session.commit.assert_awaited_once()
+
+    async def test_authenticated_agent_disconnect_updates_presence(self):
+        from backend.control_plane.main import _hash_device_token
+        from fastapi import WebSocketDisconnect
+
+        device = self.device(device_token_hash=_hash_device_token('secret'), websocket_connected=False,
+                             transport='none', hostname='pi')
+        self.session.get.return_value = device
+        websocket = MagicMock(query_params={'token': 'secret'}, close=AsyncMock(), accept=AsyncMock(),
+                              send_json=AsyncMock(), receive_json=AsyncMock(side_effect=[
+                                  {'type': 'hello', 'payload': {'name': 'Renamed'}}, WebSocketDisconnect(),
+                              ]))
+        await self.routes['agent_socket'](websocket, 'pi')
+        websocket.accept.assert_awaited_once()
+        websocket.send_json.assert_awaited_once_with({'type': 'hello_ack', 'device_id': 'pi'})
+        self.assertEqual((device.name, device.status, device.transport, device.websocket_connected),
+                         ('Renamed', 'offline', 'none', False))
+        self.assertEqual(self.session.commit.await_count, 3)
