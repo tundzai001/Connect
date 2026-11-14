@@ -172,3 +172,25 @@ test('flash refuses the wrong chip without writing', async () => {
         Transport.prototype.disconnect = disconnect;
     }
 });
+
+test('flash reports reset failure after a successful write', async () => {
+    const {ESPLoader, Transport} = await import('../aitogy.click/frontend/js/vendor/esptool-js-0.7.1.js');
+    const saved = {main: ESPLoader.prototype.main, writeFlash: ESPLoader.prototype.writeFlash, after: ESPLoader.prototype.after, disconnect: Transport.prototype.disconnect};
+    ESPLoader.prototype.main = async function () { this.chip = {CHIP_NAME: 'ESP32'}; return 'ESP32'; };
+    ESPLoader.prototype.writeFlash = async () => {};
+    ESPLoader.prototype.after = async () => { throw new Error('reset failed'); };
+    Transport.prototype.disconnect = async () => {};
+    try {
+        const {get} = setup();
+        await get('baseConnect').dispatch('click');
+        await get('baseFiles').dispatch('change', {target: {files: validFiles()}});
+        await get('baseFlash').dispatch('click');
+        assert.match(get('baseError').textContent, /Đã ghi firmware, nhưng chưa khởi động lại được/);
+        assert.match(get('baseError').textContent, /reset failed/);
+        assert.equal(get('baseSend').disabled, false);
+        await get('baseDisconnect').dispatch('click');
+    } finally {
+        Object.assign(ESPLoader.prototype, {main: saved.main, writeFlash: saved.writeFlash, after: saved.after});
+        Transport.prototype.disconnect = saved.disconnect;
+    }
+});
