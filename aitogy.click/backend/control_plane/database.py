@@ -11,30 +11,33 @@ class Base(DeclarativeBase):
     pass
 
 
+def _column_default_clause(col) -> str:
+    if col.server_default is not None:
+        return f" DEFAULT {col.server_default.arg}"
+    if col.default is not None and hasattr(col.default, "arg"):
+        arg = col.default.arg
+        if isinstance(arg, bool):
+            return f" DEFAULT {str(arg).upper()}"
+        if isinstance(arg, (int, float)):
+            return f" DEFAULT {arg}"
+        if isinstance(arg, str):
+            escaped = arg.replace("'", "''")
+            return f" DEFAULT '{escaped}'"
+    if col.type.__class__.__name__ == "JSONB":
+        return " DEFAULT '{}'::jsonb"
+    return ""
+
+
 def _sync_add_missing_columns(connection) -> None:
     if connection.dialect.name != "postgresql":
         return
     for table in Base.metadata.sorted_tables:
         for col in table.columns:
-            if col.primary_key:
-                continue
-            col_type = col.type.compile(connection.dialect)
-            default_clause = ""
-            if col.server_default is not None:
-                default_clause = f" DEFAULT {col.server_default.arg}"
-            elif col.default is not None and hasattr(col.default, "arg"):
-                arg = col.default.arg
-                if isinstance(arg, bool):
-                    default_clause = f" DEFAULT {str(arg).upper()}"
-                elif isinstance(arg, (int, float)):
-                    default_clause = f" DEFAULT {arg}"
-                elif isinstance(arg, str):
-                    escaped = arg.replace("'", "''")
-                    default_clause = f" DEFAULT '{escaped}'"
-            elif col.type.__class__.__name__ == "JSONB":
-                default_clause = " DEFAULT '{}'::jsonb"
-            stmt = f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS "{col.name}" {col_type}{default_clause}'
-            connection.execute(text(stmt))
+            if not col.primary_key:
+                col_type = col.type.compile(connection.dialect)
+                default_clause = _column_default_clause(col)
+                stmt = f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS "{col.name}" {col_type}{default_clause}'
+                connection.execute(text(stmt))
 
 
 class Database:
