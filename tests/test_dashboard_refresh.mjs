@@ -28,3 +28,23 @@ test('older refresh responses cannot overwrite a newer filter result', async () 
     assert.equal(rendered, 1);
     delete globalThis.refreshHarness;
 });
+
+test('refresh reports device API errors and preserves selected filters', async () => {
+    const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
+        .replace(/^import .*;\r?\n/gm, '').replace(/^try \{ await bootDashboard\(\); \} catch \(error\) \{ handleBootError\(error\); \}$/m, '');
+    const state = {query: 'pi one', statusFilter: 'online', networkId: 'net', groupId: 'grp', page: 1, pageSize: 10};
+    const node = {setAttribute() {}, removeAttribute() {}};
+    let requested, shown;
+    globalThis.refreshHarness = {
+        state, $: selector => ['#deviceList', '#refreshButton', '#lastUpdated'].includes(selector) ? node : null,
+        api: async path => { if (path.startsWith('/api/devices')) { requested = path; throw new Error('network down'); } return {mqtt: true}; },
+        showDeviceError: error => { shown = error.message; },
+    };
+    const prefix = 'const {api, state, $, showDeviceError} = globalThis.refreshHarness;';
+    const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);
+    await refresh();
+    assert.equal(requested, '/api/devices?q=pi+one&status_filter=online&network_id=net&group_id=grp');
+    assert.equal(shown, 'network down');
+    assert.equal(node.textContent, 'Chưa đồng bộ được');
+    delete globalThis.refreshHarness;
+});

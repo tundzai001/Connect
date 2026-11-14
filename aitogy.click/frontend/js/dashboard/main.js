@@ -195,17 +195,37 @@ function renderControlHealth(health, available = true) {
     renderControlOperation(mqtt, available);
 }
 
-async function refresh() {
-    const sequence = ++refreshSequence;
-    const deviceView = Boolean($('#deviceList'));
-    const refreshButton = $('#refreshButton');
-    refreshButton?.setAttribute('aria-busy', 'true');
+function deviceFilterQuery() {
     const params = new URLSearchParams();
     if (state.query) params.set('q', state.query);
     if (state.statusFilter) params.set('status_filter', state.statusFilter);
     if (state.networkId) params.set('network_id', state.networkId);
     if (state.groupId) params.set('group_id', state.groupId);
-    const query = params.toString() ? `?${params}` : '';
+    return params.toString() ? `?${params}` : '';
+}
+
+async function renderDeviceRefresh(result) {
+    if (result.status === 'rejected') {
+        const error = result.reason instanceof Error ? result.reason : new Error('Không tải được danh sách thiết bị.');
+        if ($('#lastUpdated')) $('#lastUpdated').textContent = 'Chưa đồng bộ được';
+        showDeviceError(error);
+        return;
+    }
+    state.devices = result.value?.devices || [];
+    state.page = Math.min(state.page, Math.max(1, Math.ceil(state.devices.length / state.pageSize)));
+    const syncTime = `Đồng bộ lúc ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
+    if ($('#lastUpdated')) $('#lastUpdated').textContent = syncTime;
+    if ($('#overviewLastUpdated')) $('#overviewLastUpdated').textContent = syncTime;
+    renderDevices();
+    await refreshOpenHealth();
+}
+
+async function refresh() {
+    const sequence = ++refreshSequence;
+    const deviceView = Boolean($('#deviceList'));
+    const refreshButton = $('#refreshButton');
+    refreshButton?.setAttribute('aria-busy', 'true');
+    const query = deviceFilterQuery();
     const [devicesResult, healthResult] = await Promise.allSettled([
         deviceView ? api(`/api/devices${query}`) : Promise.resolve(null),
         api('/health/ready'),
@@ -214,20 +234,7 @@ async function refresh() {
         if (sequence !== refreshSequence) return;
         if (healthResult.status === 'fulfilled') renderControlHealth(healthResult.value, true);
         else renderControlHealth(null, false);
-        if (!deviceView) return;
-        if (devicesResult.status === 'rejected') {
-            const error = devicesResult.reason instanceof Error ? devicesResult.reason : new Error('Không tải được danh sách thiết bị.');
-            if ($('#lastUpdated')) $('#lastUpdated').textContent = 'Chưa đồng bộ được';
-            showDeviceError(error);
-            return;
-        }
-        state.devices = devicesResult.value?.devices || [];
-        state.page = Math.min(state.page, Math.max(1, Math.ceil(state.devices.length / state.pageSize)));
-        const syncTime = `Đồng bộ lúc ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
-        if ($('#lastUpdated')) $('#lastUpdated').textContent = syncTime;
-        if ($('#overviewLastUpdated')) $('#overviewLastUpdated').textContent = syncTime;
-        renderDevices();
-        await refreshOpenHealth();
+        if (deviceView) await renderDeviceRefresh(devicesResult);
     } finally {
         if (sequence === refreshSequence) refreshButton?.removeAttribute('aria-busy');
     }
