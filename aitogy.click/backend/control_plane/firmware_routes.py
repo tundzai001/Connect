@@ -7,7 +7,6 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -19,18 +18,26 @@ from .entities import User
 logger = logging.getLogger("backend.control_plane.firmware")
 
 DEFAULT_TARGET = "ESP32"
+SAFE_FIRMWARE_NAMES: dict[str, str] = {
+    "bootloader.bin": "bootloader.bin",
+    "partitions.bin": "partitions.bin",
+    "firmware.bin": "firmware.bin",
+}
 ALLOWED_FIRMWARE_FILES = {
     "bootloader.bin": 0x7000,
     "partitions.bin": 0x1000,
     "firmware.bin": 0x140000,
 }
-SAFE_FILENAME_RE = re.compile(r"^[a-zA-Z0-9_.-]+\.bin$")
 
 
 def _safe_bin_path(firmware_dir: Path, filename: str) -> Path:
-    if not SAFE_FILENAME_RE.match(filename) or ".." in filename or "/" in filename or "\\" in filename:
+    if ".." in filename or "/" in filename or "\\" in filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
-    target = (firmware_dir / filename).resolve()
+    clean = Path(filename).name.lower()
+    safe_name = SAFE_FIRMWARE_NAMES.get(clean)
+    if not safe_name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="unsupported firmware filename")
+    target = (firmware_dir / safe_name).resolve()
     try:
         target.relative_to(firmware_dir.resolve())
     except ValueError as exc:
@@ -67,31 +74,36 @@ def _validate_image_header(name: str, content: bytes) -> None:
 
 
 async def _process_upload_file(upload: UploadFile, firmware_dir: Path) -> tuple[str, dict[str, Any]]:
-    name = (upload.filename or "").strip().lower()
-    if not SAFE_FILENAME_RE.match(name):
+    raw_name = upload.filename or ""
+    if ".." in raw_name or "/" in raw_name or "\\" in raw_name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
+    clean_name = Path(raw_name).name.lower()
+    safe_name = SAFE_FIRMWARE_NAMES.get(clean_name)
+    if not safe_name:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"file {name} must have a valid .bin name",
+            detail=f"file {clean_name} must be one of: {', '.join(SAFE_FIRMWARE_NAMES)}",
         )
+
     content = await upload.read()
     if not content:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"file {name} is empty",
+            detail=f"file {safe_name} is empty",
         )
-    max_size = ALLOWED_FIRMWARE_FILES.get(name, 0x200000)
+    max_size = ALLOWED_FIRMWARE_FILES.get(safe_name, 0x200000)
     if len(content) > max_size:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"file {name} exceeds max allowed size of {max_size} bytes",
+            detail=f"file {safe_name} exceeds max allowed size of {max_size} bytes",
         )
 
-    _validate_image_header(name, content)
+    _validate_image_header(safe_name, content)
 
-    target_file = _safe_bin_path(firmware_dir, name)
+    target_file = (firmware_dir / safe_name).resolve()
     target_file.write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
-    return name, {"size": len(content), "sha256": digest}
+    return safe_name, {"size": len(content), "sha256": digest}
 
 
 async def _record_upload_audit(add_audit, database, user: Any, version: str, file_names: list[str]) -> None:
@@ -136,13 +148,19 @@ def build_firmware_router(
     @router.get("/api/firmware/download/{filename}")
     async def download_firmware_file(filename: str):
         """Download a firmware binary file from server storage."""
-        target_path = _safe_bin_path(firmware_dir, filename)
+        if ".." in filename or "/" in filename or "\\" in filename:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid filename")
+        clean_name = Path(filename).name.lower()
+        safe_name = SAFE_FIRMWARE_NAMES.get(clean_name)
+        if not safe_name:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="firmware file not found")
+        target_path = (firmware_dir / safe_name).resolve()
         if not target_path.exists() or not target_path.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="firmware file not found")
         return FileResponse(
             path=str(target_path),
             media_type="application/octet-stream",
-            filename=filename,
+            filename=safe_name,
         )
 
     @router.post("/api/admin/firmware/upload", status_code=status.HTTP_200_OK)
