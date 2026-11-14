@@ -38,7 +38,7 @@
     padding: 24px;
 }
 .terminal-overlay[hidden] {
-    display: none !important;
+    display: none;
 }
 .terminal-overlay-card {
     display: flex;

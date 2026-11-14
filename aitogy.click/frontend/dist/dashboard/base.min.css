@@ -177,7 +177,7 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 
 .dashboard-main { min-height: calc(100vh - 72px); padding: 30px 0 64px; }
 .dashboard-view { display: grid; gap: 20px; }
-.dashboard-view[hidden] { display: none !important; }
+.dashboard-view[hidden] { display: none; }
 
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
 .page-kicker, .dialog-kicker { margin: 0 0 9px; color: var(--dash-teal); font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
