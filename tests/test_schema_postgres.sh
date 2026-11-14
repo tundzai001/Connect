@@ -7,8 +7,8 @@ for state in empty old current future; do
     db="schema_${state}_connect_test"
     createdb "$db"
     case "$state" in
-        old) revision=0004_remote_sessions ;;
-        current) revision=0005_usernames ;;
+        old) revision=0005_usernames ;;
+        current) revision=0006_base_permissions ;;
         future) revision=9999_future ;;
         *) revision= ;;
     esac
@@ -18,7 +18,7 @@ for state in empty old current future; do
     fi
     for iteration in 1 2; do
         psql -X -v ON_ERROR_STOP=1 -d "$db" -f aitogy.click/backend/sql/002_schema.sql >/dev/null
-        expected=0005_usernames
+        expected=0006_base_permissions
         [[ "$state" == future ]] && expected=9999_future
         actual=$(psql -X -At -d "$db" -c 'SELECT version_num FROM alembic_version')
         [[ "$actual" == "$expected" ]] || { echo "Unexpected revision for $state: $actual"; exit 1; }

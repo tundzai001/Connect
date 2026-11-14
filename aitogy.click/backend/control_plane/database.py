@@ -86,6 +86,36 @@ class Database:
             )
             await connection.execute(
                 text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                    "can_view_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
+                )
+            )
+            await connection.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                    "can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE"
+                )
+            )
+            await connection.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                    "can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
+                )
+            )
+            await connection.execute(
+                text(
+                    "ALTER TABLE network_members ADD COLUMN IF NOT EXISTS "
+                    "can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE"
+                )
+            )
+            await connection.execute(
+                text(
+                    "ALTER TABLE network_members ADD COLUMN IF NOT EXISTS "
+                    "can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE"
+                )
+            )
+            await connection.execute(
+                text(
                     "DO $$ BEGIN "
                     "IF NOT EXISTS (SELECT 1 FROM pg_constraint c "
                     "JOIN pg_class t ON t.oid = c.conrelid "
@@ -123,7 +153,7 @@ class Database:
             await connection.execute(text("DELETE FROM alembic_version"))
             await connection.execute(
                 text(
-                    "INSERT INTO alembic_version(version_num) VALUES ('0005_usernames')"
+                    "INSERT INTO alembic_version(version_num) VALUES ('0006_base_permissions')"
                 )
             )
 

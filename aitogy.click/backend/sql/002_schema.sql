@@ -21,6 +21,10 @@ ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
 ALTER TABLE users ALTER COLUMN username SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users(username);
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_view_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE;
+
 CREATE TABLE IF NOT EXISTS devices (
     id VARCHAR(128) PRIMARY KEY,
     name VARCHAR(160) NOT NULL DEFAULT '',
@@ -148,6 +152,8 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 ALTER TABLE network_members ADD COLUMN IF NOT EXISTS sudo_allowed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE network_members ADD COLUMN IF NOT EXISTS can_manage_fixed_bases BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE network_members ADD COLUMN IF NOT EXISTS can_manage_mobile_bases BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE INDEX IF NOT EXISTS ix_devices_status_last_seen
     ON devices(status, last_seen_at DESC);
@@ -182,11 +188,11 @@ CREATE TABLE IF NOT EXISTS remote_sessions (
 CREATE INDEX IF NOT EXISTS ix_remote_sessions_device_active
     ON remote_sessions(device_id, expires_at);
 
-UPDATE alembic_version SET version_num = '0005_usernames'
+UPDATE alembic_version SET version_num = '0006_base_permissions'
 WHERE version_num IN ('0001_initial', '0002_device_features', '0003_workspace', '0004_remote_sessions')
   AND (SELECT COUNT(*) FROM alembic_version) = 1;
 INSERT INTO alembic_version(version_num)
-SELECT '0005_usernames' WHERE NOT EXISTS (SELECT 1 FROM alembic_version);
+SELECT '0006_base_permissions' WHERE NOT EXISTS (SELECT 1 FROM alembic_version);
 
 SELECT current_database() AS database_name,
        current_user AS database_user,

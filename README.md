@@ -85,7 +85,7 @@ connection string in `.env` as `DATABASE_URL`.
 
 For production, set `ENVIRONMENT=production`, `AUTO_CREATE_SCHEMA=false`, and
 run the Alembic command once before `python server.py`. If you initialize
-through pgAdmin instead, the SQL script records revision `0005_usernames` for
+through pgAdmin instead, the SQL script records revision `0006_base_permissions` for
 new databases and known older revisions. It leaves unknown revisions unchanged.
 
 The backend disables Windows console Quick Edit at startup so selecting
