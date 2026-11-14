@@ -129,17 +129,7 @@ async def _record_upload_audit(add_audit, database, user: Any, version: str, fil
         logger.warning("Could not record audit log for firmware upload: %s", audit_err)
 
 
-def build_firmware_router(
-    settings: Settings,
-    current_user,
-    require_admin,
-    add_audit=None,
-    database=None,
-) -> APIRouter:
-    router = APIRouter(tags=["firmware"])
-    firmware_dir = Path(settings.firmware_dir)
-    default_version = settings.expected_agent_version or "V2.4.2"
-
+def _register_firmware_download_routes(router: APIRouter, firmware_dir: Path, default_version: str) -> None:
     @router.get("/api/firmware/latest")
     async def get_latest_firmware() -> dict[str, Any]:
         """Return the latest firmware version and file metadata stored on the server."""
@@ -170,6 +160,16 @@ def build_firmware_router(
             filename=safe_name,
         )
 
+
+def _register_firmware_upload_routes(
+    router: APIRouter,
+    firmware_dir: Path,
+    default_version: str,
+    current_user,
+    require_admin,
+    add_audit=None,
+    database=None,
+) -> None:
     @router.post("/api/admin/firmware/upload", status_code=status.HTTP_200_OK)
     async def upload_firmware(
         version: str = Form(...),
@@ -213,4 +213,20 @@ def build_firmware_router(
             "firmware": metadata,
         }
 
+
+def build_firmware_router(
+    settings: Settings,
+    current_user,
+    require_admin,
+    add_audit=None,
+    database=None,
+) -> APIRouter:
+    router = APIRouter(tags=["firmware"])
+    firmware_dir = Path(settings.firmware_dir)
+    default_version = settings.expected_agent_version or "V2.4.2"
+
+    _register_firmware_download_routes(router, firmware_dir, default_version)
+    _register_firmware_upload_routes(
+        router, firmware_dir, default_version, current_user, require_admin, add_audit, database
+    )
     return router
