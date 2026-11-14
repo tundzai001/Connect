@@ -30,12 +30,11 @@ def clear_scene():
 
 
 def set_material_transparency(material, alpha):
-    if not alpha < 1.0:
-        return
-    if hasattr(material, "surface_render_method"):
-        material.surface_render_method = "BLENDED"
-    elif hasattr(material, "blend_method"):
-        material.blend_method = "BLEND"
+    if alpha < 1.0:
+        if hasattr(material, "surface_render_method"):
+            material.surface_render_method = "BLENDED"
+        elif hasattr(material, "blend_method"):
+            material.blend_method = "BLEND"
 
 
 def make_material(
