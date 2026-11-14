@@ -194,3 +194,14 @@ test('flash reports reset failure after a successful write', async () => {
         Transport.prototype.disconnect = saved.disconnect;
     }
 });
+
+test('unplugging the active USB port disables serial commands', async () => {
+    const {get, port, serial} = setup();
+    await get('baseConnect').dispatch('click');
+    serial.disconnect({target: {}});
+    assert.equal(get('baseSend').disabled, false);
+    serial.disconnect({target: port});
+    assert.equal(get('baseSend').disabled, true);
+    assert.match(get('baseTerminal').textContent, /Cáp USB đã bị ngắt/);
+    await get('baseDisconnect').dispatch('click');
+});
