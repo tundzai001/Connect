@@ -763,36 +763,7 @@ class Agent:
         self.command_key_path = self.state_dir / "command.key"
         self.credentials_path = self.state_dir / "credentials.json"
         self._state = self._load_state()
-        if self.credentials_path.exists():
-            try:
-                credentials = json.loads(self.credentials_path.read_text(encoding="utf-8"))
-                required = ("device_id", "name", "device_token", "command_signing_key")
-                if not isinstance(credentials, dict) or any(not isinstance(credentials.get(key), str) for key in required):
-                    raise ValueError("invalid credential bundle")
-                if bool(credentials["device_token"]) != bool(credentials["command_signing_key"]):
-                    raise ValueError("incomplete credential bundle")
-                if not credentials["device_id"] or not isinstance(credentials.get("provisioned"), bool):
-                    raise ValueError("invalid credential identity or state")
-                if credentials["provisioned"] != bool(credentials["device_token"]):
-                    raise ValueError("credential state does not match keys")
-                configured_id = os.getenv("AITOGY_DEVICE_ID")
-                if configured_id and configured_id != credentials["device_id"]:
-                    raise ValueError("configured device identity differs from credentials")
-            except (OSError, ValueError, TypeError) as error:
-                raise RuntimeError("Credential bundle cannot be read safely; refusing legacy fallback") from error
-            self.device_id = credentials["device_id"]
-            self.device_name = credentials["name"]
-            self.device_token = credentials["device_token"]
-            self.command_signing_key = credentials["command_signing_key"]
-            self.provisioned = bool(self.device_token and self.command_signing_key)
-        else:
-            self.device_id = os.getenv("AITOGY_DEVICE_ID") or self._state.get("device_id") or _default_device_id()
-            self.device_name = str(self._state.get("name") or "").strip()
-            self.device_token = _read_text(str(self.token_path), 4096) or str(self._state.get("device_token") or "").strip()
-            self.command_signing_key = _read_text(str(self.command_key_path), 4096) or str(self._state.get("command_signing_key") or "").strip()
-            self.provisioned = bool(self.device_token and self.command_signing_key)
-            if self.provisioned:
-                self._save_state()
+        self._restore_credentials()
         self.topic_prefix = os.getenv("AITOGY_MQTT_TOPIC_PREFIX", "aitogy/devices")
         self.mqtt_connected = False
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -841,6 +812,42 @@ class Agent:
         if _env_bool("AITOGY_MQTT_TLS", False):
             self._mqtt.tls_set(ca_certs=os.getenv("AITOGY_MQTT_CA_FILE") or None)
 
+    def _read_credential_bundle(self) -> dict:
+        try:
+            credentials = json.loads(self.credentials_path.read_text(encoding="utf-8"))
+            required = ("device_id", "name", "device_token", "command_signing_key")
+            if not isinstance(credentials, dict) or any(not isinstance(credentials.get(key), str) for key in required):
+                raise ValueError("invalid credential bundle")
+            if bool(credentials["device_token"]) != bool(credentials["command_signing_key"]):
+                raise ValueError("incomplete credential bundle")
+            if not credentials["device_id"] or not isinstance(credentials.get("provisioned"), bool):
+                raise ValueError("invalid credential identity or state")
+            if credentials["provisioned"] != bool(credentials["device_token"]):
+                raise ValueError("credential state does not match keys")
+            configured_id = os.getenv("AITOGY_DEVICE_ID")
+            if configured_id and configured_id != credentials["device_id"]:
+                raise ValueError("configured device identity differs from credentials")
+            return credentials
+        except (OSError, ValueError, TypeError) as error:
+            raise RuntimeError("Credential bundle cannot be read safely; refusing legacy fallback") from error
+
+    def _restore_credentials(self) -> None:
+        if self.credentials_path.exists():
+            credentials = self._read_credential_bundle()
+            self.device_id = credentials["device_id"]
+            self.device_name = credentials["name"]
+            self.device_token = credentials["device_token"]
+            self.command_signing_key = credentials["command_signing_key"]
+            self.provisioned = bool(self.device_token and self.command_signing_key)
+            return
+        self.device_id = os.getenv("AITOGY_DEVICE_ID") or self._state.get("device_id") or _default_device_id()
+        self.device_name = str(self._state.get("name") or "").strip()
+        self.device_token = _read_text(str(self.token_path), 4096) or str(self._state.get("device_token") or "").strip()
+        self.command_signing_key = _read_text(str(self.command_key_path), 4096) or str(self._state.get("command_signing_key") or "").strip()
+        self.provisioned = bool(self.device_token and self.command_signing_key)
+        if self.provisioned:
+            self._save_state()
+
     def _load_state(self) -> dict:
         try:
             loaded = json.loads(self.state_path.read_text(encoding="utf-8"))
@@ -872,42 +879,19 @@ class Agent:
             return configured
         return _read_text(str(self.state_dir / "pairing.token"), 512)
 
-    def _pair_with_control_plane(self) -> bool:
-        pairing_token = self._pairing_token()
-        if not pairing_token:
-            return False
-        control_url = os.getenv("AITOGY_CONTROL_URL", DEFAULT_CONTROL_URL).rstrip("/")
-        body = json.dumps(
-            {
-                "pairing_token": pairing_token,
-                "device_id": self.device_id,
-                "name": os.getenv("AITOGY_DEVICE_NAME", "").strip() or socket.gethostname(),
-            }
-        ).encode("utf-8")
-        request = Request(
-            f"{control_url}/api/devices/register",
-            data=body,
-            headers={"Content-Type": "application/json", "User-Agent": "aitogy-agent"},
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=20) as response:
-                result = json.loads(response.read().decode("utf-8"))
-        except HTTPError as error:
-            self._pairing_rejected = error.code in {400, 401, 403, 404, 410}
-            if error.code == 409:
-                try:
-                    detail = json.loads(error.read(2048)).get("detail")
-                except (OSError, ValueError, AttributeError):
-                    detail = None
-                self._pairing_rejected = detail != "another activation is already in progress"
-            error.close()
-            logger.warning("Pairing rejected (HTTP %s); %s", error.code,
-                "create a new pairing token" if self._pairing_rejected else "request will be retried")
-            return False
-        except Exception as error:  # pragma: no cover - network dependent
-            logger.warning("Pairing request failed: %s", error)
-            return False
+    def _handle_pairing_rejection(self, error: HTTPError) -> None:
+        self._pairing_rejected = error.code in {400, 401, 403, 404, 410}
+        if error.code == 409:
+            try:
+                detail = json.loads(error.read(2048)).get("detail")
+            except (OSError, ValueError, AttributeError):
+                detail = None
+            self._pairing_rejected = detail != "another activation is already in progress"
+        error.close()
+        logger.warning("Pairing rejected (HTTP %s); %s", error.code,
+            "create a new pairing token" if self._pairing_rejected else "request will be retried")
+
+    def _accept_pairing_response(self, result) -> bool:
         if not isinstance(result, dict):
             logger.warning("Invalid pairing response")
             return False
@@ -936,6 +920,35 @@ class Agent:
             logger.warning("Could not remove consumed pairing token file")
         logger.info("Agent paired as %s", self.device_name)
         return True
+
+    def _pair_with_control_plane(self) -> bool:
+        pairing_token = self._pairing_token()
+        if not pairing_token:
+            return False
+        control_url = os.getenv("AITOGY_CONTROL_URL", DEFAULT_CONTROL_URL).rstrip("/")
+        body = json.dumps(
+            {
+                "pairing_token": pairing_token,
+                "device_id": self.device_id,
+                "name": os.getenv("AITOGY_DEVICE_NAME", "").strip() or socket.gethostname(),
+            }
+        ).encode("utf-8")
+        request = Request(
+            f"{control_url}/api/devices/register",
+            data=body,
+            headers={"Content-Type": "application/json", "User-Agent": "aitogy-agent"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=20) as response:
+                result = json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            self._handle_pairing_rejection(error)
+            return False
+        except Exception as error:  # pragma: no cover - network dependent
+            logger.warning("Pairing request failed: %s", error)
+            return False
+        return self._accept_pairing_response(result)
 
     async def _pairing_loop(self) -> None:
         while not self._stop.is_set() and not self.provisioned:
@@ -1273,6 +1286,72 @@ class Agent:
                     await self._transmit_command_result(command_id,
                         {"ok": False, "error": "command storage unavailable"}, transport)
 
+    async def _recover_interrupted_command(self, command_type: str, payload: dict) -> dict:
+        if (command_type in {COMMAND_PROVISION, "provision_device"} and self.provisioned
+                and self.device_token == payload.get("device_token")
+                and self.command_signing_key == payload.get("command_signing_key")):
+            return {"ok": True, "name": self.device_name, "provisioned": True}
+        if command_type == COMMAND_RENAME and self.device_name == payload.get("name"):
+            return {"ok": True, "name": self.device_name}
+        if command_type == COMMAND_REVOKE:
+            await self._revoke_local_credentials()
+            return {"ok": True, "revoked": True}
+        return {"ok": False, "error": "previous execution interrupted; result is unknown"}
+
+    async def _send_seen_command_result(self, command_id: str, command_type: str, payload: dict, transport: str) -> None:
+        result = self._journal.result(command_id)
+        if result is None:
+            result = await self._recover_interrupted_command(command_type, payload)
+        if result.get("ok") and command_type in {COMMAND_RENAME, COMMAND_PROVISION, "provision_device"} and self._journal.result(command_id) is None:
+            self._save_state()  # Confirm an interrupted generation before ACK.
+        await self._send_command_result(command_id, result, transport)
+
+    async def _apply_provision_command(self, payload: dict) -> dict:
+        name = str(payload.get("name") or "").strip()
+        token = str(payload.get("device_token") or payload.get("token") or "").strip()
+        command_signing_key = str(payload.get("command_signing_key") or "").strip()
+        if not name or len(token) < 32 or not command_signing_key:
+            return {"ok": False, "error": "name, device token and command key are required"}
+        self.device_name = name[:160]
+        self.device_token = token
+        self.command_signing_key = command_signing_key
+        self.provisioned = True
+        self._save_state()
+        await self._restart_websocket()
+        return {"ok": True, "name": self.device_name, "provisioned": True}
+
+    def _apply_rename_command(self, payload: dict) -> dict:
+        name = str(payload.get("name") or "").strip()
+        if not self.provisioned or not name:
+            return {"ok": False, "error": "device is not provisioned"}
+        self.device_name = name[:160]
+        self._save_state()
+        return {"ok": True, "name": self.device_name}
+
+    async def _apply_command(self, command_type: str, payload: dict, transport: str) -> dict:
+        previous_state = (self.device_name, self.device_token, self.command_signing_key, self.provisioned)
+        try:
+            if command_type in {COMMAND_PROVISION, "provision_device"}:
+                return await self._apply_provision_command(payload)
+            if command_type == COMMAND_RENAME:
+                return self._apply_rename_command(payload)
+            if command_type in {"agent.info", "system.info"}:
+                return {"ok": True, **self._inventory()}
+            if command_type == "webrtc.signal":
+                await self._handle_signal(payload, transport)
+                return {"ok": True}
+            if command_type == "ping":
+                return {"ok": True, "pong": int(time.time())}
+            return {"ok": False, "error": "unsupported command"}
+        except AtomicCommitUncertain:
+            # Keep the visible generation and the pending intent; never cache a
+            # false failure after the filesystem's publication point.
+            raise
+        except OSError:
+            self.device_name, self.device_token, self.command_signing_key, self.provisioned = previous_state
+            logger.exception("Could not persist agent command state")
+            return {"ok": False, "error": "could not persist agent state; check disk space and permissions"}
+
     async def _execute_command(self, message: dict, transport: str) -> None:
         command_type = str(message.get("command_type") or "")
         payload = message.get("payload") or {}
@@ -1288,92 +1367,43 @@ class Agent:
         if not command_id:
             return
         if self._journal.seen(command_id):
-            result = self._journal.result(command_id)
-            if result is None:
-                if (command_type in {COMMAND_PROVISION, "provision_device"} and self.provisioned
-                        and self.device_token == payload.get("device_token")
-                        and self.command_signing_key == payload.get("command_signing_key")):
-                    result = {"ok": True, "name": self.device_name, "provisioned": True}
-                elif command_type == COMMAND_RENAME and self.device_name == payload.get("name"):
-                    result = {"ok": True, "name": self.device_name}
-                elif command_type == COMMAND_REVOKE:
-                    await self._revoke_local_credentials()
-                    result = {"ok": True, "revoked": True}
-                else:
-                    result = {"ok": False, "error": "previous execution interrupted; result is unknown"}
-            if result.get("ok") and command_type in {COMMAND_RENAME, COMMAND_PROVISION, "provision_device"} and self._journal.result(command_id) is None:
-                self._save_state()  # Confirm an interrupted generation before ACK.
-            await self._send_command_result(command_id, result, transport)
+            await self._send_seen_command_result(command_id, command_type, payload, transport)
             return
         if message.get("expires_at") and int(time.time()) >= int(message["expires_at"]):
             self._journal.add(command_id, message)
-            await self._send_command_result(
-                command_id, {"ok": False, "error": "command expired"}, transport
-            )
+            await self._send_command_result(command_id, {"ok": False, "error": "command expired"}, transport)
             return
         self._journal.add(command_id, message)
         if command_type == COMMAND_REVOKE:
             await self._revoke_local_credentials()
             await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
             return
-        previous_state = (self.device_name, self.device_token, self.command_signing_key, self.provisioned)
-        try:
-            if command_type in {COMMAND_PROVISION, "provision_device"}:
-                name = str(payload.get("name") or "").strip()
-                token = str(payload.get("device_token") or payload.get("token") or "").strip()
-                command_signing_key = str(payload.get("command_signing_key") or "").strip()
-                if not name or len(token) < 32 or not command_signing_key:
-                    result = {"ok": False, "error": "name, device token and command key are required"}
-                else:
-                    self.device_name = name[:160]
-                    self.device_token = token
-                    self.command_signing_key = command_signing_key
-                    self.provisioned = True
-                    self._save_state()
-                    await self._restart_websocket()
-                    result = {"ok": True, "name": self.device_name, "provisioned": True}
-            elif command_type == COMMAND_RENAME:
-                name = str(payload.get("name") or "").strip()
-                if not self.provisioned or not name:
-                    result = {"ok": False, "error": "device is not provisioned"}
-                else:
-                    self.device_name = name[:160]
-                    self._save_state()
-                    result = {"ok": True, "name": self.device_name}
-            elif command_type in {"agent.info", "system.info"}:
-                result = {"ok": True, **self._inventory()}
-            elif command_type == "webrtc.signal":
-                await self._handle_signal(payload, transport)
-                result = {"ok": True}
-            elif command_type == "ping":
-                result = {"ok": True, "pong": int(time.time())}
-            else:
-                result = {"ok": False, "error": "unsupported command"}
-        except AtomicCommitUncertain:
-            # Keep the visible generation and the pending intent; never cache a
-            # false failure after the filesystem's publication point.
-            raise
-        except OSError:
-            self.device_name, self.device_token, self.command_signing_key, self.provisioned = previous_state
-            logger.exception("Could not persist agent command state")
-            result = {"ok": False, "error": "could not persist agent state; check disk space and permissions"}
+        result = await self._apply_command(command_type, payload, transport)
         await self._send_command_result(command_id, result, transport)
+
+    def _transport_connected(self, transport: str) -> bool:
+        if transport == "mqtt":
+            return self.mqtt_connected
+        if transport == "websocket":
+            return bool(self._ws and self._ws.connected)
+        return True
+
+    async def _replay_pending_command(self, command_id: str, intent: dict, transport: str) -> None:
+        if intent.get("command_type") == COMMAND_REVOKE and not self.provisioned:
+            await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
+        else:
+            await self._handle_command(intent, transport)
 
     async def _replay_results(self, transport: str) -> None:
         # Resend durable ACKs on reconnect, including after process restart.
         for command_id, result in self._journal.entries.copy().items():
-            if transport == "mqtt" and not self.mqtt_connected:
-                break
-            if transport == "websocket" and (not self._ws or not self._ws.connected):
+            if not self._transport_connected(transport):
                 break
             if result is None:
                 intent = self._journal.intents.get(command_id)
                 if intent is None:
                     continue  # An old ID-only journal has no execution details.
-                if intent.get("command_type") == COMMAND_REVOKE and not self.provisioned:
-                    await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
-                else:
-                    await self._handle_command(intent, transport)
+                await self._replay_pending_command(command_id, intent, transport)
             else:
                 await self._transmit_command_result(command_id, result, transport)
             await asyncio.sleep(0.02)

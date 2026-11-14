@@ -91,6 +91,14 @@ class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, 'refusing legacy fallback'):
             Agent()
 
+    async def test_inconsistent_bundle_is_rejected(self):
+        base = {'device_id': 'test-pi', 'name': 'Pi', 'device_token': 'token', 'command_signing_key': 'key', 'provisioned': True}
+        for changes in ({'command_signing_key': ''}, {'provisioned': False}, {'device_id': 'another-pi'}, {'name': None}):
+            with self.subTest(changes=changes):
+                (self.root / 'credentials.json').write_text(json.dumps({**base, **changes}))
+                with self.assertRaisesRegex(RuntimeError, 'refusing legacy fallback'):
+                    Agent()
+
     async def test_result_is_durable_before_transport_and_replayed_after_restart(self):
         agent = self.create_agent()
         agent._transmit_command_result = AsyncMock(side_effect=RuntimeError('connection lost'))
