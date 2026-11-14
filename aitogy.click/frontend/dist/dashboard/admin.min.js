@@ -261,6 +261,74 @@ export async function updateMemberPermission(event) {
     if (saved) await loadUsers();
 }
 
+function bindInvitationMode() {
+    const passwordRules = (password) => ({
+        length: password.length >= 8,
+        lower: /[a-z]/.test(password),
+        upper: /[A-Z]/.test(password),
+        digit: /\d/.test(password),
+    });
+    const updatePasswordRequirements = () => {
+        const rules = passwordRules($('#invitePassword')?.value || '');
+        document.querySelectorAll('[data-password-rule]').forEach((item) => {
+            const complete = rules[item.dataset.passwordRule];
+            item.classList.toggle('is-met', complete);
+            item.setAttribute('aria-label', `${item.textContent}: ${complete ? 'đã đạt' : 'chưa đạt'}`);
+        });
+        return Object.values(rules).every(Boolean);
+    };
+    const syncAddMode = () => {
+        const invite = $('#inviteMode')?.value === 'invite';
+        const accountFields = $('#accountUserFields');
+        const emailFields = $('#emailInviteFields');
+        const username = $('#inviteUsername');
+        const password = $('#invitePassword');
+        const email = $('#inviteEmail');
+        if (accountFields) accountFields.hidden = invite;
+        if (emailFields) emailFields.hidden = !invite;
+        if (username) username.required = !invite;
+        if (password) password.required = !invite;
+        if (email) email.required = invite;
+        updatePasswordRequirements();
+    };
+    $('#inviteMode')?.addEventListener('change', syncAddMode);
+    $('#invitePassword')?.addEventListener('input', updatePasswordRequirements);
+    syncAddMode();
+    return updatePasswordRequirements;
+}
+
+function bindInvitationSubmit(updatePasswordRequirements) {
+    $('#inviteForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const message = $('#inviteMessage');
+        const projectId = $('#userProjectSelect').value;
+        if (!projectId) { message.textContent = 'Hãy chọn dự án trước.'; message.hidden = false; return; }
+        try {
+        const invite = $('#inviteMode')?.value === 'invite';
+            const payload = {role: $('#inviteRole').value};
+            if (invite) {
+            payload.email = $('#inviteEmail')?.value.trim() || '';
+        } else {
+            payload.username = $('#inviteUsername')?.value.trim() || '';
+            payload.password = $('#invitePassword')?.value || '';
+                if (!updatePasswordRequirements()) {
+                    message.textContent = 'Mật khẩu chưa đủ yêu cầu hiển thị.';
+                    message.hidden = false;
+                    $('#invitePassword').focus();
+                    return;
+                }
+            }
+            await api(`/api/networks/${encodeURIComponent(projectId)}/${invite ? 'invitations' : 'users'}`, {method: 'POST', body: JSON.stringify(payload)});
+            $('#inviteUsername').value = '';
+            $('#inviteEmail').value = '';
+            $('#invitePassword').value = '';
+            message.textContent = invite ? 'Đã tạo lời mời. Người nhận cần có tài khoản gắn với email này để chấp nhận.' : 'Đã tạo tài khoản và thêm vào dự án.';
+            message.hidden = false;
+            await loadUsers();
+        } catch (error) { message.textContent = error.message; message.hidden = false; }
+    });
+}
+
 export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
     document.addEventListener('click', async (event) => {
         const nav = event.target.closest('[data-view]');
@@ -391,38 +459,7 @@ export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
         }
     });
     $('#userProjectSelect')?.addEventListener('change', loadUsers);
-    const passwordRules = (password) => ({
-        length: password.length >= 8,
-        lower: /[a-z]/.test(password),
-        upper: /[A-Z]/.test(password),
-        digit: /\d/.test(password),
-    });
-    const updatePasswordRequirements = () => {
-        const rules = passwordRules($('#invitePassword')?.value || '');
-        document.querySelectorAll('[data-password-rule]').forEach((item) => {
-            const complete = rules[item.dataset.passwordRule];
-            item.classList.toggle('is-met', complete);
-            item.setAttribute('aria-label', `${item.textContent}: ${complete ? 'đã đạt' : 'chưa đạt'}`);
-        });
-        return Object.values(rules).every(Boolean);
-    };
-    const syncAddMode = () => {
-        const invite = $('#inviteMode')?.value === 'invite';
-        const accountFields = $('#accountUserFields');
-        const emailFields = $('#emailInviteFields');
-        const username = $('#inviteUsername');
-        const password = $('#invitePassword');
-        const email = $('#inviteEmail');
-        if (accountFields) accountFields.hidden = invite;
-        if (emailFields) emailFields.hidden = !invite;
-        if (username) username.required = !invite;
-        if (password) password.required = !invite;
-        if (email) email.required = invite;
-        updatePasswordRequirements();
-    };
-    $('#inviteMode')?.addEventListener('change', syncAddMode);
-    $('#invitePassword')?.addEventListener('input', updatePasswordRequirements);
-    syncAddMode();
+    const updatePasswordRequirements = bindInvitationMode();
     window.addEventListener('popstate', async () => {
         await setInitialView(loadAudit);
         activeProjectId = location.hash.startsWith('#projects/') ? decodeURIComponent(location.hash.slice('#projects/'.length)) : '';
@@ -433,34 +470,6 @@ export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
         }
         renderProjects();
     });
-    $('#inviteForm')?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const message = $('#inviteMessage');
-        const projectId = $('#userProjectSelect').value;
-        if (!projectId) { message.textContent = 'Hãy chọn dự án trước.'; message.hidden = false; return; }
-        try {
-        const invite = $('#inviteMode')?.value === 'invite';
-            const payload = {role: $('#inviteRole').value};
-            if (invite) {
-            payload.email = $('#inviteEmail')?.value.trim() || '';
-        } else {
-            payload.username = $('#inviteUsername')?.value.trim() || '';
-            payload.password = $('#invitePassword')?.value || '';
-                if (!updatePasswordRequirements()) {
-                    message.textContent = 'Mật khẩu chưa đủ yêu cầu hiển thị.';
-                    message.hidden = false;
-                    $('#invitePassword').focus();
-                    return;
-                }
-            }
-            await api(`/api/networks/${encodeURIComponent(projectId)}/${invite ? 'invitations' : 'users'}`, {method: 'POST', body: JSON.stringify(payload)});
-            $('#inviteUsername').value = '';
-            $('#inviteEmail').value = '';
-            $('#invitePassword').value = '';
-            message.textContent = invite ? 'Đã tạo lời mời. Người nhận cần có tài khoản gắn với email này để chấp nhận.' : 'Đã tạo tài khoản và thêm vào dự án.';
-            message.hidden = false;
-            await loadUsers();
-        } catch (error) { message.textContent = error.message; message.hidden = false; }
-    });
+    bindInvitationSubmit(updatePasswordRequirements);
     document.addEventListener('change', updateMemberPermission);
 }
