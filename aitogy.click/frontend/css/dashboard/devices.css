@@ -1,9 +1,7 @@
 .device-table-card { overflow: hidden; border: 1px solid var(--dash-line); border-radius: 16px; background: rgba(13, 28, 32, .92); box-shadow: 0 16px 42px rgba(0, 0, 0, .18); }
 .table-scroll { overflow-x: auto; }
-.device-table th { padding: 17px 18px; border-bottom: 1px solid var(--dash-line); color: var(--dash-muted); font: 500 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 
 
-.device-table td { padding: 18px; border-bottom: 1px solid rgba(166, 224, 214, .08); color: var(--dash-muted); font-size: 14px; vertical-align: middle; }
 .device-table tbody tr:last-child td { border-bottom: 0; }
 .device-table tbody tr { transition: background 180ms ease; }
 
@@ -51,7 +49,7 @@
 .table-message strong { color: var(--dash-ink); }
 .loading-spinner { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid var(--dash-line-strong); border-top-color: var(--dash-teal); border-radius: 50%; vertical-align: -2px; animation: dashboard-spin .8s linear infinite; }
 :root .device-table td.table-message.is-error { color: var(--dash-red); }
-.table-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; padding: 13px 22px; border-top: 1px solid var(--dash-line); color: var(--dash-subtle); font: 400 11px/1.4 var(--mono); }
+.table-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 12px 20px; border-top: 1px solid var(--dash-line); color: var(--dash-subtle); font: 400 11px/1.4 var(--sans); }
 .pagination { display: flex; align-items: center; gap: 5px; }
 .page-button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); }
 .page-button:hover:not(:disabled), .page-button.is-active { border-color: var(--dash-teal); color: var(--dash-teal); }
@@ -61,7 +59,7 @@
     .device-table th, .device-table td { padding-inline: 13px; }
     .device-table th:first-child, .device-table td:first-child { padding-left: 15px; }
     .device-table th:last-child, .device-table td:last-child { padding-right: 15px; }
-    .table-footer { align-items: flex-start; flex-direction: column; padding-inline: 15px; }
+    .table-footer { align-items: flex-start; flex-direction: column; }
     .pagination { width: 100%; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
@@ -87,19 +85,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
 }
-.metric-card {
-    position: relative;
-    display: grid;
-    min-height: 134px;
-    gap: 9px;
-    padding: 18px 19px;
-    overflow: hidden;
-    border: 1px solid var(--dash-line);
-    border-radius: 18px;
-    background: linear-gradient(145deg, rgba(16, 40, 39, .95), rgba(9, 24, 25, .92));
-    box-shadow: 0 16px 36px rgba(0, 0, 0, .16), inset 0 1px rgba(239, 255, 252, .035);
-    transition: transform 180ms var(--ease), border-color 180ms ease, background 180ms ease;
-}
+
 
 
 
@@ -122,13 +108,11 @@
 .device-summary { min-height: 32px; padding: 0 4px; font-size: 12px; }
 
 .device-table thead { background: rgba(3, 13, 13, .32); }
-.device-table th { padding-top: 15px; padding-bottom: 15px; color: #a8c5c1; }
-.device-table td { padding-top: 20px; padding-bottom: 20px; }
 
 
 
 .device-version-info { display: grid; gap: 7px; min-width: 0; }
-.device-version { display: inline-flex; width: max-content; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: rgba(166, 224, 214, .05); color: var(--dash-ink); font: 400 13px/1.3 var(--mono); white-space: nowrap; }
+.device-version { display: inline-flex; width: max-content; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: rgba(166, 224, 214, .05); color: var(--dash-ink); font: 400 12px/1.3 var(--mono); white-space: nowrap; }
 .device-version.is-mismatch { border-color: rgba(251, 113, 133, .34); background: rgba(251, 113, 133, .08); color: var(--dash-red); }
 .version-warning { display: inline-flex; align-items: center; gap: 5px; max-width: 250px; padding: 6px 8px; border: 1px solid rgba(251, 113, 133, .2); border-radius: 8px; background: rgba(251, 113, 133, .055); color: var(--dash-red); font: 500 10px/1.25 var(--mono); white-space: normal; }
 
@@ -166,7 +150,6 @@
 
 
 
-.metric-card { min-height: 112px; padding: 16px 17px; border-radius: 12px; background: var(--dash-surface); box-shadow: none; transition: border-color 160ms ease, background 160ms ease; }
 
 
 .metric-card-head > i { opacity: .7; }
@@ -330,6 +313,11 @@
 .devices-page .primary-button.compact-button { min-height: 42px; border-radius: 10px; box-shadow: 0 8px 20px rgba(94, 224, 194, .14); }
 
 .metric-card {
+    position: relative;
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--dash-line);
+    transition: border-color 160ms ease, background 160ms ease;
     min-height: 104px;
     gap: 8px;
     padding: 15px 17px;
@@ -369,13 +357,11 @@
 .filter-field select { min-height: 42px; min-width: 132px; border-color: var(--dash-line); border-radius: 9px; background: #08171b; color: #b7cbcd; font-family: var(--sans); font-size: 11px; }
 
 .device-table { width: 100%; min-width: 1120px; border-collapse: collapse; text-align: left; }
-.device-table th { padding: 14px 16px; border-bottom-color: var(--dash-line); background: rgba(5, 16, 19, .28); color: #789398; font-family: var(--sans); font-size: 9px; letter-spacing: .1em; }
+.device-table th { padding: 14px 16px; border-bottom: 1px solid var(--dash-line); background: rgba(5, 16, 19, .28); color: #789398; font: 500 9px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .device-table th:first-child, .device-table td:first-child { padding-left: 20px; }
 .device-table th:last-child, .device-table td:last-child { padding-right: 20px; }
-.device-table td { padding: 16px; border-bottom-color: rgba(174, 211, 214, .08); }
+.device-table td { padding: 16px; border-bottom: 1px solid rgba(174, 211, 214, .08); color: var(--dash-muted); font-size: 14px; vertical-align: middle; }
 .device-table tbody tr:hover { background: rgba(94, 224, 194, .045); }
-.device-version { font-size: 12px; }
-.table-footer { min-height: 60px; padding: 12px 20px; border-top-color: var(--dash-line); font-family: var(--sans); }
 
 /* Devices page light theme */
 html[data-theme="light"] .devices-page::before {
