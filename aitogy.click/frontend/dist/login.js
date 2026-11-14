@@ -44,8 +44,9 @@ import { backend } from './api.js';
     const error = document.querySelector('#loginError');
     const button = form.querySelector('button[type="submit"]');
     const url = new URL(window.location.href);
-    const next = url.searchParams.get('next');
-    const redirect = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
+    const ALLOWED_REDIRECTS = new Set(['/dashboard', '/devices', '/mobile-base', '/management', '/shell']);
+    const rawNext = url.searchParams.get('next');
+    const redirect = ALLOWED_REDIRECTS.has(rawNext) ? rawNext : '/dashboard';
 
     const existingToken = localStorage.getItem('aitogy_access_token');
     if (existingToken) {
