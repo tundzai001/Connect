@@ -159,29 +159,44 @@ def _cpuinfo_value(*names: str) -> str:
 
 
 def _cpu_model() -> str:
-    values = {key: "" for key in ("model name", "hardware", "processor", "cpu implementer", "cpu part")}
+    model_name = ""
+    hardware = ""
+    processor_fallback = ""
+    cpu_implementer = ""
+    cpu_part = ""
     for line in _read_text("/proc/cpuinfo", 32768).splitlines():
         key, separator, value = line.partition(":")
         if not separator:
             continue
         key_lower = key.strip().lower()
         candidate = value.strip()
-        if key_lower in values and not values[key_lower] and candidate:
-            if key_lower != "processor" or not candidate.isdecimal():
-                values[key_lower] = candidate.lower() if key_lower.startswith("cpu ") else candidate
+        if key_lower == "model name" and not model_name:
+            model_name = candidate
+        elif key_lower == "hardware" and not hardware:
+            hardware = candidate
+        elif key_lower == "cpu implementer" and not cpu_implementer:
+            cpu_implementer = candidate.lower()
+        elif key_lower == "cpu part" and not cpu_part:
+            cpu_part = candidate.lower()
+        elif (
+            key_lower == "processor"
+            and not processor_fallback
+            and candidate
+            and not candidate.isdecimal()
+        ):
+            processor_fallback = candidate
 
-    cpu_implementer, cpu_part = values["cpu implementer"], values["cpu part"]
     arm_part_model = (
         _ARM_CPU_MODELS.get((cpu_implementer, cpu_part))
         if cpu_implementer in _ARM_IMPLEMENTERS
         else None
     )
-    rpi_soc_model = _RPI_SOC_CPU_MODELS.get(values["hardware"].lower())
+    rpi_soc_model = _RPI_SOC_CPU_MODELS.get(hardware.lower())
     generic_arm_label = re.compile(r"^armv\d+ processor rev", re.IGNORECASE)
     return next(
         (
             candidate
-            for candidate in (values["model name"], arm_part_model, rpi_soc_model, values["processor"])
+            for candidate in (model_name, arm_part_model, rpi_soc_model, processor_fallback)
             if candidate and not candidate.isdecimal() and not generic_arm_label.match(candidate)
         ),
         "",
