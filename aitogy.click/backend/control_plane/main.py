@@ -189,7 +189,7 @@ async def _apply_agent_command_result(session, command: Command | None, payload:
                 device.name = str(command.payload.get("name") or device.name)[:160]
 
 
-async def _record_agent_message(database: Database, settings: Settings, signal_hub: SignalHub, device_id: str, message: dict[str, Any], transport: str) -> None:
+async def _record_agent_message(database, settings, signal_hub, device_id: str, message: dict[str, Any], transport: str) -> None:
     if message.get("type") in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
         return
     message = _strip_nul(message)
@@ -315,11 +315,11 @@ def _add_audit(
 
 
 async def _revoke_device_sessions(
-    database: Database,
-    settings: Settings,
-    mqtt_control: MqttControl,
-    registry: AgentRegistry,
-    signal_hub: SignalHub,
+    database,
+    settings,
+    mqtt_control,
+    registry,
+    signal_hub,
     device_id: str,
     reason: str = "device access revoked",
     revoke_agent: bool = True,
@@ -361,7 +361,7 @@ async def _revoke_device_sessions(
     await signal_hub.close_device(device_id, reason)
 
 
-async def _deliver_command(database: Database, settings: Settings, mqtt_control: MqttControl, registry: AgentRegistry, command_id: str) -> dict[str, Any]:
+async def _deliver_command(database, settings, mqtt_control, registry, command_id: str) -> dict[str, Any]:
     """Deliver an already committed command; retry always uses its original ID."""
     async with database.sessions() as session:
         command = await session.get(Command, command_id)

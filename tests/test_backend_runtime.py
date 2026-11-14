@@ -24,6 +24,8 @@ from pydantic import ValidationError
 
 def load_runtime_function(name, namespace):
     """Exercise runtime functions without opening the application database."""
+    for key in ("Database", "Settings", "SignalHub", "TunnelHub", "MqttControl", "AgentRegistry"):
+        namespace.setdefault(key, Any)
     for file in sorted((ROOT / "aitogy.click/backend/control_plane").glob("*.py")):
         tree = ast.parse(file.read_text(encoding="utf-8"))
         for node in tree.body:
