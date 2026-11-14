@@ -1,0 +1,55 @@
+name: Apply reviewed Sonar decisions
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply individual decisions
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.parse, urllib.request
+          headers = {'Authorization': 'Basic ' + base64.b64encode((os.environ['SONAR_TOKEN'] + ':').encode()).decode()}
+          def request(endpoint, params, post=False):
+              encoded = urllib.parse.urlencode(params).encode()
+              url = 'https://sonarcloud.io/api/' + endpoint
+              req = urllib.request.Request(url if post else url + '?' + encoded.decode(), data=encoded if post else None, headers=headers)
+              with urllib.request.urlopen(req) as response:
+                  data = response.read()
+                  return json.loads(data) if data else {}
+          decisions = {
+              'AaHVo9PfEEwCT0fbV5iu': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVo9PfEEwCT0fbV5it': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVo9RPEEwCT0fbV5iw': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVo9RPEEwCT0fbV5ix': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMGeZOqweJPoi9N6': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMGeZOqweJPoi9N8': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMGeZOqweJPoi9Nw': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9ON': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9OW': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9OV': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9OO': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9OQ': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9OS': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9Ob': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+              'AaHVdMG4ZOqweJPoi9Oc': ('falsepositive', 'This is a shared helper, not an API route. Its HTTP callers now document the relevant response codes in OpenAPI.'),
+          }
+          for key, (decision, reason) in decisions.items():
+              result = request('issues/search', {'issues': key, 'additionalFields': 'transitions'})
+              issues = result.get('issues', [])
+              if not issues:
+                  raise RuntimeError('Issue not found: ' + key)
+              issue = issues[0]
+              if issue.get('status') not in ('OPEN', 'CONFIRMED', 'REOPENED'):
+                  print('Already resolved:', key)
+                  continue
+              options = issue.get('transitions', [])
+              transition = decision if decision in options else ('wontfix' if decision == 'accept' and 'wontfix' in options else None)
+              if not transition:
+                  raise RuntimeError('No matching transition for ' + key + ': ' + str(options))
+              request('issues/do_transition', {'issue': key, 'transition': transition, 'comment': reason}, post=True)
+              print('Reviewed:', key, transition)
+          PY
