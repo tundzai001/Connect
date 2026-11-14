@@ -343,6 +343,26 @@ def _filter_device_rows(rows, q, status_filter, tag):
     return devices
 
 
+def _filter_device_type_and_permissions(rows, user, auth_enabled: bool, device_type: str | None):
+    result = rows
+    if auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
+        can_view_mobile = getattr(user, "can_view_mobile_bases", True)
+        can_view_fixed = getattr(user, "can_manage_fixed_bases", True)
+        if not can_view_mobile:
+            result = [item for item in result if getattr(item, "device_type", "fixed_base") != "mobile_4g"]
+        if not can_view_fixed:
+            result = [item for item in result if getattr(item, "device_type", "fixed_base") != "fixed_base"]
+
+    if device_type:
+        target_type = device_type.strip().lower()
+        if target_type in {"mobile_4g", "mobile", "4g"}:
+            result = [item for item in result if getattr(item, "device_type", "fixed_base") == "mobile_4g"]
+        elif target_type in {"fixed_base", "fixed"}:
+            result = [item for item in result if getattr(item, "device_type", "fixed_base") == "fixed_base"]
+
+    return result
+
+
 def _register_device_list_routes(app, database, settings, current_user, reconcile_presence):
     @app.get("/api/devices", responses={400: {"description": "Invalid request"}})
     async def list_devices(
@@ -368,21 +388,7 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
                 query = query.where(Device.group_id == group_id)
             rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
 
-        if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
-            can_view_mobile = getattr(_user, "can_view_mobile_bases", True)
-            can_view_fixed = getattr(_user, "can_manage_fixed_bases", True)
-            if not can_view_mobile:
-                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") != "mobile_4g"]
-            if not can_view_fixed:
-                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") != "fixed_base"]
-
-        if device_type:
-            target_type = device_type.strip().lower()
-            if target_type in {"mobile_4g", "mobile", "4g"}:
-                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") == "mobile_4g"]
-            elif target_type in {"fixed_base", "fixed"}:
-                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") == "fixed_base"]
-
+        rows = _filter_device_type_and_permissions(rows, _user, settings.auth_enabled, device_type)
         devices = _filter_device_rows(rows, q, status_filter, tag)
 
         facets = {
