@@ -1,0 +1,172 @@
+"""Exercise registered API routes without requiring a running broker or database."""
+import sys
+from datetime import datetime, timedelta, timezone
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from fastapi import HTTPException, Request, Response
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'aitogy.click'))
+from backend.control_plane.config import Settings
+from backend.control_plane.main import create_app
+from backend.control_plane.schemas import BulkTagsRequest, LoginRequest, TagsRequest
+
+
+class RouteTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.session = MagicMock()
+        self.session.get = AsyncMock(return_value=None)
+        self.session.scalar = AsyncMock(return_value=0)
+        self.session.scalars = AsyncMock(return_value=SimpleNamespace(all=lambda: []))
+        self.session.commit = AsyncMock()
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=self.session)
+        context.__aexit__ = AsyncMock(return_value=False)
+        self.database = MagicMock()
+        self.database.sessions.return_value = context
+        self.database.ping = AsyncMock(return_value=True)
+        self.mqtt = SimpleNamespace(connected=False)
+        settings = Settings(_env_file=None, auth_enabled=False)
+        with patch('backend.control_plane.main.Database', return_value=self.database), \
+             patch('backend.control_plane.main.MqttControl', return_value=self.mqtt):
+            self.app = create_app(settings)
+        self.routes = {route.name: route.endpoint for route in self.app.routes if hasattr(route, 'endpoint')}
+
+    def device(self, **changes):
+        values = dict(id='pi', name='Office', status='online', platform='linux', agent_version='1.2.8',
+                      tags={'room': 'office'}, inventory={'system_info': {'cpu': 'x'}}, group_id=None,
+                      inventory_updated_at=None, last_seen_at=None, provisioned=True, mqtt_connected=False)
+        values.update(changes)
+        return SimpleNamespace(**values)
+
+    async def test_login_removes_credentials_and_rejects_external_redirects(self):
+        route = self.routes['login_page']
+        def request(query):
+            return Request({'type': 'http', 'method': 'GET', 'path': '/login', 'query_string': query.encode(), 'headers': []})
+        safe = await route(request('password=secret&next=%2Fdevices'))
+        self.assertEqual((safe.status_code, safe.headers['location']), (303, '/login?next=%2Fdevices'))
+        unsafe = await route(request('token=secret&next=%2F%2Fevil.example'))
+        self.assertEqual(unsafe.headers['location'], '/login')
+        page = await route(request('next=%2Fdevices'))
+        self.assertTrue(str(page.path).endswith('/login.html'))
+        self.assertEqual(page.headers['cache-control'], 'no-store')
+
+    async def test_health_and_auth_disabled(self):
+        self.assertEqual((await self.routes['live']())['status'], 'ok')
+        self.assertEqual(await self.routes['auth_config'](), {'enabled': False})
+        self.assertEqual(await self.routes['login'](LoginRequest(username='user', password='password')), {'enabled': False, 'access_token': None})
+        self.assertEqual(await self.routes['me'](None), {'enabled': False, 'user': None})
+        response = Response()
+        result = await self.routes['ready'](response)
+        self.assertEqual((result['status'], result['database']), ('ok', 'ok'))
+        self.database.ping.return_value = False
+        response = Response()
+        result = await self.routes['ready'](response)
+        self.assertEqual((response.status_code, result['database'], result['agents']), (503, 'unavailable', 0))
+
+    async def test_device_inventory_health_tags_and_missing_device(self):
+        item = self.device()
+        self.session.get.return_value = item
+        inventory = await self.routes['get_inventory']('pi', None)
+        self.assertEqual(inventory['inventory']['system_info']['cpu'], 'x')
+        health = await self.routes['get_device_health']('pi', None)
+        self.assertTrue(health['online'])
+        self.assertEqual(health['system_info'], {'cpu': 'x'})
+        item.inventory = {'system_info': 'invalid'}
+        self.assertEqual((await self.routes['get_device_health']('pi', None))['system_info'], {})
+        self.assertEqual((await self.routes['get_tags']('pi', None))['tags'], {'room': 'office'})
+        self.session.get.return_value = None
+        for name in ('get_device', 'get_inventory', 'get_device_health', 'get_tags'):
+            with self.subTest(route=name), self.assertRaises(HTTPException) as error:
+                await self.routes[name]('missing', None)
+            self.assertEqual(error.exception.status_code, 404)
+
+    async def test_replace_and_bulk_tags_record_only_changes(self):
+        item = self.device()
+        self.session.get.return_value = item
+        same = await self.routes['replace_tags']('pi', TagsRequest(tags={'room': 'office'}), None)
+        self.assertFalse(same['changed'])
+        self.session.commit.assert_not_awaited()
+        changed = await self.routes['replace_tags']('pi', TagsRequest(tags={'Rack': '  A1  '}), None)
+        self.assertEqual(changed['tags'], {'rack': 'A1'})
+        self.session.commit.assert_awaited_once()
+        self.session.scalars.return_value = SimpleNamespace(all=lambda: [item])
+        result = await self.routes['bulk_tags'](BulkTagsRequest(device_ids=['pi'], add={'site': 'north'}, remove=['rack']), None)
+        self.assertEqual(result['changed_count'], 1)
+        self.assertEqual(item.tags, {'site': 'north'})
+        with self.assertRaises(HTTPException) as error:
+            await self.routes['bulk_tags'](BulkTagsRequest(device_ids=['pi', 'missing']), None)
+        self.assertEqual(error.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as error:
+            await self.routes['replace_tags']('pi', TagsRequest(tags={'aitogy.secret': 'x'}), None)
+        self.assertEqual(error.exception.status_code, 400)
+
+    async def test_websockets_reject_invalid_grants_before_accept(self):
+        websocket = SimpleNamespace(query_params={}, close=AsyncMock(), accept=AsyncMock())
+        await self.routes['agent_socket'](websocket, 'missing')
+        websocket.close.assert_awaited_once_with(code=1008, reason='invalid agent token')
+        websocket.accept.assert_not_awaited()
+        websocket.close.reset_mock()
+        await self.routes['browser_socket'](websocket, 'missing')
+        websocket.close.assert_awaited_once_with(code=1008, reason='valid session grant required')
+        websocket.accept.assert_not_awaited()
+
+    async def test_browser_rejects_grant_for_other_user(self):
+        self.session.get.return_value = self.device()
+        self.session.scalar.return_value = SimpleNamespace(user_id='other')
+        websocket = SimpleNamespace(query_params={'session_id': 's', 'session_token': 'secret'}, close=AsyncMock(), accept=AsyncMock())
+        await self.routes['browser_socket'](websocket, 'pi')
+        websocket.close.assert_awaited_once_with(code=1008, reason='valid session grant required')
+        websocket.accept.assert_not_awaited()
+
+    async def test_device_list_filters_and_rejects_invalid_status(self):
+        devices = [self.device(), self.device(id='pi-2', status='offline', tags={'room': 'lab'})]
+        route = self.routes['list_devices']
+        def rows():
+            self.session.scalars.side_effect = [SimpleNamespace(all=lambda: []), SimpleNamespace(all=lambda: devices)]
+        with patch('backend.control_plane.main._device_payload', side_effect=lambda device, version: {'id': device.id}):
+            rows()
+            result = await route(None, 'online', None, None, None, None)
+            self.assertEqual(result['devices'], [{'id': 'pi'}])
+            self.assertEqual((result['total_count'], result['online_count']), (1, 1))
+            rows()
+            result = await route(None, None, 'room=lab', None, None, None)
+            self.assertEqual(result['devices'], [{'id': 'pi-2'}])
+            rows()
+            with self.assertRaises(HTTPException) as error:
+                await route(None, 'broken', None, None, None, None)
+            self.assertEqual(error.exception.status_code, 400)
+
+    async def test_public_summary_and_audit_csv(self):
+        devices = [self.device(), self.device(status='offline'), self.device(status='unprovisioned')]
+        self.session.scalars.side_effect = [SimpleNamespace(all=lambda: []), SimpleNamespace(all=lambda: devices)]
+        summary = await self.routes['public_dashboard_summary']()
+        self.assertEqual(summary['devices'], {'total': 3, 'online': 1, 'offline': 1, 'stale': 1})
+        event = SimpleNamespace(id=1, action='test', actor_id='u', actor_email='user', device_id='pi',
+                                details={'name': 'Café'}, created_at=None)
+        self.session.scalars.side_effect = None
+        self.session.scalars.return_value = SimpleNamespace(all=lambda: [event])
+        listed = await self.routes['list_audit_events']('pi', 'test', 1000, None)
+        self.assertEqual(listed['events'][0]['metadata'], {'name': 'Café'})
+        response = await self.routes['export_audit_events']('pi', 'test', None)
+        body = b''.join([chunk.encode() if isinstance(chunk, str) else chunk async for chunk in response.body_iterator])
+        self.assertIn('Café'.encode(), body)
+        self.assertEqual(response.headers['content-disposition'], 'attachment; filename=aitogy-audit.csv')
+
+    async def test_valid_browser_grant_revocation_closes_session(self):
+        now = datetime.now(timezone.utc)
+        device = self.device()
+        grant = SimpleNamespace(id='s', device_id='pi', user_id=None, revoked_at=None,
+                                expires_at=now - timedelta(seconds=1))
+        self.session.get.side_effect = [device, grant, grant]
+        self.session.scalar.return_value = grant
+        websocket = MagicMock(query_params={'session_id': 's', 'session_token': 'secret'},
+                              close=AsyncMock(), accept=AsyncMock(), send_json=AsyncMock())
+        await self.routes['browser_socket'](websocket, 'pi')
+        websocket.accept.assert_awaited_once()
+        websocket.send_json.assert_awaited_once_with({'type': 'session_revoked', 'reason': 'session expired or revoked'})
+        websocket.close.assert_awaited_once_with(code=1008, reason='session expired or revoked')
+        self.assertIsNotNone(grant.revoked_at)
+        self.session.commit.assert_awaited_once()
