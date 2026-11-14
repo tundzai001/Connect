@@ -262,3 +262,45 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((device.name, device.status, device.transport, device.websocket_connected),
                          ('Renamed', 'offline', 'none', False))
         self.assertEqual(self.session.commit.await_count, 3)
+
+    async def test_network_device_ids_skip_empty_groups_and_return_devices(self):
+        from backend.control_plane.workspace_routes import _network_device_ids
+
+        self.session.scalars.return_value = SimpleNamespace(all=lambda: [])
+        self.assertEqual(await _network_device_ids(self.session, 'network'), [])
+        self.session.scalars.assert_awaited_once()
+        self.session.scalars.reset_mock()
+        self.session.scalars.side_effect = [SimpleNamespace(all=lambda: ['g1']),
+                                            SimpleNamespace(all=lambda: [self.device(), self.device(id='pi-2')])]
+        self.assertEqual(await _network_device_ids(self.session, 'network'), ['pi', 'pi-2'])
+        self.assertEqual(self.session.scalars.await_count, 2)
+
+    async def test_invitation_response_checks_identity_expiry_and_membership(self):
+        from backend.control_plane.workspace_routes import _respond_invitation
+        audit = MagicMock()
+        user = SimpleNamespace(id='user', email='user@example.com')
+        invitation = SimpleNamespace(id='invite', email=user.email, status='pending',
+                                     expires_at=datetime.now(timezone.utc) + timedelta(minutes=1),
+                                     network_id='network', role='member')
+        self.session.get.return_value = invitation
+        with self.assertRaises(HTTPException) as unauthenticated:
+            await _respond_invitation(self.database, audit, True, 'invite', True, None)
+        self.assertEqual(unauthenticated.exception.status_code, 401)
+        with self.assertRaises(HTTPException) as wrong_user:
+            await _respond_invitation(self.database, audit, True, 'invite', True,
+                                      SimpleNamespace(id='other', email='other@example.com'))
+        self.assertEqual(wrong_user.exception.status_code, 404)
+        invitation.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        with self.assertRaises(HTTPException) as expired:
+            await _respond_invitation(self.database, audit, True, 'invite', True, user)
+        self.assertEqual((expired.exception.status_code, invitation.status), (410, 'expired'))
+        invitation.status = 'pending'
+        invitation.expires_at = datetime.now(timezone.utc) + timedelta(minutes=1)
+        membership = SimpleNamespace(role='viewer')
+        self.session.scalar.return_value = membership
+        result = await _respond_invitation(self.database, audit, True, 'invite', True, user)
+        self.assertEqual((result['status'], membership.role), ('accepted', 'member'))
+        invitation.status = 'pending'
+        result = await _respond_invitation(self.database, audit, True, 'invite', False, user)
+        self.assertEqual(result['status'], 'declined')
+        self.assertEqual(audit.call_count, 2)

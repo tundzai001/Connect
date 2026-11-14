@@ -156,7 +156,7 @@ async def require_shell_access(session, device: Device, user: User | None, auth_
         raise HTTPException(status_code=403, detail="shell access requires explicit permission")
 
 
-def _register_network_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
+def _register_network_listing_routes(router, database, current_user, auth_enabled):
     @router.get("/networks", responses={401: {"description": "Authentication required"}})
     async def list_networks(user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -184,6 +184,9 @@ def _register_network_routes(router, database, current_user, add_audit, auth_ena
                 result.append({"id": network.id, "name": network.name, "role": role, "group_count": int(group_count or 0)})
             return {"networks": result}
 
+
+
+def _register_network_management_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.post("/networks", status_code=status.HTTP_201_CREATED, responses={400: {"description": "Invalid request"}})
     async def create_network(request: NetworkRequest, user=Depends(current_user)) -> dict[str, Any]:
         name = _name(request.name, 160)
@@ -289,7 +292,7 @@ def _register_group_routes(router, database, current_user, add_audit, auth_enabl
         return {"deleted": True}
 
 
-def _register_project_user_routes(router, database, current_user, add_audit, auth_enabled):
+def _register_member_listing_routes(router, database, current_user, auth_enabled):
     @router.get("/networks/{network_id}/members", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def list_members(network_id: str, user=Depends(current_user)) -> dict[str, Any]:
         async with database.sessions() as session:
@@ -305,6 +308,9 @@ def _register_project_user_routes(router, database, current_user, add_audit, aut
         result.extend({"user_id": member.user_id, "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "", "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None, "role": member.role, "sudo_allowed": member.sudo_allowed} for member in members if member.user_id != network.owner_id)
         return {"members": result}
 
+
+
+def _register_project_user_routes(router, database, current_user, add_audit, auth_enabled):
     @router.post("/networks/{network_id}/users", status_code=status.HTTP_201_CREATED, responses={403: {"description": "Insufficient permissions"}, 400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 404: {"description": "Resource not found"}})
     async def create_project_user(network_id: str, request: ProjectUserRequest, user=Depends(current_user)) -> dict[str, Any]:
         username = _username(request.username)
@@ -342,7 +348,31 @@ def _register_project_user_routes(router, database, current_user, add_audit, aut
         return {"user": {"id": target.id, "username": target.username, "email": target.email, "display_name": target.display_name}, "role": membership.role, "created": created}
 
 
-def _register_invitation_routes(router, database, current_user, add_audit, auth_enabled):
+async def _respond_invitation(database, add_audit, auth_enabled, invitation_id: str, accept: bool, user):
+    if not auth_enabled or user is None:
+        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
+    async with database.sessions() as session:
+        invitation = await session.get(Invitation, invitation_id)
+        if invitation is None or not user.email or invitation.email != user.email or invitation.status != "pending":
+            raise HTTPException(status_code=404, detail="invitation not found")
+        if invitation.expires_at < utc_now():
+            invitation.status = "expired"
+            await session.commit()
+            raise HTTPException(status_code=410, detail="invitation expired")
+        invitation.status = "accepted" if accept else "declined"
+        invitation.responded_at = utc_now()
+        if accept:
+            membership = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == invitation.network_id, NetworkMember.user_id == user.id))
+            if membership is None:
+                session.add(NetworkMember(network_id=invitation.network_id, user_id=user.id, role=invitation.role))
+            else:
+                membership.role = invitation.role
+        add_audit(session, f"invitation.{invitation.status}", user, details={"invitation_id": invitation.id, "network_id": invitation.network_id})
+        await session.commit()
+    return {"status": invitation.status}
+
+
+def _register_network_invitation_routes(router, database, current_user, add_audit, auth_enabled):
     @router.post("/networks/{network_id}/invitations", status_code=status.HTTP_201_CREATED, responses={403: {"description": "Insufficient permissions"}, 400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 404: {"description": "Resource not found"}})
     async def create_invitation(network_id: str, request: InvitationRequest, user=Depends(current_user)) -> dict[str, Any]:
         email = _email(request.email)
@@ -401,6 +431,9 @@ def _register_invitation_routes(router, database, current_user, add_audit, auth_
                 await session.commit()
         return {"cancelled": True}
 
+
+
+def _register_user_invitation_routes(router, database, current_user, add_audit, auth_enabled):
     @router.get("/invitations")
     async def list_my_invitations(user=Depends(current_user)) -> dict[str, Any]:
         if not auth_enabled or user is None:
@@ -411,39 +444,27 @@ def _register_invitation_routes(router, database, current_user, add_audit, auth_
             names = {item.id: item.name for item in networks}
         return {"invitations": [{"id": item.id, "network_id": item.network_id, "network_name": names.get(item.network_id, ""), "email": item.email, "role": item.role, "expires_at": item.expires_at} for item in invitations]}
 
-    async def respond_invitation(invitation_id: str, accept: bool, user):
-        if not auth_enabled or user is None:
-            raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
-        async with database.sessions() as session:
-            invitation = await session.get(Invitation, invitation_id)
-            if invitation is None or not user.email or invitation.email != user.email or invitation.status != "pending":
-                raise HTTPException(status_code=404, detail="invitation not found")
-            if invitation.expires_at < utc_now():
-                invitation.status = "expired"
-                await session.commit()
-                raise HTTPException(status_code=410, detail="invitation expired")
-            invitation.status = "accepted" if accept else "declined"
-            invitation.responded_at = utc_now()
-            if accept:
-                membership = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == invitation.network_id, NetworkMember.user_id == user.id))
-                if membership is None:
-                    session.add(NetworkMember(network_id=invitation.network_id, user_id=user.id, role=invitation.role))
-                else:
-                    membership.role = invitation.role
-            add_audit(session, f"invitation.{invitation.status}", user, details={"invitation_id": invitation.id, "network_id": invitation.network_id})
-            await session.commit()
-        return {"status": invitation.status}
 
     @router.post("/invitations/{invitation_id}/accept", responses={401: {"description": "Authentication required"}, 404: {"description": "Resource not found"}, 410: {"description": "Resource expired"}})
     async def accept_invitation(invitation_id: str, user=Depends(current_user)):
-        return await respond_invitation(invitation_id, True, user)
+        return await _respond_invitation(database, add_audit, auth_enabled, invitation_id, True, user)
 
     @router.post("/invitations/{invitation_id}/decline", responses={401: {"description": "Authentication required"}, 404: {"description": "Resource not found"}, 410: {"description": "Resource expired"}})
     async def decline_invitation(invitation_id: str, user=Depends(current_user)):
-        return await respond_invitation(invitation_id, False, user)
+        return await _respond_invitation(database, add_audit, auth_enabled, invitation_id, False, user)
 
 
-def _register_membership_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
+async def _network_device_ids(session, network_id: str) -> list[str]:
+    group_ids = (await session.scalars(
+        select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
+    )).all()
+    if not group_ids:
+        return []
+    devices = (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all()
+    return [device.id for device in devices]
+
+
+def _register_member_permissions_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.patch("/networks/{network_id}/members/{target_user_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def update_member(network_id: str, target_user_id: str, request: MemberRoleRequest, user=Depends(current_user)) -> dict[str, Any]:
         revoke_device_ids: list[str] = []
@@ -457,11 +478,7 @@ def _register_membership_routes(router, database, current_user, add_audit, auth_
             previous_role = member.role
             member.role = request.role
             if ROLE_LEVEL.get(request.role, -1) < ROLE_LEVEL.get(previous_role, -1):
-                group_ids = (await session.scalars(select(DeviceGroup.id).where(DeviceGroup.network_id == network.id))).all()
-                revoke_device_ids = [
-                    item.id
-                    for item in (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all()
-                ] if group_ids else []
+                revoke_device_ids = await _network_device_ids(session, network.id)
             add_audit(session, "member.role_updated", user, details={"network_id": network.id, "user_id": target_user_id, "role": request.role})
             await session.commit()
         await revoke_devices(revoke_device_ids, "network membership permissions changed", revoke_agent=False)
@@ -479,16 +496,15 @@ def _register_membership_routes(router, database, current_user, add_audit, auth_
                 raise HTTPException(status_code=403, detail="administrators may only manage member privileged access")
             target_role.sudo_allowed = request.allowed
             if not request.allowed:
-                group_ids = (await session.scalars(select(DeviceGroup.id).where(DeviceGroup.network_id == network.id))).all()
-                revoke_device_ids = [
-                    item.id
-                    for item in (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all()
-                ] if group_ids else []
+                revoke_device_ids = await _network_device_ids(session, network.id)
             add_audit(session, "member.sudo_updated", user, details={"network_id": network.id, "user_id": target_user_id, "allowed": request.allowed})
             await session.commit()
         await revoke_devices(revoke_device_ids, "privileged access changed", revoke_agent=False)
         return {"user_id": target_user_id, "sudo_allowed": request.allowed}
 
+
+
+def _register_member_management_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.delete("/networks/{network_id}/members/{target_user_id}", responses={400: {"description": "Invalid request"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def remove_member(network_id: str, target_user_id: str, user=Depends(current_user)) -> dict[str, bool]:
         revoke_device_ids: list[str] = []
@@ -501,11 +517,7 @@ def _register_membership_routes(router, database, current_user, add_audit, auth_
                 raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             if actor_role == "admin" and member.role == "admin":
                 raise HTTPException(status_code=403, detail="only the owner can remove administrators")
-            group_ids = (await session.scalars(select(DeviceGroup.id).where(DeviceGroup.network_id == network.id))).all()
-            revoke_device_ids = [
-                item.id
-                for item in (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all()
-            ] if group_ids else []
+            revoke_device_ids = await _network_device_ids(session, network.id)
             await session.delete(member)
             add_audit(session, "member.removed", user, details={"network_id": network.id, "user_id": target_user_id})
             await session.commit()
@@ -708,11 +720,15 @@ def build_workspace_router(
         for device_id in set(device_ids):
             await revoke_device_sessions(device_id, reason, revoke_agent=revoke_agent)
 
-    _register_network_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_network_listing_routes(router, database, current_user, auth_enabled)
+    _register_network_management_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
     _register_group_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_member_listing_routes(router, database, current_user, auth_enabled)
     _register_project_user_routes(router, database, current_user, add_audit, auth_enabled)
-    _register_invitation_routes(router, database, current_user, add_audit, auth_enabled)
-    _register_membership_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_network_invitation_routes(router, database, current_user, add_audit, auth_enabled)
+    _register_user_invitation_routes(router, database, current_user, add_audit, auth_enabled)
+    _register_member_permissions_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
+    _register_member_management_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
     _register_pairing_routes(router, database, current_user, add_audit, auth_enabled)
     _register_pairing_device_routes(router, database, revoke_devices, issue_device_credentials)
     _register_device_placement_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices)
