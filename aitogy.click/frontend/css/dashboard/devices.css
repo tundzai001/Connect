@@ -68,22 +68,8 @@
 @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
 
 /* Fleet control-room refresh */
-.devices-page {
-    position: relative;
-    gap: 18px;
-}
-.devices-page::before {
-    content: '';
-    position: absolute;
-    z-index: 0;
-    top: -140px;
-    right: -18%;
-    width: 720px;
-    height: 520px;
-    pointer-events: none;
-    background: radial-gradient(circle, rgba(94, 234, 212, .13), transparent 64%);
-    filter: blur(6px);
-}
+
+
 .devices-page > * { position: relative; z-index: 1; }
 .devices-page .page-heading {
     position: relative;
@@ -99,28 +85,8 @@
         linear-gradient(135deg, rgba(13, 37, 36, .96), rgba(8, 23, 24, .9));
     box-shadow: 0 26px 80px rgba(0, 0, 0, .25), inset 0 1px rgba(239, 255, 252, .06);
 }
-.devices-page .page-heading::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: .32;
-    background-image: linear-gradient(rgba(166, 224, 214, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(166, 224, 214, .08) 1px, transparent 1px);
-    background-size: 32px 32px;
-    mask-image: linear-gradient(90deg, transparent, #000 55%, transparent);
-}
-.devices-page .page-heading::after {
-    content: '';
-    position: absolute;
-    right: -70px;
-    top: -150px;
-    width: 350px;
-    height: 350px;
-    border: 1px solid rgba(94, 234, 212, .2);
-    border-radius: 50%;
-    box-shadow: 0 0 0 28px rgba(94, 234, 212, .035), 0 0 0 56px rgba(94, 234, 212, .025);
-    pointer-events: none;
-}
+
+
 .devices-page .page-heading > * { position: relative; z-index: 1; }
 .devices-page .page-kicker {
     display: inline-flex;
@@ -132,14 +98,7 @@
     border-radius: 999px;
     background: rgba(94, 234, 212, .08);
 }
-.devices-page .page-kicker::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--dash-teal);
-    box-shadow: 0 0 0 4px rgba(94, 234, 212, .1), 0 0 14px rgba(94, 234, 212, .6);
-}
+
 .devices-page .page-heading h1 { font-size: clamp(48px, 5vw, 72px); letter-spacing: -.075em; }
 
 
@@ -183,8 +142,8 @@
     pointer-events: none;
 }
 
-.metric-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--dash-teal); }
-.metric-card-head i { color: var(--dash-subtle); font-size: 16px; }
+
+
 .metric-label { color: var(--dash-muted); font: 500 10px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .metric-value { position: relative; z-index: 1; color: var(--dash-ink); font: 600 34px/.95 var(--sans); letter-spacing: -.06em; }
 
@@ -344,8 +303,16 @@
 @media (prefers-reduced-motion: reduce) { .health-track span { transition: none; } }
 
 /* Devices page refresh: less empty hero, stronger data surface, calmer chrome. */
-.devices-page { gap: 14px; }
+.devices-page {
+    position: relative;
+    gap: 14px;
+}
 .devices-page::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    filter: blur(6px);
     top: -180px;
     right: -10%;
     width: 560px;
@@ -362,8 +329,30 @@
         radial-gradient(circle at 91% 18%, rgba(243, 198, 107, .16), transparent 24%);
     box-shadow: 0 18px 48px rgba(0, 0, 0, .2), inset 0 1px rgba(241, 251, 251, .06);
 }
-.devices-page .page-heading::before { opacity: .16; background-size: 28px 28px; }
-.devices-page .page-heading::after { display: block; right: -110px; top: -188px; width: 360px; height: 360px; border-color: rgba(94, 224, 194, .16); }
+.devices-page .page-heading::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: linear-gradient(rgba(166, 224, 214, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(166, 224, 214, .08) 1px, transparent 1px);
+    mask-image: linear-gradient(90deg, transparent, #000 55%, transparent);
+    opacity: .16;
+    background-size: 28px 28px;
+}
+.devices-page .page-heading::after {
+    content: '';
+    position: absolute;
+    border: 1px solid rgba(94, 234, 212, .2);
+    border-radius: 50%;
+    box-shadow: 0 0 0 28px rgba(94, 234, 212, .035), 0 0 0 56px rgba(94, 234, 212, .025);
+    pointer-events: none;
+    display: block;
+    right: -110px;
+    top: -188px;
+    width: 360px;
+    height: 360px;
+    border-color: rgba(94, 224, 194, .16);
+}
 .devices-page .page-kicker {
     margin-bottom: 10px;
     padding: 0;
@@ -372,7 +361,14 @@
     font-size: 10px;
     letter-spacing: .14em;
 }
-.devices-page .page-kicker::before { width: 7px; height: 7px; }
+.devices-page .page-kicker::before {
+    content: '';
+    border-radius: 50%;
+    background: var(--dash-teal);
+    box-shadow: 0 0 0 4px rgba(94, 234, 212, .1), 0 0 14px rgba(94, 234, 212, .6);
+    width: 7px;
+    height: 7px;
+}
 .devices-page .page-heading h1 { font-size: clamp(38px, 4.2vw, 56px); letter-spacing: -.075em; }
 .devices-page .page-description { max-width: 610px; margin-top: 10px; color: #a7bec0; font-size: 14px; }
 .devices-page .page-actions { align-self: center; gap: 8px; }
@@ -392,8 +388,8 @@
 }
 .metric-card::after { display: none; }
 .metric-card:hover { transform: translateY(-1px); border-color: var(--dash-line-strong); background: linear-gradient(145deg, rgba(21, 49, 55, .98), rgba(12, 30, 35, .98)); }
-.metric-card-head { color: var(--dash-muted); }
-.metric-card-head i { color: var(--dash-subtle); }
+.metric-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--dash-muted); }
+.metric-card-head i { color: var(--dash-subtle); font-size: 16px; }
 .metric-label { letter-spacing: .08em; }
 .metric-value { font-size: 31px; letter-spacing: -.07em; }
 .metric-value-text { font-size: 18px; letter-spacing: -.04em; }
