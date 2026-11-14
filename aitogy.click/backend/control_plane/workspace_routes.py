@@ -504,6 +504,15 @@ def _register_member_permissions_routes(router, database, current_user, add_audi
 
 
 
+async def _retain_previous_owner_membership(session, network, previous_owner_id):
+    if previous_owner_id:
+        previous_membership = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == network.id, NetworkMember.user_id == previous_owner_id))
+        if previous_membership is None:
+            session.add(NetworkMember(network_id=network.id, user_id=previous_owner_id, role="admin"))
+        else:
+            previous_membership.role = "admin"
+
+
 def _register_member_management_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.delete("/networks/{network_id}/members/{target_user_id}", responses={400: {"description": "Invalid request"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def remove_member(network_id: str, target_user_id: str, user=Depends(current_user)) -> dict[str, bool]:
@@ -537,12 +546,7 @@ def _register_member_management_routes(router, database, current_user, add_audit
             previous_owner_id = network.owner_id
             network.owner_id = target.id
             membership.role = "admin"
-            if previous_owner_id:
-                previous_membership = await session.scalar(select(NetworkMember).where(NetworkMember.network_id == network.id, NetworkMember.user_id == previous_owner_id))
-                if previous_membership is None:
-                    session.add(NetworkMember(network_id=network.id, user_id=previous_owner_id, role="admin"))
-                else:
-                    previous_membership.role = "admin"
+            await _retain_previous_owner_membership(session, network, previous_owner_id)
             add_audit(session, "network.ownership_transferred", user, details={"network_id": network.id, "new_owner_id": target.id})
             await session.commit()
         return {"network_id": network.id, "owner_id": target.id}

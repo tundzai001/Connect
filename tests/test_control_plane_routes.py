@@ -358,3 +358,32 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             self.session.get.return_value = user
             self.assertIs(await current_user(credential), user)
             self.assertEqual((await routes['me'].endpoint(user))['user']['id'], 'u1')
+
+    async def test_transfer_retains_previous_owner_as_admin(self):
+        from backend.control_plane.workspace_routes import _retain_previous_owner_membership
+
+        network = SimpleNamespace(id='network')
+        await _retain_previous_owner_membership(self.session, network, None)
+        self.session.scalar.assert_not_awaited()
+        member = SimpleNamespace(role='viewer')
+        self.session.scalar.return_value = member
+        await _retain_previous_owner_membership(self.session, network, 'old-owner')
+        self.assertEqual(member.role, 'admin')
+        self.session.scalar.return_value = None
+        await _retain_previous_owner_membership(self.session, network, 'old-owner')
+        added = self.session.add.call_args.args[0]
+        self.assertEqual((added.network_id, added.user_id, added.role), ('network', 'old-owner', 'admin'))
+
+    async def test_device_details_and_agent_list(self):
+        item = self.device()
+        self.session.get.return_value = item
+        with patch('backend.control_plane.main._device_payload', side_effect=lambda device, version: {'id': device.id}):
+            details = await self.routes['get_device']('pi', None)
+            self.assertEqual(details['device'], {'id': 'pi', 'group': None})
+            group = SimpleNamespace(id='group', name='Lab', network_id='network')
+            item.group_id = group.id
+            self.session.get.side_effect = [item, group]
+            details = await self.routes['get_device']('pi', None)
+            self.assertEqual(details['device']['group'], {'id': 'group', 'name': 'Lab', 'network_id': 'network'})
+            self.session.scalars.side_effect = [SimpleNamespace(all=lambda: []), SimpleNamespace(all=lambda: [item])]
+            self.assertEqual((await self.routes['list_agents'](None))['agents'], [{'id': 'pi'}])

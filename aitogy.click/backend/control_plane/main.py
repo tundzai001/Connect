@@ -322,6 +322,134 @@ def _register_auth_routes(app, settings, database, current_user):
         }
 
 
+def _filter_device_rows(rows, q, status_filter, tag):
+    try:
+        # ponytail: filter the bounded device registry in memory; move to
+        # PostgreSQL JSONB indexes when the registry becomes very large.
+        if status_filter:
+            if status_filter not in {"online", "offline", "unprovisioned"}:
+                raise DeviceFeatureError("status accepts online, offline, or unprovisioned")
+            q = f"{q or ''} status:{status_filter}".strip()
+        if tag:
+            q = f"{q or ''} tag:{tag}".strip()
+        devices = [item for item in rows if matches_device(item, q)]
+    except DeviceFeatureError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return devices
+
+
+def _register_device_list_routes(app, database, settings, current_user, reconcile_presence):
+    @app.get("/api/devices", responses={400: {"description": "Invalid request"}})
+    async def list_devices(
+        q: str | None = None,
+        status_filter: str | None = None,
+        tag: str | None = None,
+        network_id: str | None = None,
+        group_id: str | None = None,
+        _user=Depends(current_user),
+    ) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            query = select(Device)
+            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
+                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
+                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
+                query = query.where(Device.group_id.in_(visible_groups))
+            if network_id:
+                network_groups = select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
+                query = query.where(Device.group_id.in_(network_groups))
+            if group_id:
+                query = query.where(Device.group_id == group_id)
+            rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
+        devices = _filter_device_rows(rows, q, status_filter, tag)
+
+        facets = {
+            "status": sorted({item.status for item in rows}),
+            "platform": sorted({item.platform for item in rows if item.platform}),
+            "agent_version": sorted({item.agent_version for item in rows if item.agent_version}),
+            "tags": sorted({key for item in rows for key in (item.tags or {}).keys()}),
+        }
+        return {
+            "devices": [_device_payload(item, settings.expected_agent_version) for item in devices],
+            "total": len(devices),
+            "total_count": len(devices),
+            "online_count": sum(1 for item in devices if item.status == "online"),
+            "next_cursor": None,
+            "facets": facets,
+        }
+
+    @app.get("/api/devices/{device_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def get_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled)
+            group = await session.get(DeviceGroup, device.group_id) if device.group_id else None
+        payload = _device_payload(device, settings.expected_agent_version)
+        payload["group"] = {"id": group.id, "name": group.name, "network_id": group.network_id} if group else None
+        return {"device": payload}
+
+
+def _register_device_telemetry_routes(app, database, settings, current_user, reconcile_presence):
+    @app.get("/api/agents")
+    async def list_agents(_user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            query = select(Device)
+            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
+                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
+                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
+                query = query.where(Device.group_id.in_(visible_groups))
+            rows = (await session.scalars(query.order_by(Device.name))).all()
+        return {"agents": [_device_payload(item, settings.expected_agent_version) for item in rows]}
+
+    @app.get("/api/devices/{device_id}/inventory", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def get_inventory(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        return {
+            "device_id": device.id,
+            "inventory": device.inventory or {},
+            "updated_at": device.inventory_updated_at,
+        }
+
+    @app.get("/api/devices/{device_id}/health", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def get_device_health(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        await reconcile_presence()
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        inventory = device.inventory if isinstance(device.inventory, dict) else {}
+        system_info = inventory.get("system_info")
+        if not isinstance(system_info, dict):
+            system_info = {}
+        return {
+            "device_id": device.id,
+            "status": device.status,
+            "online": device.status == "online",
+            "last_seen_at": device.last_seen_at,
+            "updated_at": device.inventory_updated_at,
+            "heartbeat_interval_seconds": inventory.get("heartbeat_interval_seconds", 30),
+            "stale_after_seconds": settings.presence_timeout_seconds,
+            "system_info": system_info,
+        }
+
+    @app.get("/api/devices/{device_id}/tags", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def get_tags(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, _user, settings.auth_enabled)
+        return {"device_id": device.id, "tags": device.tags or {}}
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     database = Database(settings)
@@ -633,124 +761,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     _register_health_routes(app, database, reconcile_presence, online_agent_count, mqtt_control, registry)
     _register_auth_routes(app, settings, database, current_user)
 
-    @app.get("/api/devices", responses={400: {"description": "Invalid request"}})
-    async def list_devices(
-        q: str | None = None,
-        status_filter: str | None = None,
-        tag: str | None = None,
-        network_id: str | None = None,
-        group_id: str | None = None,
-        _user=Depends(current_user),
-    ) -> dict[str, Any]:
-        await reconcile_presence()
-        async with database.sessions() as session:
-            query = select(Device)
-            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
-                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
-                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
-                query = query.where(Device.group_id.in_(visible_groups))
-            if network_id:
-                network_groups = select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
-                query = query.where(Device.group_id.in_(network_groups))
-            if group_id:
-                query = query.where(Device.group_id == group_id)
-            rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
-        try:
-            # ponytail: filter the bounded device registry in memory; move to
-            # PostgreSQL JSONB indexes when the registry becomes very large.
-            if status_filter:
-                if status_filter not in {"online", "offline", "unprovisioned"}:
-                    raise DeviceFeatureError("status accepts online, offline, or unprovisioned")
-                q = f"{q or ''} status:{status_filter}".strip()
-            if tag:
-                q = f"{q or ''} tag:{tag}".strip()
-            devices = [item for item in rows if matches_device(item, q)]
-        except DeviceFeatureError as error:
-            raise HTTPException(status_code=400, detail=str(error)) from error
+    _register_device_list_routes(app, database, settings, current_user, reconcile_presence)
 
-        facets = {
-            "status": sorted({item.status for item in rows}),
-            "platform": sorted({item.platform for item in rows if item.platform}),
-            "agent_version": sorted({item.agent_version for item in rows if item.agent_version}),
-            "tags": sorted({key for item in rows for key in (item.tags or {}).keys()}),
-        }
-        return {
-            "devices": [_device_payload(item, settings.expected_agent_version) for item in devices],
-            "total": len(devices),
-            "total_count": len(devices),
-            "online_count": sum(1 for item in devices if item.status == "online"),
-            "next_cursor": None,
-            "facets": facets,
-        }
-
-    @app.get("/api/devices/{device_id}", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def get_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, user, settings.auth_enabled)
-            group = await session.get(DeviceGroup, device.group_id) if device.group_id else None
-        payload = _device_payload(device, settings.expected_agent_version)
-        payload["group"] = {"id": group.id, "name": group.name, "network_id": group.network_id} if group else None
-        return {"device": payload}
-
-    @app.get("/api/agents")
-    async def list_agents(_user=Depends(current_user)) -> dict[str, Any]:
-        await reconcile_presence()
-        async with database.sessions() as session:
-            query = select(Device)
-            if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
-                memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
-                visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
-                query = query.where(Device.group_id.in_(visible_groups))
-            rows = (await session.scalars(query.order_by(Device.name))).all()
-        return {"agents": [_device_payload(item, settings.expected_agent_version) for item in rows]}
-
-    @app.get("/api/devices/{device_id}/inventory", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def get_inventory(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, _user, settings.auth_enabled)
-        return {
-            "device_id": device.id,
-            "inventory": device.inventory or {},
-            "updated_at": device.inventory_updated_at,
-        }
-
-    @app.get("/api/devices/{device_id}/health", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def get_device_health(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
-        await reconcile_presence()
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, _user, settings.auth_enabled)
-        inventory = device.inventory if isinstance(device.inventory, dict) else {}
-        system_info = inventory.get("system_info")
-        if not isinstance(system_info, dict):
-            system_info = {}
-        return {
-            "device_id": device.id,
-            "status": device.status,
-            "online": device.status == "online",
-            "last_seen_at": device.last_seen_at,
-            "updated_at": device.inventory_updated_at,
-            "heartbeat_interval_seconds": inventory.get("heartbeat_interval_seconds", 30),
-            "stale_after_seconds": settings.presence_timeout_seconds,
-            "system_info": system_info,
-        }
-
-    @app.get("/api/devices/{device_id}/tags", responses={404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
-    async def get_tags(device_id: str, _user=Depends(current_user)) -> dict[str, Any]:
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
-            await require_device_role(session, device, _user, settings.auth_enabled)
-        return {"device_id": device.id, "tags": device.tags or {}}
+    _register_device_telemetry_routes(app, database, settings, current_user, reconcile_presence)
 
     @app.put("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
     @app.post("/api/devices/{device_id}/tags", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
