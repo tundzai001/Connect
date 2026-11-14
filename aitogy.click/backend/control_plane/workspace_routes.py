@@ -652,6 +652,16 @@ def _register_pairing_device_routes(router, database, revoke_devices, issue_devi
 
 
 
+def _require_device_move_permission(source_network_id, target_network_id, source_role, target_role):
+    if source_network_id and source_network_id != target_network_id and (
+        ROLE_LEVEL.get(source_role, -1) < ROLE_LEVEL["admin"]
+        or ROLE_LEVEL.get(target_role, -1) < ROLE_LEVEL["admin"]
+    ):
+        raise HTTPException(status_code=403, detail="cross-network moves require administrator access in both networks")
+    if not source_network_id and ROLE_LEVEL.get(target_role, -1) < ROLE_LEVEL["admin"]:
+        raise HTTPException(status_code=403, detail="assigning an unbound device requires administrator access")
+
+
 def _register_device_placement_routes(router, database, current_user, add_audit, auth_enabled, revoke_devices):
     @router.put("/devices/{device_id}/placement", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def move_device(device_id: str, request: MoveDeviceRequest, user=Depends(current_user)) -> dict[str, Any]:
@@ -667,13 +677,7 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
                 source_group = await _group(session, device.group_id)
                 source_network_id = source_group.network_id
                 _, source_role = await _network_role(session, source_network_id, user, auth_enabled, "member")
-            if source_network_id and source_network_id != target_network.id and (
-                ROLE_LEVEL.get(source_role, -1) < ROLE_LEVEL["admin"]
-                or ROLE_LEVEL.get(target_role, -1) < ROLE_LEVEL["admin"]
-            ):
-                raise HTTPException(status_code=403, detail="cross-network moves require administrator access in both networks")
-            if not source_network_id and ROLE_LEVEL.get(target_role, -1) < ROLE_LEVEL["admin"]:
-                raise HTTPException(status_code=403, detail="assigning an unbound device requires administrator access")
+            _require_device_move_permission(source_network_id, target_network.id, source_role, target_role)
             device.group_id = group.id
             add_audit(session, "device.moved", user, device_id, {"group_id": group.id, "network_id": group.network_id})
             await session.commit()

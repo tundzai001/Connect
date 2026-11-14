@@ -304,3 +304,57 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         result = await _respond_invitation(self.database, audit, True, 'invite', False, user)
         self.assertEqual(result['status'], 'declined')
         self.assertEqual(audit.call_count, 2)
+
+    def test_device_move_requires_admin_across_networks(self):
+        from backend.control_plane.workspace_routes import _require_device_move_permission
+
+        _require_device_move_permission('source', 'source', 'member', 'member')
+        _require_device_move_permission('source', 'target', 'admin', 'admin')
+        for source, source_role, target_role in [(None, 'owner', 'member'),
+                                                  ('source', 'member', 'admin'),
+                                                  ('source', 'admin', 'member')]:
+            with self.subTest(source=source, source_role=source_role, target_role=target_role):
+                with self.assertRaises(HTTPException) as error:
+                    _require_device_move_permission(source, 'target', source_role, target_role)
+                self.assertEqual(error.exception.status_code, 403)
+
+    async def test_page_routes_serve_built_frontend_files(self):
+        self.assertTrue(str((await self.routes['landing_page']()).path).endswith('/index.html'))
+        self.assertTrue(str((await self.routes['dashboard_page']()).path).endswith('/app.html'))
+        self.assertTrue(str((await self.routes['shell_page']()).path).endswith('/shell.html'))
+        self.assertTrue(str((await self.routes['about_page']()).path).endswith(('/about.html', '/index.html')))
+
+    async def test_authenticated_login_and_bearer_validation(self):
+        from fastapi.security import HTTPAuthorizationCredentials
+        user = SimpleNamespace(id='u1', username='user', email='user@example.com', role='member')
+        with patch('backend.control_plane.main.Database', return_value=self.database), \
+             patch('backend.control_plane.main.MqttControl', return_value=self.mqtt):
+            app = create_app(Settings(_env_file=None, auth_enabled=True))
+        routes = {route.name: route for route in app.routes if hasattr(route, 'endpoint')}
+        login = routes['login'].endpoint
+        request = LoginRequest(username='user', password='password')
+        with patch('backend.control_plane.main.authenticate', new=AsyncMock(return_value=None)):
+            with self.assertRaises(HTTPException) as invalid:
+                await login(request)
+            self.assertEqual(invalid.exception.status_code, 401)
+        with patch('backend.control_plane.main.authenticate', new=AsyncMock(return_value=user)), \
+             patch('backend.control_plane.main.create_access_token', return_value='signed'):
+            result = await login(request)
+            self.assertEqual((result['access_token'], result['user']['id']), ('signed', 'u1'))
+        current_user = routes['me'].dependant.dependencies[0].call
+        with self.assertRaises(HTTPException) as missing:
+            await current_user(None)
+        self.assertEqual(missing.exception.status_code, 401)
+        credential = HTTPAuthorizationCredentials(scheme='Bearer', credentials='token')
+        with patch('backend.control_plane.main.decode_access_token', side_effect=ValueError('invalid')):
+            with self.assertRaises(HTTPException) as bad:
+                await current_user(credential)
+            self.assertEqual(bad.exception.status_code, 401)
+        with patch('backend.control_plane.main.decode_access_token', return_value={'sub': 'u1'}):
+            self.session.get.return_value = None
+            with self.assertRaises(HTTPException) as unknown:
+                await current_user(credential)
+            self.assertEqual(unknown.exception.status_code, 401)
+            self.session.get.return_value = user
+            self.assertIs(await current_user(credential), user)
+            self.assertEqual((await routes['me'].endpoint(user))['user']['id'], 'u1')
