@@ -1,4 +1,5 @@
-import { backend, getAuthToken } from '../api.js';
+import { backend } from '../api.js';
+import { getAuthToken } from '../auth.js';
 import { $, newSessionId, state, wsUrl } from './state.js';
 
 function writeTerminal(value) {

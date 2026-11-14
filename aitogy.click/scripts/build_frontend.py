@@ -152,6 +152,7 @@ def copy_public_files() -> None:
         "css/login.css": "login.css",
         "js/login.js": "login.js",
         f"js/{API_MODULE}": API_MODULE,
+        "js/auth.js": "auth.js",
     }
     for source_name, public_name in public_files.items():
         src = FRONTEND / source_name
@@ -189,6 +190,8 @@ def copy_dashboard_modules() -> None:
     # Existing tabs can still import the former dashboard module after a deploy.
     for name in (API_MODULE, "api.min.js"):
         (DIST / "dashboard" / name).write_text("export * from '../api.js';\n", encoding="utf-8")
+    for name in ("auth.js", "auth.min.js"):
+        (DIST / "dashboard" / name).write_text("export * from '../auth.js';\n", encoding="utf-8")
 
 
 def main() -> None:

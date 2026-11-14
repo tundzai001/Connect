@@ -1,3 +1,6 @@
+import { clearAuthToken, getAuthToken } from './auth.js';
+export { clearAuthToken, getAuthToken } from './auth.js';
+
 const errorTranslations = [
     [/invalid username or password/i, 'Tên tài khoản hoặc mật khẩu không đúng.'],
     [/invalid access token|authentication required/i, 'Phiên đăng nhập đã hết hạn.'],
@@ -30,26 +33,6 @@ function localizeError(message, status) {
     if (match) return String(match[1]);
     if (/^request failed/i.test(value)) return `Không thể hoàn tất yêu cầu (${status}).`;
     return value || 'Đã xảy ra lỗi. Vui lòng thử lại.';
-}
-
-export function getAuthToken() {
-    try {
-        const local = globalThis.localStorage ? globalThis.localStorage.getItem('aitogy_access_token') : null;
-        if (local) return local;
-        const session = globalThis.sessionStorage ? globalThis.sessionStorage.getItem('aitogy_access_token') : null;
-        return session || null;
-    } catch (_) {
-        return null;
-    }
-}
-
-export function clearAuthToken() {
-    try {
-        globalThis.localStorage?.removeItem('aitogy_access_token');
-        globalThis.localStorage?.removeItem('aitogy_user');
-        globalThis.sessionStorage?.removeItem('aitogy_access_token');
-        globalThis.sessionStorage?.removeItem('aitogy_user');
-    } catch (_) {}
 }
 
 export async function api(path, options = {}) {

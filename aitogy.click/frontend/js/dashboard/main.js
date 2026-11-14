@@ -1,4 +1,5 @@
-import { backend, clearAuthToken, getAuthToken, waitForCommand } from '../api.js';
+import { backend, waitForCommand } from '../api.js';
+import { clearAuthToken, getAuthToken, saveAuthSession } from '../auth.js';
 import { bindDeviceActions, renderDevices, showDeviceError } from './devices.js';
 import { openHealth, openInventory, openTags, refreshOpenHealth, saveTags } from './features.js';
 import { openShellWindow } from './shell.js';
@@ -287,10 +288,7 @@ async function bootDashboard() {
     await mountDashboard();
     document.getElementById('auth-loading').remove();
     renderAccount(user);
-    try {
-        const storage = globalThis.sessionStorage?.getItem('aitogy_access_token') ? globalThis.sessionStorage : globalThis.localStorage;
-        storage?.setItem('aitogy_user', JSON.stringify(user));
-    } catch (_) {}
+    saveAuthSession(null, user, !globalThis.sessionStorage?.getItem('aitogy_access_token'));
     initThemeToggle();
     bindMobileBase();
     $('#overviewRefreshButton')?.addEventListener('click', refresh);

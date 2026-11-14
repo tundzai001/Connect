@@ -1,4 +1,5 @@
-import { backend, clearAuthToken, getAuthToken } from './api.js';
+import { backend } from './api.js';
+import { clearAuthToken, getAuthToken, saveAuthSession } from './auth.js';
 
 (() => {
     function setTheme(theme, persist = true) {
@@ -99,13 +100,7 @@ import { backend, clearAuthToken, getAuthToken } from './api.js';
             if (!response.ok) throw new Error(body.detail || body.message || 'Tên đăng nhập hoặc mật khẩu không đúng.');
 
             const remember = Boolean(rememberInput.checked);
-            const targetStorage = remember ? globalThis.localStorage : globalThis.sessionStorage;
-            const otherStorage = remember ? globalThis.sessionStorage : globalThis.localStorage;
-            otherStorage?.removeItem('aitogy_access_token');
-            otherStorage?.removeItem('aitogy_user');
-
-            if (body.access_token) targetStorage?.setItem('aitogy_access_token', body.access_token);
-            if (body.user) targetStorage?.setItem('aitogy_user', JSON.stringify(body.user));
+            saveAuthSession(body.access_token, body.user, remember);
             window.location.assign(redirect);
         } catch (cause) {
             error.textContent = cause.message === 'Invalid credentials' ? 'Tên đăng nhập hoặc mật khẩu không đúng.' : cause.message;
