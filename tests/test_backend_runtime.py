@@ -24,18 +24,21 @@ from pydantic import ValidationError
 
 def load_runtime_function(name, namespace):
     """Exercise runtime functions without opening the application database."""
-    tree = ast.parse((ROOT / "aitogy.click/backend/control_plane/main.py").read_text())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            if node.targets[0].id in {'COMMAND_PROVISION', 'COMMAND_RENAME', 'DEVICE_NOT_FOUND'}:
-                namespace.setdefault(node.targets[0].id, ast.literal_eval(node.value))
-    function = next(
-        node for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
-    )
-    function.decorator_list = []
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(ROOT / name), "exec"), namespace)
-    return namespace[name]
+    for file in sorted((ROOT / "aitogy.click/backend/control_plane").glob("*.py")):
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                if node.targets[0].id in {'COMMAND_PROVISION', 'COMMAND_RENAME', 'DEVICE_NOT_FOUND'}:
+                    namespace.setdefault(node.targets[0].id, ast.literal_eval(node.value))
+        found = next(
+            (node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name),
+            None,
+        )
+        if found is not None:
+            found.decorator_list = []
+            exec(compile(ast.Module(body=[found], type_ignores=[]), str(ROOT / name), "exec"), namespace)
+            return namespace[name]
+    raise StopIteration(f"Function {name} not found")
 
 
 class WindowsConsoleTests(unittest.TestCase):

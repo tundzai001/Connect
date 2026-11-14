@@ -95,11 +95,11 @@ import { clearToken, getToken, setToken } from './auth.js';
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         try {
-            const response = await backend.login(form.action, form.elements.username.value, form.elements.password.value);
+            const remember = Boolean(rememberInput.checked);
+            const response = await backend.login(form.action, form.elements.username.value, form.elements.password.value, remember);
             const body = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(body.detail || body.message || 'Tên đăng nhập hoặc mật khẩu không đúng.');
 
-            const remember = Boolean(rememberInput.checked);
             setToken(body.access_token, remember);
             window.location.assign(redirect);
         } catch (cause) {

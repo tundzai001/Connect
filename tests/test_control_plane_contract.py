@@ -85,7 +85,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn("0004_remote_sessions", schema)
 
     def test_transport_contract_is_explicit(self):
-        backend = (CLICK_ROOT / "backend" / "control_plane" / "main.py").read_text(encoding="utf-8")
+        backend = "\n".join(path.read_text(encoding="utf-8") for path in sorted((CLICK_ROOT / "backend" / "control_plane").glob("*.py")))
         mqtt = (CLICK_ROOT / "backend" / "control_plane" / "mqtt_control.py").read_text(encoding="utf-8")
         agent = (AGENT_ROOT / "agent.py").read_text(encoding="utf-8")
         browser = "\n".join(path.read_text(encoding="utf-8") for path in (CLICK_ROOT / "frontend" / "js" / "dashboard").glob("*.js"))
@@ -139,7 +139,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertIn("127.0.0.1:8002", (CLICK_ROOT / "nginx" / "README.md").read_text(encoding="utf-8"))
         self.assertIn("Certbot", (CLICK_ROOT / "nginx" / "README.md").read_text(encoding="utf-8"))
 
-        main = (CLICK_ROOT / "backend" / "control_plane" / "main.py").read_text(encoding="utf-8")
+        main = "\n".join(path.read_text(encoding="utf-8") for path in sorted((CLICK_ROOT / "backend" / "control_plane").glob("*.py")))
         for route in ('"/dashboard"', '"/devices"', '"/management"'):
             self.assertIn(route, main)
 
@@ -195,7 +195,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         self.assertNotIn("settings-placeholder", html)
 
     def test_frontend_matches_public_assets_layout(self):
-        main = (CLICK_ROOT / "backend" / "control_plane" / "main.py").read_text(encoding="utf-8")
+        main = "\n".join(path.read_text(encoding="utf-8") for path in sorted((CLICK_ROOT / "backend" / "control_plane").glob("*.py")))
         landing = (CLICK_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
         self.assertIn('app.mount("/assets", StaticFiles(directory=public_root)', main)
         self.assertIn('public_root / "index.html"', main)

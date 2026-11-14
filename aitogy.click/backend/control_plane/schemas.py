@@ -13,6 +13,7 @@ class CommandRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=3, max_length=128)
     password: str = Field(min_length=8, max_length=256)
+    remember: bool = False
 
 
 class ProvisionRequest(BaseModel):

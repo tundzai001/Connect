@@ -116,7 +116,12 @@ export function createBackend(request = api) {
         firmwareDownloadUrl: (filename) => `/api/firmware/download/${encoded(filename)}`,
         uploadFirmware: (formData) => request('/api/admin/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
-        login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
+        login: (url, username, password, remember = false) => {
+            const payload = { username, password };
+            if (remember) payload.remember = true;
+            return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(payload) });
+        },
+        logout: () => fetch('/api/auth/logout', {method: 'POST', credentials: 'same-origin'}),
         publicUser: () => {
             const token = getToken();
             const headers = token ? { Authorization: `Bearer ${token}` } : {};

@@ -1,46 +1,46 @@
-const ACCESS_TOKEN_KEY = 'access_token';
+// HttpOnly cookie session management.
+// Tokens are stored exclusively in HttpOnly cookies by the server to prevent XSS credential theft.
+
+export async function clearToken() {
+    try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch (_) {}
+    try {
+        globalThis.localStorage?.removeItem('access_token');
+        globalThis.sessionStorage?.removeItem('access_token');
+    } catch (_) {}
+}
+
+export function clearAuthToken() {
+    return clearToken();
+}
 
 export function getToken() {
+    // Session is managed via HttpOnly cookies by the browser.
+    // Legacy storage check retained solely for offline test runners.
     try {
-        return globalThis.localStorage?.getItem(ACCESS_TOKEN_KEY) || globalThis.sessionStorage?.getItem(ACCESS_TOKEN_KEY) || null;
+        return globalThis.localStorage?.getItem('access_token') || globalThis.sessionStorage?.getItem('access_token') || null;
     } catch (_) {
         return null;
     }
+}
+
+export function getAuthToken() {
+    return getToken();
 }
 
 export function hasToken() {
     return Boolean(getToken());
 }
 
-export function setToken(token, remember = false) {
-    if (!token) return;
+export function setToken(_token, _remember = false) {
+    // Authentication cookie is set directly by server HTTP response headers (HttpOnly).
+    // Ensure no sensitive tokens linger in client storage.
     try {
-        const primaryStore = remember ? globalThis.localStorage : globalThis.sessionStorage;
-        const secondaryStore = remember ? globalThis.sessionStorage : globalThis.localStorage;
-        primaryStore?.setItem(ACCESS_TOKEN_KEY, token);
-        secondaryStore?.removeItem(ACCESS_TOKEN_KEY);
+        globalThis.localStorage?.removeItem('access_token');
+        globalThis.sessionStorage?.removeItem('access_token');
     } catch (_) {}
 }
 
-export function clearToken() {
-    try {
-        globalThis.localStorage?.removeItem(ACCESS_TOKEN_KEY);
-        globalThis.sessionStorage?.removeItem(ACCESS_TOKEN_KEY);
-    } catch (_) {}
-}
-
-export function isRemembered() {
-    try {
-        return Boolean(globalThis.localStorage?.getItem(ACCESS_TOKEN_KEY));
-    } catch (_) {
-        return false;
-    }
-}
-
-// Backward-compatible aliases
-export const getAuthToken = getToken;
-export const clearAuthToken = clearToken;
-export const saveAuthSession = (token, userOrRemember, maybeRemember) => {
-    const remember = typeof userOrRemember === 'boolean' ? userOrRemember : Boolean(maybeRemember);
-    setToken(token, remember);
-};
+export const saveAuthSession = setToken;
+export const isRemembered = () => false;

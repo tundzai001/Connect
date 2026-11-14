@@ -19,7 +19,7 @@ class MemoryStorage {
     }
 }
 
-test('auth token management identical to cors', async () => {
+test('auth module manages session cleanly without persisting tokens in client storage', async () => {
     globalThis.localStorage = new MemoryStorage();
     globalThis.sessionStorage = new MemoryStorage();
 
@@ -35,27 +35,17 @@ test('auth token management identical to cors', async () => {
     assert.equal(hasToken(), false);
     assert.equal(isRemembered(), false);
 
-    // Default / session login (remember = false)
-    setToken('session-jwt', false);
-    assert.equal(getToken(), 'session-jwt');
-    assert.equal(hasToken(), true);
-    assert.equal(isRemembered(), false);
-    assert.equal(globalThis.sessionStorage.getItem('access_token'), 'session-jwt');
-    assert.equal(globalThis.localStorage.getItem('access_token'), null);
-
-    // Remembered login (remember = true)
-    setToken('persistent-jwt', true);
-    assert.equal(getToken(), 'persistent-jwt');
-    assert.equal(hasToken(), true);
-    assert.equal(isRemembered(), true);
-    assert.equal(globalThis.localStorage.getItem('access_token'), 'persistent-jwt');
-    assert.equal(globalThis.sessionStorage.getItem('access_token'), null);
-
-    // Clear token
-    clearToken();
-    assert.equal(getToken(), null);
-    assert.equal(hasToken(), false);
-    assert.equal(isRemembered(), false);
+    // setToken purges any lingering client-side tokens for security
+    globalThis.localStorage.setItem('access_token', 'stale');
+    setToken('new-token', true);
     assert.equal(globalThis.localStorage.getItem('access_token'), null);
     assert.equal(globalThis.sessionStorage.getItem('access_token'), null);
+
+    // clearToken also clears storage and triggers logout
+    globalThis.fetch = async (url) => {
+        assert.equal(url, '/api/auth/logout');
+        return {ok: true};
+    };
+    await clearToken();
+    assert.equal(globalThis.localStorage.getItem('access_token'), null);
 });
