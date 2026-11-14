@@ -90,6 +90,8 @@ function deviceRow(device) {
     const online = deviceOnline(device);
     const provisioned = Boolean(device.provisioned);
     const name = device.name || device.hostname || device.id;
+    const devType = device.device_type || 'fixed_base';
+    const devTypeLabel = devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
     const offlineText = provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
     const seenText = online ? 'Đang online' : offlineText;
     const tags = Object.entries(device.tags || {}).map(([key, value]) => `${key}=${value}`);
@@ -107,7 +109,10 @@ function deviceRow(device) {
             <div class="device-identity">
                 <span class="device-icon" aria-hidden="true">${escapeHtml(platformLabel(device))}</span>
                 <div>
-                    <div class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                    <div class="device-name-row">
+                        <span class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                        <span class="device-type-pill is-${escapeHtml(devType)}">${escapeHtml(devTypeLabel)}</span>
+                    </div>
                     <div class="device-id">${escapeHtml(device.id)}</div>
                 </div>
              </div>
@@ -181,6 +186,8 @@ export function renderOverview() {
                 const online = deviceOnline(device);
                 const name = device.name || device.hostname || device.id;
                 const hardware = hardwareLabel(device);
+                const devType = device.device_type || 'fixed_base';
+                const devTypeLabel = devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
                 const offlineText = device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
                 const seenText = online ? 'Đang online' : offlineText;
                 const shellDisabled = online ? '' : ' disabled';
@@ -192,7 +199,10 @@ export function renderOverview() {
                         <div class="device-identity">
                             <span class="device-icon" aria-hidden="true">${escapeHtml(platformLabel(device))}</span>
                             <div>
-                                <div class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                                <div class="device-name-row">
+                                    <span class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                                    <span class="device-type-pill is-${escapeHtml(devType)}">${escapeHtml(devTypeLabel)}</span>
+                                </div>
                                 <div class="device-id">${escapeHtml(device.id)}</div>
                             </div>
                         </div>

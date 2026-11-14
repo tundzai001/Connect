@@ -234,11 +234,13 @@ test('openEditUserModal populates dialog and opens modal', async () => {
         'editUserTarget',
         'editMemberRoleSelect',
         'editMemberSudoCheckbox',
+        'editMemberFixedBaseCheckbox',
+        'editMemberMobileBaseCheckbox',
         'editMemberError',
     ]);
     const { openEditUserModal } = await import('../aitogy.click/frontend/js/dashboard/users.js');
 
-    openEditUserModal('u10', 'john_doe', 'John Doe', 'member', true);
+    openEditUserModal('u10', 'john_doe', 'John Doe', 'member', true, true, false);
 
     const dialog = get('editUserDialog');
     assert.equal(dialog.open, true);
@@ -247,6 +249,8 @@ test('openEditUserModal populates dialog and opens modal', async () => {
     assert.equal(get('editMemberRoleSelect').dataset.memberRole, 'u10');
     assert.equal(get('editMemberSudoCheckbox').checked, true);
     assert.equal(get('editMemberSudoCheckbox').dataset.memberSudo, 'u10');
+    assert.equal(get('editMemberFixedBaseCheckbox').checked, true);
+    assert.equal(get('editMemberMobileBaseCheckbox').checked, false);
 });
 
 test('bindUserManagement and handleUserActions manage user actions', async () => {
@@ -261,6 +265,8 @@ test('bindUserManagement and handleUserActions manage user actions', async () =>
         'editUserDialog',
         'editMemberRoleSelect',
         'editMemberSudoCheckbox',
+        'editMemberFixedBaseCheckbox',
+        'editMemberMobileBaseCheckbox',
         'editMemberError',
         'memberList',
         'pendingList',

@@ -424,6 +424,63 @@ select.role-pill-viewer {
     }
 }
 
+/* Device Permissions Box & Device Type Badges */
+.device-perms-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--dash-line);
+    border-radius: 8px;
+    background: var(--dash-surface-raised);
+}
+.perms-section-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dash-ink);
+    margin-bottom: 4px;
+}
+.perm-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--dash-ink);
+    cursor: pointer;
+}
+.device-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.device-type-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    font-family: var(--mono);
+    line-height: 1.4;
+}
+.device-type-pill.is-mobile_4g {
+    background: rgba(168, 85, 247, 0.15);
+    color: #9333ea;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+}
+html[data-theme="dark"] .device-type-pill.is-mobile_4g {
+    color: #c084fc;
+}
+.device-type-pill.is-fixed_base {
+    background: rgba(59, 130, 246, 0.15);
+    color: #2563eb;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+}
+html[data-theme="dark"] .device-type-pill.is-fixed_base {
+    color: #60a5fa;
+}
+
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
     .user-admin-add-btn,

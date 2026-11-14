@@ -18,6 +18,7 @@ import shutil
 import tempfile
 import threading
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,7 +69,9 @@ for _name, _value in {
 logging.basicConfig(level=os.getenv("AITOGY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("agent")
 
-AGENT_VERSION = "1.2.8"
+AGENT_VERSION = "V2.4.2"
+IS_WINDOWS = platform.system() == "Windows"
+IS_RASPBERRY_PI = platform.system() == "Linux" and os.path.exists("/proc/cpuinfo")
 HEARTBEAT_INTERVAL_SECONDS = max(
     5, min(int(os.getenv("AITOGY_HEARTBEAT_INTERVAL_SECONDS", "30")), 300)
 )
@@ -104,19 +107,68 @@ def _verify_command(command: dict, key: str) -> bool:
     return hmac.compare_digest(signature, expected)
 
 
-def _default_device_id() -> str:
-    for machine_id_path in (Path("/etc/machine-id"), Path("/var/lib/dbus/machine-id")):
+def get_machine_serial(base_dir: Path | str | None = None) -> str:
+    """Resolve device serial identically to cors/geodetic/agent_universal.py V2.4.2."""
+    search_dirs: list[Path] = []
+    if base_dir:
+        search_dirs.append(Path(base_dir))
+    env_dir = os.getenv("AITOGY_STATE_DIR")
+    if env_dir:
+        search_dirs.append(Path(env_dir))
+    search_dirs.extend([
+        _state_dir(),
+        Path(os.path.expanduser("~/geodetic")),
+        Path(os.path.expanduser("~/GeodeticAgent")),
+    ])
+
+    for directory in search_dirs:
+        serial_file = directory / "device_id.txt"
+        if serial_file.exists():
+            try:
+                saved_serial = serial_file.read_text(encoding="utf-8").strip()
+                if (saved_serial.startswith("LP_") and len(saved_serial) > 10) or re.fullmatch(
+                    r'(?:PI_[0-9a-f]{12}|[0-9a-f]{16})', saved_serial, re.IGNORECASE
+                ):
+                    return saved_serial
+            except OSError:
+                pass
+
+    final_serial = ""
+    if IS_WINDOWS:
         try:
-            machine_id = machine_id_path.read_text(encoding="utf-8").strip()
+            mac = uuid.getnode()
+            mac_str = f"{mac:012X}"
+            final_serial = f"LP_{mac_str}"
+            logger.info("Generated new serial from MAC: %s", final_serial)
+        except (ValueError, TypeError, OSError):
+            final_serial = f"LP_RND_{uuid.uuid4().hex[:12]}"
+    elif IS_RASPBERRY_PI:
+        try:
+            with open("/proc/cpuinfo", "r", encoding="utf-8") as stream:
+                for line in stream:
+                    if line.startswith("Serial"):
+                        final_serial = line.strip().split(":")[-1].strip()
+                        break
         except OSError:
-            continue
-        if machine_id:
-            return f"aitogy-{machine_id[:24]}"
-    hostname = "".join(
-        character if character.isalnum() or character in "-_" else "-"
-        for character in socket.gethostname()
-    )
-    return f"aitogy-{hostname.lower() or 'linux-agent'}"
+            pass
+        if not final_serial:
+            final_serial = f"PI_{uuid.uuid4().hex[:12]}"
+    else:
+        final_serial = f"UNK_{uuid.uuid4().hex[:12]}"
+
+    target_dir = search_dirs[0] if search_dirs else _state_dir()
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / "device_id.txt").write_text(final_serial, encoding="utf-8")
+        logger.info("Saved new serial to %s/device_id.txt", target_dir)
+    except OSError as error:
+        logger.warning("Cannot save device ID to %s: %s", target_dir, error)
+
+    return final_serial
+
+
+def _default_device_id() -> str:
+    return get_machine_serial()
 
 
 def _state_dir() -> Path:
@@ -235,7 +287,7 @@ def _device_tree_model() -> str:
 def _hardware_inventory(device_id: str) -> dict[str, object]:
     memory_total = _memory_total_bytes()
     os_release = _os_release()
-    serial = _cpuinfo_value("Serial")
+    serial = _cpuinfo_value("Serial") or get_machine_serial()
     model = _device_tree_model()
     try:
         disk_total = shutil.disk_usage("/").total
@@ -840,7 +892,7 @@ class Agent:
             self.command_signing_key = credentials["command_signing_key"]
             self.provisioned = bool(self.device_token and self.command_signing_key)
             return
-        self.device_id = os.getenv("AITOGY_DEVICE_ID") or self._state.get("device_id") or _default_device_id()
+        self.device_id = os.getenv("AITOGY_DEVICE_ID") or self._state.get("device_id") or get_machine_serial(self.state_dir)
         self.device_name = str(self._state.get("name") or "").strip()
         self.device_token = _read_text(str(self.token_path), 4096) or str(self._state.get("device_token") or "").strip()
         self.command_signing_key = _read_text(str(self.command_key_path), 4096) or str(self._state.get("command_signing_key") or "").strip()

@@ -98,7 +98,7 @@ class WorkspacePermissionTests(unittest.IsolatedAsyncioTestCase):
         result = await endpoint('network', SimpleNamespace(id='owner', role='owner'))
         self.assertEqual(result['members'], [
             {'user_id': 'owner', 'username': 'owner_u', 'email': 'owner@example.com', 'display_name': 'The Owner', 'role': 'owner'},
-            {'user_id': 'member1', 'username': 'mem_u', 'email': 'mem@example.com', 'display_name': 'Member Person', 'role': 'member', 'sudo_allowed': True},
+            {'user_id': 'member1', 'username': 'mem_u', 'email': 'mem@example.com', 'display_name': 'Member Person', 'role': 'member', 'sudo_allowed': True, 'can_manage_fixed_bases': True, 'can_manage_mobile_bases': True},
         ])
 
 

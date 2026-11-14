@@ -33,7 +33,8 @@ function localizeError(message, status) {
 }
 
 export async function api(path, options = {}) {
-    const headers = { 'Content-Type': 'application/json', ...options.headers };
+    const isForm = options.body instanceof FormData || options.isFormData;
+    const headers = isForm ? { ...options.headers } : { 'Content-Type': 'application/json', ...options.headers };
     const token = localStorage.getItem('aitogy_access_token');
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -107,7 +108,10 @@ export function createBackend(request = api) {
         addMember: (id, invite, data) => request(`${network(id)}/${invite ? 'invitations' : 'users'}`, payload('POST', data)),
         removeMember: (id, userId) => request(`${network(id)}/members/${encoded(userId)}`, {method: 'DELETE'}),
         cancelInvitation: (id, inviteId) => request(`${network(id)}/invitations/${encoded(inviteId)}`, {method: 'DELETE'}),
-        updateMember: (id, userId, shell, roleChange, value) => request(`${network(id)}/members/${encoded(userId)}${shell ? '/sudo' : ''}`, payload(roleChange ? 'PATCH' : 'PUT', roleChange ? {role: value} : {allowed: value})),
+        updateMember: (id, userId, shell, roleChange, value, extra = {}) => request(`${network(id)}/members/${encoded(userId)}${shell ? '/sudo' : ''}`, payload(roleChange ? 'PATCH' : 'PUT', roleChange ? {role: value, ...extra} : {allowed: value})),
+        firmwareLatest: () => request('/api/firmware/latest', {publicRequest: true}),
+        firmwareDownloadUrl: (filename) => `/api/firmware/download/${encoded(filename)}`,
+        uploadFirmware: (formData) => request('/api/admin/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password})}),
         publicUser: () => fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000)}),

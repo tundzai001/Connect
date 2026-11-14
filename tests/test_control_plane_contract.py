@@ -44,7 +44,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         installer = (AGENT_ROOT / "setup-service.sh").read_text(encoding="utf-8")
         self.assertIn('"AITOGY_MQTT_USERNAME": "mqttUser"', agent)
         self.assertIn("_default_device_id", agent)
-        self.assertIn('AGENT_VERSION = "1.2.8"', agent)
+        self.assertIn('AGENT_VERSION = "V2.4.2"', agent)
         self.assertIn('"type": "inventory"', agent)
         self.assertIn('"system_info": self._system_health()', agent)
         self.assertIn('"disk": _disk_health()', agent)

@@ -59,6 +59,7 @@ from .schemas import (
 )
 from .turn import credentials as turn_credentials
 from .workspace_routes import build_workspace_router, require_device_role, require_shell_access
+from .firmware_routes import build_firmware_router
 
 COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
@@ -184,10 +185,13 @@ class TunnelHub:
 def _device_payload(device: Device, expected_agent_version: str) -> dict[str, Any]:
     payload = DeviceOut.model_validate(device, from_attributes=True).model_dump(mode="json")
     sync_errors = agent_version_sync_errors(device.agent_version, expected_agent_version)
+    dev_type = device.device_type if hasattr(device, "device_type") else "fixed_base"
     payload.update(
         is_synced=not sync_errors,
         expected_agent_version=expected_agent_version,
         sync_errors=sync_errors,
+        device_type=dev_type,
+        device_type_label="Base 4G" if dev_type == "mobile_4g" else "Base cố định",
     )
     return payload
 
@@ -345,6 +349,7 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
         q: str | None = None,
         status_filter: str | None = None,
         tag: str | None = None,
+        device_type: str | None = None,
         network_id: str | None = None,
         group_id: str | None = None,
         _user=Depends(current_user),
@@ -362,6 +367,22 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             if group_id:
                 query = query.where(Device.group_id == group_id)
             rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
+
+        if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
+            can_view_mobile = getattr(_user, "can_view_mobile_bases", True)
+            can_view_fixed = getattr(_user, "can_manage_fixed_bases", True)
+            if not can_view_mobile:
+                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") != "mobile_4g"]
+            if not can_view_fixed:
+                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") != "fixed_base"]
+
+        if device_type:
+            target_type = device_type.strip().lower()
+            if target_type in {"mobile_4g", "mobile", "4g"}:
+                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") == "mobile_4g"]
+            elif target_type in {"fixed_base", "fixed"}:
+                rows = [item for item in rows if getattr(item, "device_type", "fixed_base") == "fixed_base"]
+
         devices = _filter_device_rows(rows, q, status_filter, tag)
 
         facets = {
@@ -369,6 +390,7 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             "platform": sorted({item.platform for item in rows if item.platform}),
             "agent_version": sorted({item.agent_version for item in rows if item.agent_version}),
             "tags": sorted({key for item in rows for key in (item.tags or {}).keys()}),
+            "device_type": sorted({getattr(item, "device_type", "fixed_base") for item in rows}),
         }
         return {
             "devices": [_device_payload(item, settings.expected_agent_version) for item in devices],
@@ -1391,6 +1413,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "device_token": derive_pairing_device_token(settings, device_id, pairing_token),
                 "command_signing_key": derive_device_command_key(settings, device_id),
             },
+        )
+    )
+
+    app.include_router(
+        build_firmware_router(
+            settings=settings,
+            current_user=current_user,
+            require_admin=require_admin,
+            add_audit=add_audit,
+            database=database,
         )
     )
 

@@ -49,6 +49,14 @@ class Device(Base):
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )
 
+    @property
+    def device_type(self) -> str:
+        if self.tags and isinstance(self.tags, dict) and self.tags.get("device_type"):
+            return str(self.tags["device_type"])
+        if str(self.id or "").strip().lower().startswith(("esp_", "monitor_7")) or str(self.platform or "").lower() in ("esp32", "esp-idf", "espressif"):
+            return "mobile_4g"
+        return "fixed_base"
+
 
 class Command(Base):
     __tablename__ = "commands"
@@ -156,6 +164,8 @@ class NetworkMember(Base):
     )
     role: Mapped[str] = mapped_column(String(24), nullable=False, default="member")
     sudo_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    can_manage_fixed_bases: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    can_manage_mobile_bases: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
@@ -208,4 +218,7 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
     password_hash: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(String(24), nullable=False, default="member")
+    can_view_mobile_bases: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    can_manage_fixed_bases: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    can_manage_mobile_bases: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

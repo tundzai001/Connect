@@ -26,7 +26,7 @@ class EnvironmentConfigTests(unittest.TestCase):
         values = dotenv_values(ROOT / "aitogy.click/.env.example")
         names = {field.validation_alias or name.upper() for name, field in Settings.model_fields.items()}
         self.assertFalse(names - values.keys())
-        self.assertEqual(values["AGENT_VERSION"], "1.2.8")
+        self.assertEqual(values["AGENT_VERSION"], "V2.4.2")
         self.assertNotIn("EXPECTED_AGENT_VERSION", values)
 
 

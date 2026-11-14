@@ -133,6 +133,17 @@ async def require_device_role(
     global_role = getattr(user, "role", "")
     if global_role in {"owner", "admin"}:
         return global_role
+
+    dev_type = device.device_type if hasattr(device, "device_type") else "fixed_base"
+    if minimum != "viewer":
+        if dev_type == "mobile_4g" and not getattr(user, "can_manage_mobile_bases", True):
+            raise HTTPException(status_code=403, detail="không có quyền quản lý Base 4G")
+        if dev_type == "fixed_base" and not getattr(user, "can_manage_fixed_bases", True):
+            raise HTTPException(status_code=403, detail="không có quyền quản lý Base cố định")
+    else:
+        if dev_type == "mobile_4g" and not getattr(user, "can_view_mobile_bases", True):
+            raise HTTPException(status_code=403, detail="không có quyền xem Base 4G")
+
     if not device.group_id:
         raise HTTPException(status_code=403, detail="device is not assigned to a network")
     group = await _group(session, device.group_id)
@@ -305,7 +316,16 @@ def _register_member_listing_routes(router, database, current_user, auth_enabled
         if network.owner_id and network.owner_id in by_id:
             owner = by_id[network.owner_id]
             result.append({"user_id": owner.id, "username": owner.username, "email": owner.email, "display_name": owner.display_name or "", "role": "owner"})
-        result.extend({"user_id": member.user_id, "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "", "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None, "display_name": by_id.get(member.user_id).display_name if by_id.get(member.user_id) else "", "role": member.role, "sudo_allowed": member.sudo_allowed} for member in members if member.user_id != network.owner_id)
+        result.extend({
+            "user_id": member.user_id,
+            "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "",
+            "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None,
+            "display_name": by_id.get(member.user_id).display_name if by_id.get(member.user_id) else "",
+            "role": member.role,
+            "sudo_allowed": member.sudo_allowed,
+            "can_manage_fixed_bases": getattr(member, "can_manage_fixed_bases", True),
+            "can_manage_mobile_bases": getattr(member, "can_manage_mobile_bases", True),
+        } for member in members if member.user_id != network.owner_id)
         return {"members": result}
 
 
@@ -329,6 +349,9 @@ def _register_project_user_routes(router, database, current_user, add_audit, aut
                     display_name=request.display_name.strip()[:160],
                     password_hash=hash_password(request.password),
                     role="member",
+                    can_view_mobile_bases=request.can_manage_mobile_bases,
+                    can_manage_fixed_bases=request.can_manage_fixed_bases,
+                    can_manage_mobile_bases=request.can_manage_mobile_bases,
                 )
                 session.add(target)
                 await session.flush()
@@ -339,10 +362,18 @@ def _register_project_user_routes(router, database, current_user, add_audit, aut
                 )
             )
             if membership is None:
-                membership = NetworkMember(network_id=network.id, user_id=target.id, role=request.role)
+                membership = NetworkMember(
+                    network_id=network.id,
+                    user_id=target.id,
+                    role=request.role,
+                    can_manage_fixed_bases=request.can_manage_fixed_bases,
+                    can_manage_mobile_bases=request.can_manage_mobile_bases,
+                )
                 session.add(membership)
             else:
                 membership.role = request.role
+                membership.can_manage_fixed_bases = request.can_manage_fixed_bases
+                membership.can_manage_mobile_bases = request.can_manage_mobile_bases
             add_audit(session, "user.created" if created else "member.added", user, details={"network_id": network.id, "user_id": target.id, "role": request.role})
             await session.commit()
         return {"user": {"id": target.id, "username": target.username, "email": target.email, "display_name": target.display_name}, "role": membership.role, "created": created}
@@ -477,12 +508,23 @@ def _register_member_permissions_routes(router, database, current_user, add_audi
                 raise HTTPException(status_code=404, detail=MEMBER_NOT_FOUND)
             previous_role = member.role
             member.role = request.role
+            fixed_bases_perm = getattr(request, "can_manage_fixed_bases", None)
+            if fixed_bases_perm is not None:
+                member.can_manage_fixed_bases = fixed_bases_perm
+            mobile_bases_perm = getattr(request, "can_manage_mobile_bases", None)
+            if mobile_bases_perm is not None:
+                member.can_manage_mobile_bases = mobile_bases_perm
             if ROLE_LEVEL.get(request.role, -1) < ROLE_LEVEL.get(previous_role, -1):
                 revoke_device_ids = await _network_device_ids(session, network.id)
             add_audit(session, "member.role_updated", user, details={"network_id": network.id, "user_id": target_user_id, "role": request.role})
             await session.commit()
         await revoke_devices(revoke_device_ids, "network membership permissions changed", revoke_agent=False)
-        return {"user_id": target_user_id, "role": request.role}
+        return {
+            "user_id": target_user_id,
+            "role": request.role,
+            "can_manage_fixed_bases": getattr(member, "can_manage_fixed_bases", True),
+            "can_manage_mobile_bases": getattr(member, "can_manage_mobile_bases", True),
+        }
 
     @router.put("/networks/{network_id}/members/{target_user_id}/sudo", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
     async def update_member_sudo(network_id: str, target_user_id: str, request: MemberSudoRequest, user=Depends(current_user)) -> dict[str, Any]:

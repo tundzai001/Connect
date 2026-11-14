@@ -45,7 +45,8 @@ class Settings(BaseSettings):
     mqtt_topic_prefix: str = "aitogy/devices"
 
     presence_timeout_seconds: int = 90
-    expected_agent_version: str = Field(default="1.2.8", validation_alias="AGENT_VERSION")
+    expected_agent_version: str = Field(default="V2.4.2", validation_alias="AGENT_VERSION")
+    firmware_dir: str = Field(default="aitogy.click/data/firmware", validation_alias="AITOGY_FIRMWARE_DIR")
 
     stun_urls: str = "stun:aitogy.asia:3478"
     turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"
@@ -58,6 +59,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        populate_by_name=True,
         extra="ignore",
     )
 

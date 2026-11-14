@@ -50,10 +50,19 @@ class ProjectUserRequest(BaseModel):
     display_name: str = Field(default="", max_length=160)
     email: str | None = Field(default=None, max_length=320)
     role: Literal["viewer", "member", "admin"] = "member"
+    can_manage_fixed_bases: bool = True
+    can_manage_mobile_bases: bool = True
 
 
 class MemberRoleRequest(BaseModel):
     role: Literal["viewer", "member", "admin"]
+    can_manage_fixed_bases: bool | None = None
+    can_manage_mobile_bases: bool | None = None
+
+
+class MemberPermissionsRequest(BaseModel):
+    can_manage_fixed_bases: bool = True
+    can_manage_mobile_bases: bool = True
 
 
 class MemberSudoRequest(BaseModel):
@@ -123,6 +132,8 @@ class DeviceOut(BaseModel):
     is_synced: bool = True
     expected_agent_version: str = ""
     sync_errors: list[str] = Field(default_factory=list)
+    device_type: str = "fixed_base"
+    device_type_label: str = "Base cố định"
 
 
 class CommandOut(BaseModel):

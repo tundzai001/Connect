@@ -1,4 +1,6 @@
 import { images, validateImages } from './firmware.js';
+import { backend } from '../api.js';
+import { state } from './state.js';
 
 export function bindMobileBase() {
     if (!document.getElementById('mobileBasePage')) return;
@@ -15,6 +17,47 @@ export function bindMobileBase() {
     let firmware = null;
     let log = '';
     let terminal = null;
+    let serverFirmware = null;
+    let detectedEspVersion = null;
+
+    function cleanVersion(val) {
+        return String(val || '').trim().toUpperCase().replace(/^V/, '');
+    }
+
+    function updateVersionMatch() {
+        const detectedEl = $('espDetectedVersion');
+        const badgeEl = $('espVersionMatchBadge');
+        if (!detectedEl || !badgeEl) return;
+
+        if (!detectedEspVersion) {
+            detectedEl.textContent = 'Chưa phát hiện';
+            badgeEl.textContent = port ? 'Chờ đọc log ESP32' : 'Chờ kết nối USB';
+            badgeEl.className = 'version-badge is-waiting';
+            return;
+        }
+
+        detectedEl.textContent = detectedEspVersion;
+        const serverVer = serverFirmware?.version || 'V2.4.2';
+        const isMatched = cleanVersion(detectedEspVersion) === cleanVersion(serverVer);
+
+        if (isMatched) {
+            badgeEl.textContent = `Khớp máy chủ (${serverVer}) · Mới nhất`;
+            badgeEl.className = 'version-badge is-matched';
+        } else {
+            badgeEl.textContent = `LỆCH PHIÊN BẢN (ESP: ${detectedEspVersion} ≠ Server: ${serverVer})`;
+            badgeEl.className = 'version-badge is-mismatch';
+        }
+    }
+
+    function checkVersionInText(text) {
+        const match = text.match(/\[FIRMWARE\]\s*([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)/) ||
+                      text.match(/"version"\s*:\s*"([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)"/) ||
+                      text.match(/(?:ESP32-Agent|Firmware|VERSION)[\s/:]+([Vv]?\d+(?:\.\d+)*(?:-[a-zA-Z0-9_\.-]+)?)/i);
+        if (match && match[1]) {
+            detectedEspVersion = match[1];
+            updateVersionMatch();
+        }
+    }
     if (window.Terminal && window.FitAddon?.FitAddon) {
         terminal = new window.Terminal({disableStdin: true, convertEol: true, fontFamily: '"DM Mono", monospace', fontSize: 13, scrollback: 5000, theme: {background: '#020808', foreground: '#d8f3ed'}});
         const fit = new window.FitAddon.FitAddon();
@@ -53,6 +96,8 @@ export function bindMobileBase() {
         $('baseMonitorState').textContent = busy ? 'Log nạp firmware' : monitorStatus;
         $('baseConnectLabel').textContent = port ? 'Kết nối lại USB' : 'Kết nối USB';
         $('baseFlash').setAttribute('aria-busy', String(busy));
+        if ($('btnCheckEspVersion')) $('btnCheckEspVersion').disabled = locked || !port || !monitoring;
+        updateVersionMatch();
     }
     async function stopMonitor() {
         monitoring = false;
@@ -75,7 +120,9 @@ export function bindMobileBase() {
                 while (monitoring) {
                     const {value, done} = await reader.read();
                     if (done) break;
-                    write(decoder.decode(value, {stream: true}));
+                    const chunk = decoder.decode(value, {stream: true});
+                    write(chunk);
+                    checkVersionInText(chunk);
                 }
             } catch (cause) {
                 if (monitoring) error(`Mất kết nối serial: ${cause.message}`);
@@ -230,8 +277,113 @@ export function bindMobileBase() {
         if (event.target !== port) return;
         note('Cáp USB đã bị ngắt.');
         monitoring = false;
+        detectedEspVersion = null;
         update();
     });
+
+    $('btnCheckEspVersion')?.addEventListener('click', async () => {
+        if (!port || !monitoring || busy || sending) return;
+        note('Đang gửi lệnh yêu cầu thông tin phiên bản tới ESP32…');
+        let writer;
+        try {
+            writer = port.writable.getWriter();
+            await writer.write(new TextEncoder().encode('ATG\r\n'));
+        } catch (cause) {
+            error(cause.message);
+        } finally {
+            writer?.releaseLock();
+        }
+    });
+
+    $('btnFetchServerFirmware')?.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        update();
+        error();
+        $('baseFlashStatus').textContent = 'Đang tải firmware từ máy chủ…';
+        try {
+            const fileData = new Map();
+            for (const img of images) {
+                const url = backend.firmwareDownloadUrl(img.name);
+                const resp = await fetch(url, {credentials: 'same-origin'});
+                if (!resp.ok) throw new Error(`Máy chủ chưa có tệp ${img.name}. Vui lòng upload firmware lên máy chủ trước.`);
+                const buf = await resp.arrayBuffer();
+                fileData.set(img.name, new Uint8Array(buf));
+            }
+            firmware = validateImages(fileData);
+            const serverVer = serverFirmware?.version || 'V2.4.2';
+            $('baseFlashStatus').textContent = `Đã tải firmware ${serverVer} từ máy chủ. Sẵn sàng nạp.`;
+            $('baseProgress').value = 0;
+            $('basePercent').textContent = '0%';
+            note(`Đã tải và kiểm tra bộ firmware máy chủ (${serverVer}).`);
+        } catch (cause) {
+            error(`Không tải được firmware từ máy chủ: ${cause.message}`);
+        } finally {
+            busy = false;
+            update();
+        }
+    });
+
+    $('btnOpenUploadFirmware')?.addEventListener('click', () => {
+        const dialog = $('uploadFirmwareDialog');
+        if (dialog) {
+            if ($('uploadFwError')) $('uploadFwError').hidden = true;
+            if ($('uploadFwSuccess')) $('uploadFwSuccess').hidden = true;
+            dialog.showModal();
+        }
+    });
+
+    $('uploadFirmwareForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = $('uploadFwError');
+        const succEl = $('uploadFwSuccess');
+        if (errEl) errEl.hidden = true;
+        if (succEl) succEl.hidden = true;
+        const ver = $('uploadFwVersion')?.value?.trim() || 'V2.4.2';
+        const fileInput = $('uploadFwFiles');
+        if (!fileInput || !fileInput.files.length) {
+            if (errEl) {
+                errEl.textContent = 'Vui lòng chọn ít nhất 1 tệp firmware .bin';
+                errEl.hidden = false;
+            }
+            return;
+        }
+        const formData = new FormData();
+        formData.append('version', ver);
+        for (const file of fileInput.files) {
+            formData.append('files', file);
+        }
+        try {
+            const res = await backend.uploadFirmware(formData);
+            if (succEl) {
+                succEl.textContent = res.message || 'Tải lên firmware thành công!';
+                succEl.hidden = false;
+            }
+            await loadServerFirmware();
+            setTimeout(() => {
+                $('uploadFirmwareDialog')?.close();
+            }, 1200);
+        } catch (cause) {
+            if (errEl) {
+                errEl.textContent = cause.message;
+                errEl.hidden = false;
+            }
+        }
+    });
+
+    async function loadServerFirmware() {
+        try {
+            const data = await backend.firmwareLatest();
+            serverFirmware = data;
+            if ($('serverFirmwareVer')) $('serverFirmwareVer').textContent = data.version || 'V2.4.2';
+            updateVersionMatch();
+        } catch {
+            if ($('serverFirmwareVer')) $('serverFirmwareVer').textContent = 'V2.4.2';
+        }
+        const canUpload = state.user?.role === 'admin' || state.user?.role === 'owner';
+        if ($('btnOpenUploadFirmware')) $('btnOpenUploadFirmware').hidden = !canUpload;
+    }
+    void loadServerFirmware();
     window.addEventListener('beforeunload', (event) => {
         if (busy) { event.preventDefault(); event.returnValue = ''; }
     });

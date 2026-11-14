@@ -23,10 +23,15 @@ class DeviceFeatureError(ValueError):
     """A device feature payload or search query is invalid."""
 
 
+def _clean_version(val: Any) -> str:
+    s = str(val or "").strip().upper()
+    return s[1:] if s.startswith("V") else s
+
+
 def agent_version_matches(agent_version: Any, expected_version: Any) -> bool:
-    """Match the CORS agent contract: exact version, ignoring case/whitespace."""
-    reported = str(agent_version or "").strip().upper()
-    expected = str(expected_version or "").strip().upper()
+    """Match the CORS agent contract: exact version, ignoring case/whitespace and optional V prefix."""
+    reported = _clean_version(agent_version)
+    expected = _clean_version(expected_version)
     return bool(reported and expected and reported == expected)
 
 

@@ -42,7 +42,9 @@ export function renderMemberRow(member, project, index) {
     </span>`;
 
     const checked = member.sudo_allowed ? ' checked' : '';
-    const editBtn = canEdit ? `<button class="user-action-btn edit-btn" type="button" data-open-edit-member="${escapeHtml(member.user_id)}" data-member-name="${escapeHtml(identity)}" data-member-display="${escapeHtml(displayName)}" data-member-role="${escapeHtml(member.role)}" data-member-sudo="${Boolean(member.sudo_allowed)}" title="Chỉnh sửa người dùng" aria-label="Chỉnh sửa ${escapeHtml(identity)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : '';
+    const canFixed = member.can_manage_fixed_bases !== false;
+    const canMobile = member.can_manage_mobile_bases !== false;
+    const editBtn = canEdit ? `<button class="user-action-btn edit-btn" type="button" data-open-edit-member="${escapeHtml(member.user_id)}" data-member-name="${escapeHtml(identity)}" data-member-display="${escapeHtml(displayName)}" data-member-role="${escapeHtml(member.role)}" data-member-sudo="${Boolean(member.sudo_allowed)}" data-member-fixed-base="${canFixed}" data-member-mobile-base="${canMobile}" title="Chỉnh sửa người dùng" aria-label="Chỉnh sửa ${escapeHtml(identity)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : '';
     const removeBtn = (canEdit && !owner) ? `<button class="user-action-btn delete-btn" type="button" data-remove-member="${escapeHtml(member.user_id)}" title="Xóa người dùng" aria-label="Xóa ${escapeHtml(identity)}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '';
     const sudoInput = owner ? '' : `<input type="checkbox" class="sr-only" aria-label="Cho phép shell đặc quyền" data-member-sudo="${escapeHtml(member.user_id)}"${checked}${disabled}>`;
 
@@ -128,13 +130,15 @@ export async function loadUsers() {
     }
 }
 
-export function openEditUserModal(userId, name, displayName, role, sudo) {
+export function openEditUserModal(userId, name, displayName, role, sudo, fixedBase = true, mobileBase = true) {
     const dialog = $('#editUserDialog');
     if (!dialog) return;
     const title = $('#editUserTitle');
     const target = $('#editUserTarget');
     const roleSelect = $('#editMemberRoleSelect');
     const sudoCheckbox = $('#editMemberSudoCheckbox');
+    const fixedCheckbox = $('#editMemberFixedBaseCheckbox');
+    const mobileCheckbox = $('#editMemberMobileBaseCheckbox');
     const error = $('#editMemberError');
     if (title) title.textContent = 'Chỉnh sửa người dùng';
     if (target) {
@@ -148,6 +152,8 @@ export function openEditUserModal(userId, name, displayName, role, sudo) {
         sudoCheckbox.checked = Boolean(sudo);
         sudoCheckbox.dataset.memberSudo = userId;
     }
+    if (fixedCheckbox) fixedCheckbox.checked = Boolean(fixedBase);
+    if (mobileCheckbox) mobileCheckbox.checked = Boolean(mobileBase);
     if (error) error.hidden = true;
     dialog.showModal();
 }
@@ -165,6 +171,8 @@ export function bindUserManagement() {
         const dialog = $('#editUserDialog');
         const roleSelect = $('#editMemberRoleSelect');
         const sudoCheckbox = $('#editMemberSudoCheckbox');
+        const fixedCheckbox = $('#editMemberFixedBaseCheckbox');
+        const mobileCheckbox = $('#editMemberMobileBaseCheckbox');
         const userId = roleSelect?.dataset.memberRole || sudoCheckbox?.dataset.memberSudo;
         const projectId = $('#userProjectSelect')?.value || state.networkId;
         if (!userId || !projectId) {
@@ -174,7 +182,10 @@ export function bindUserManagement() {
         const error = $('#editMemberError');
         try {
             if (roleSelect) {
-                await backend.updateMember(projectId, userId, false, true, roleSelect.value);
+                const extra = {};
+                if (fixedCheckbox) extra.can_manage_fixed_bases = fixedCheckbox.checked;
+                if (mobileCheckbox) extra.can_manage_mobile_bases = mobileCheckbox.checked;
+                await backend.updateMember(projectId, userId, false, true, roleSelect.value, extra);
             }
             if (sudoCheckbox) {
                 await backend.updateMember(projectId, userId, true, false, sudoCheckbox.checked);
@@ -198,7 +209,9 @@ export async function handleUserActions(event) {
         const displayName = editTarget.dataset.memberDisplay;
         const role = editTarget.dataset.memberRole;
         const sudo = editTarget.dataset.memberSudo === 'true';
-        openEditUserModal(userId, name, displayName, role, sudo);
+        const fixedBase = editTarget.dataset.memberFixedBase !== 'false';
+        const mobileBase = editTarget.dataset.memberMobileBase !== 'false';
+        openEditUserModal(userId, name, displayName, role, sudo, fixedBase, mobileBase);
         return true;
     }
     const remove = event.target.closest('[data-remove-member]');
