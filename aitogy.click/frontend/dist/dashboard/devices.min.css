@@ -14,10 +14,6 @@
 .device-id, .version-label { margin-top: 5px; color: var(--dash-subtle); font: 400 11px/1.3 var(--mono); }
 .device-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 46px; }
 .device-tag { display: inline-flex; align-items: center; padding: 4px 7px; border: 1px solid var(--dash-line); border-radius: 5px; background: rgba(166, 224, 214, .07); color: var(--dash-muted); font: 500 10px/1 var(--mono); }
-.device-version-info { display: grid; gap: 6px; min-width: 0; }
-.device-version { color: var(--dash-ink); font: 400 13px/1.3 var(--mono); white-space: nowrap; }
-.device-version.is-mismatch { color: var(--dash-red); }
-.version-warning { display: inline-flex; align-items: center; gap: 5px; max-width: 180px; color: var(--dash-red); font: 500 10px/1.25 var(--mono); white-space: nowrap; }
 .version-warning i { font-size: 11px; }
 .version-summary { color: var(--dash-muted); font: 400 11px/1.2 var(--mono); white-space: nowrap; }
 .version-summary.is-warning { color: var(--dash-red); }
@@ -222,10 +218,10 @@
 
 
 
-.device-version-info { gap: 7px; }
-.device-version { display: inline-flex; width: max-content; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: rgba(166, 224, 214, .05); }
-.device-version.is-mismatch { border-color: rgba(251, 113, 133, .34); background: rgba(251, 113, 133, .08); }
-.version-warning { max-width: 250px; padding: 6px 8px; border: 1px solid rgba(251, 113, 133, .2); border-radius: 8px; background: rgba(251, 113, 133, .055); white-space: normal; }
+.device-version-info { display: grid; gap: 7px; min-width: 0; }
+.device-version { display: inline-flex; width: max-content; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: rgba(166, 224, 214, .05); color: var(--dash-ink); font: 400 13px/1.3 var(--mono); white-space: nowrap; }
+.device-version.is-mismatch { border-color: rgba(251, 113, 133, .34); background: rgba(251, 113, 133, .08); color: var(--dash-red); }
+.version-warning { display: inline-flex; align-items: center; gap: 5px; max-width: 250px; padding: 6px 8px; border: 1px solid rgba(251, 113, 133, .2); border-radius: 8px; background: rgba(251, 113, 133, .055); color: var(--dash-red); font: 500 10px/1.25 var(--mono); white-space: normal; }
 
 @media (max-width: 1080px) {
     .fleet-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
