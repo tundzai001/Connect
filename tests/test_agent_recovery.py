@@ -99,6 +99,36 @@ class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(RuntimeError, 'refusing legacy fallback'):
                     Agent()
 
+    async def test_provision_command_is_durable_and_idempotent(self):
+        agent = Agent()
+        agent._restart_websocket = AsyncMock()
+        agent._transmit_command_result = AsyncMock()
+        payload = {'name': 'New Pi', 'device_token': 'x' * 48, 'command_signing_key': 'new-key'}
+        message = {'command_id': 'provision-one', 'command_type': 'device.provision', 'payload': payload}
+        with patch('agent.agent._verify_command', return_value=True):
+            await agent._handle_command(message, 'mqtt')
+            await agent._handle_command(message, 'mqtt')
+        self.assertEqual(agent._journal.result('provision-one'), {'ok': True, 'name': 'New Pi', 'provisioned': True})
+        self.assertEqual(agent._restart_websocket.await_count, 1)
+        restored = Agent()
+        self.assertEqual((restored.device_name, restored.device_token, restored.command_signing_key), ('New Pi', 'x' * 48, 'new-key'))
+
+    async def test_invalid_unsigned_and_expired_commands_do_not_change_credentials(self):
+        agent = self.create_agent()
+        agent._transmit_command_result = AsyncMock()
+        original = (agent.device_name, agent.device_token, agent.command_signing_key)
+        unsigned = {'command_id': 'unsigned', 'command_type': 'device.rename', 'payload': {'name': 'No'}}
+        with patch('agent.agent._verify_command', return_value=False):
+            await agent._handle_command(unsigned, 'mqtt')
+        self.assertFalse(agent._journal.seen('unsigned'))
+        expired = {'command_id': 'expired', 'command_type': 'device.rename', 'payload': {'name': 'No'}, 'expires_at': 1}
+        with patch('agent.agent._verify_command', return_value=True):
+            await agent._handle_command(expired, 'mqtt')
+            await agent._handle_command({'command_id': 'invalid', 'command_type': 'device.provision', 'payload': {'name': 'No'}}, 'mqtt')
+        self.assertEqual(agent._journal.result('expired'), {'ok': False, 'error': 'command expired'})
+        self.assertFalse(agent._journal.result('invalid')['ok'])
+        self.assertEqual((agent.device_name, agent.device_token, agent.command_signing_key), original)
+
     async def test_result_is_durable_before_transport_and_replayed_after_restart(self):
         agent = self.create_agent()
         agent._transmit_command_result = AsyncMock(side_effect=RuntimeError('connection lost'))
