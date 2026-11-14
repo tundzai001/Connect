@@ -1,0 +1,425 @@
+/* Aitogy Connect - User Administration Stylesheet */
+
+/* Header Card */
+.user-admin-header-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    border: 1px solid var(--dash-line);
+    border-radius: 12px;
+    background: var(--dash-surface);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+}
+.user-admin-header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.user-admin-icon-box {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border: 1px solid rgba(94, 234, 212, 0.25);
+    border-radius: 10px;
+    background: rgba(94, 234, 212, 0.08);
+    color: var(--dash-teal);
+    font-size: 20px;
+    flex-shrink: 0;
+}
+.user-admin-header-text h1.user-admin-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--dash-ink);
+    letter-spacing: -0.01em;
+}
+.user-admin-header-text p.user-admin-subtitle {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--dash-muted);
+    font-family: var(--sans);
+    line-height: 1.4;
+}
+.user-admin-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 9px 18px;
+    border: 1px solid #2563eb;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 600;
+    font-family: var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+    transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+}
+.user-admin-add-btn:hover {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
+}
+.user-admin-add-btn:active {
+    transform: translateY(0);
+}
+
+/* Toolbar & Filters */
+.user-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.user-search-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 320px;
+    max-width: 440px;
+}
+.user-search-wrapper i {
+    position: absolute;
+    left: 12px;
+    color: var(--dash-subtle);
+    font-size: 14px;
+    pointer-events: none;
+}
+.user-search-wrapper input {
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 14px 8px 36px;
+    border: 1px solid var(--dash-line);
+    border-radius: 8px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    font-size: 13px;
+    outline: 0;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.user-search-wrapper input:focus {
+    border-color: var(--dash-teal);
+    box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.15);
+}
+.user-filters-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.user-filter-select {
+    min-height: 38px;
+    padding: 6px 30px 6px 12px;
+    border: 1px solid var(--dash-line);
+    border-radius: 8px;
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    font-size: 12.5px;
+    font-family: var(--sans);
+    outline: 0;
+    cursor: pointer;
+    transition: border-color 0.18s ease;
+}
+.user-filter-select:hover {
+    border-color: var(--dash-line-strong);
+}
+.user-filter-select:focus {
+    border-color: var(--dash-teal);
+}
+
+/* User Data Table */
+.user-table-card {
+    border: 1px solid var(--dash-line);
+    border-radius: 12px;
+    background: var(--dash-surface);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+}
+.user-table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.user-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+    white-space: nowrap;
+}
+.user-data-table th {
+    padding: 13px 18px;
+    border-bottom: 1px solid var(--dash-line);
+    color: var(--dash-subtle);
+    font: 600 11px/1 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: transparent;
+    user-select: none;
+}
+.user-data-table td {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--dash-line);
+    color: var(--dash-ink);
+    vertical-align: middle;
+}
+.user-data-table tr:last-child td {
+    border-bottom: 0;
+}
+.user-table-row {
+    transition: background 0.15s ease;
+}
+.user-table-row:hover {
+    background: rgba(94, 234, 212, 0.035);
+}
+
+/* Column Specifics */
+.user-data-table .col-id {
+    width: 50px;
+    color: var(--dash-subtle);
+    font-family: var(--mono);
+    font-size: 12px;
+}
+.user-data-table .col-username {
+    min-width: 180px;
+}
+.user-data-table .col-fullname {
+    min-width: 160px;
+}
+.user-data-table .col-role {
+    width: 150px;
+}
+.user-data-table .col-status {
+    width: 140px;
+}
+.user-data-table .col-actions {
+    width: 90px;
+    text-align: right;
+}
+
+/* User Identity Cell */
+.user-identity-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+.user-avatar-circle {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #1e3a5f;
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    color: #60a5fa;
+    font-weight: 700;
+    font-size: 12px;
+    font-family: var(--sans);
+    flex-shrink: 0;
+}
+.user-login-name {
+    color: var(--dash-ink);
+    font-weight: 600;
+    font-size: 13.5px;
+}
+.user-fullname-text {
+    color: var(--dash-muted);
+    font-size: 13px;
+}
+
+/* Role Pills & Role Select */
+.role-pill,
+.role-select-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 12px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--sans);
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.role-select-pill {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    outline: 0;
+    padding-right: 22px;
+    background-image: url("data:image/svg2+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.6)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+}
+.role-select-pill:disabled {
+    cursor: default;
+    background-image: none;
+    padding-right: 12px;
+}
+.role-pill-admin,
+select.role-pill-admin {
+    background-color: rgba(185, 28, 28, 0.28);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+}
+.role-pill-member,
+select.role-pill-member {
+    background-color: rgba(30, 58, 138, 0.38);
+    border-color: rgba(59, 130, 246, 0.4);
+    color: #93c5fd;
+}
+.role-pill-viewer,
+select.role-pill-viewer {
+    background-color: rgba(51, 65, 85, 0.42);
+    border-color: rgba(148, 163, 184, 0.35);
+    color: #cbd5e1;
+}
+
+/* Status Pill */
+.user-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 11px;
+    border-radius: 9999px;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: #4ade80;
+    font-size: 11px;
+    font-weight: 500;
+}
+.status-indicator-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 6px rgba(74, 222, 128, 0.85);
+    flex-shrink: 0;
+}
+
+/* Actions Cell */
+.user-row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.user-action-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--dash-muted);
+    font-size: 15px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+.user-action-btn:hover {
+    color: var(--dash-ink);
+    background: rgba(255, 255, 255, 0.06);
+    transform: scale(1.08);
+}
+.user-action-btn.edit-btn:hover {
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.12);
+}
+.user-action-btn.delete-btn:hover {
+    color: #fb7185;
+    background: rgba(251, 113, 133, 0.12);
+}
+
+/* User Modal Dialogs */
+.user-modal-dialog .provision-card {
+    max-width: 480px;
+    width: 92vw;
+}
+.user-modal-body {
+    display: grid;
+    gap: 16px;
+    padding: 20px;
+}
+.user-modal-body label.form-field {
+    display: grid;
+    gap: 7px;
+    color: var(--dash-subtle);
+    font: 500 11px/1.2 var(--mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+.user-modal-body input,
+.user-modal-body select {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--dash-line-strong);
+    border-radius: 8px;
+    background: var(--dash-bg);
+    color: var(--dash-ink);
+    font-size: 13.5px;
+    outline: 0;
+}
+.user-modal-body input:focus,
+.user-modal-body select:focus {
+    border-color: var(--dash-teal);
+}
+.edit-user-target {
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--dash-line);
+    border-radius: 8px;
+    background: rgba(94, 234, 212, 0.06);
+    color: var(--dash-ink);
+    font-weight: 600;
+    font-size: 14px;
+}
+.sudo-toggle-modal {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 4px;
+    color: var(--dash-ink);
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+}
+.sudo-toggle-modal input {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+/* Responsive */
+@media (max-width: 820px) {
+    .user-admin-header-card {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .user-admin-add-btn {
+        width: 100%;
+        justify-content: center;
+    }
+    .user-search-wrapper {
+        max-width: none;
+        width: 100%;
+    }
+    .user-filters-right {
+        width: 100%;
+    }
+    .user-filter-select {
+        flex: 1 1 calc(50% - 6px);
+    }
+}

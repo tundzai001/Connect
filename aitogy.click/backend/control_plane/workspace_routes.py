@@ -304,8 +304,8 @@ def _register_member_listing_routes(router, database, current_user, auth_enabled
         result = []
         if network.owner_id and network.owner_id in by_id:
             owner = by_id[network.owner_id]
-            result.append({"user_id": owner.id, "username": owner.username, "email": owner.email, "role": "owner"})
-        result.extend({"user_id": member.user_id, "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "", "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None, "role": member.role, "sudo_allowed": member.sudo_allowed} for member in members if member.user_id != network.owner_id)
+            result.append({"user_id": owner.id, "username": owner.username, "email": owner.email, "display_name": owner.display_name or "", "role": "owner"})
+        result.extend({"user_id": member.user_id, "username": by_id.get(member.user_id).username if by_id.get(member.user_id) else "", "email": by_id.get(member.user_id).email if by_id.get(member.user_id) else None, "display_name": by_id.get(member.user_id).display_name if by_id.get(member.user_id) else "", "role": member.role, "sudo_allowed": member.sudo_allowed} for member in members if member.user_id != network.owner_id)
         return {"members": result}
 
 

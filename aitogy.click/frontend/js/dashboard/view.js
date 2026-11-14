@@ -1,4 +1,5 @@
 import { MobileBasePage } from './mobile-base-view.js';
+import { AddUserDialog, EditUserDialog, UsersPage } from './users-view.js';
 
 const h = React.createElement;
 
@@ -326,43 +327,6 @@ function ProjectsPage() {
     );
 }
 
-function UsersPage() {
-    return h('section', {className: 'dashboard-view', 'data-view-panel': 'users', hidden: true},
-        h(Heading, {kicker: 'Phân quyền truy cập', title: 'Người dùng', description: 'Quản lý thành viên dự án, vai trò và quyền mở shell đặc quyền.'}),
-        h('div', {className: 'admin-toolbar'}, h('label', {className: 'filter-field'}, h('span', null, 'Dự án'), h('select', {id: 'userProjectSelect'}, option('', 'Chọn một dự án')))),
-        h('div', {className: 'admin-grid users-grid'},
-            h('article', {className: 'admin-card'},
-                h('div', {className: 'card-heading'}, h('div', null, h('p', {className: 'dialog-kicker'}, 'Quyền truy cập dự án'), h('h2', null, 'Thành viên'))),
-                h('div', {className: 'member-list', id: 'memberList'}, h('p', {className: 'empty-state'}, 'Chọn dự án để xem thành viên.')),
-            ),
-            h('article', {className: 'admin-card'},
-                h('div', {className: 'card-heading'}, h('div', null, h('p', {className: 'dialog-kicker'}, 'Tài khoản'), h('h2', null, 'Thêm người dùng'))),
-                h('form', {className: 'invite-form', id: 'inviteForm'},
-                    field('Cách thêm người dùng', h('select', {id: 'inviteMode'}, option('account', 'Tạo tài khoản'), option('invite', 'Mời qua email'))),
-                    h('div', {id: 'accountUserFields'},
-                        field('Tên tài khoản', h('input', {id: 'inviteUsername', type: 'text', minLength: 3, maxLength: 128, required: true, placeholder: 'nguyen.van.a'})),
-                        field('Mật khẩu', h('input', {id: 'invitePassword', type: 'password', minLength: 8, required: true, 'aria-describedby': 'passwordRequirements', placeholder: 'Ít nhất 8 ký tự'})),
-                        h('ul', {className: 'password-requirements', id: 'passwordRequirements', 'aria-live': 'polite'},
-                            h('li', {'data-password-rule': 'length'}, 'Ít nhất 8 ký tự'),
-                            h('li', {'data-password-rule': 'lower'}, 'Ít nhất 1 chữ thường'),
-                            h('li', {'data-password-rule': 'upper'}, 'Ít nhất 1 chữ hoa'),
-                            h('li', {'data-password-rule': 'digit'}, 'Ít nhất 1 chữ số'),
-                            h('li', {className: 'recommendation'}, 'Khuyến nghị: thêm ký tự đặc biệt'),
-                        ),
-                    ),
-                    h('div', {id: 'emailInviteFields', hidden: true},
-                        field('Email người nhận', h('input', {id: 'inviteEmail', type: 'email', maxLength: 320, placeholder: 'user@example.com'}), 'Hệ thống tạo lời mời; việc gửi email tự động chưa được cấu hình.'),
-                    ),
-                    field('Vai trò', h('select', {id: 'inviteRole'}, option('viewer', 'Chỉ xem'), option('member', 'Thành viên'), option('admin', 'Quản trị viên'))),
-                    h('button', {className: 'primary-button compact-button', type: 'submit'}, 'Thực hiện'),
-                ),
-                h('p', {className: 'form-message', id: 'inviteMessage', hidden: true}),
-                h('div', {className: 'pending-list', id: 'pendingList'}),
-            ),
-        ),
-    );
-}
-
 function AuditPage() {
     return h('section', {className: 'dashboard-view', 'data-view-panel': 'audit', hidden: true},
         h(Heading, {kicker: 'Lịch sử bảo mật', title: 'Nhật ký hoạt động', description: 'Theo dõi thao tác điều khiển thiết bị, thành viên và cấu hình hệ thống.', actions: [h('button', {className: 'refresh-button', id: 'exportAudit', type: 'button'}, icon('download'), 'Xuất CSV')]}),
@@ -414,6 +378,8 @@ function Dialogs() {
         h('dialog', {className: 'provision-dialog', id: 'networkDialog', key: 'network'}, h('form', {method: 'dialog', className: 'provision-card', id: 'networkForm'}, h('div', {className: 'dialog-head'}, h('h2', null, 'Tạo dự án'), closeButton('networkDialog')), h('p', {className: 'provision-copy'}, 'Một cụm mặc định sẽ được tạo tự động để bạn bắt đầu.'), field('Tên dự án', h('input', {id: 'networkName', maxLength: 160, required: true, placeholder: 'Ví dụ: Hệ thống miền Bắc'})), h('p', {className: 'provision-error', id: 'networkError', hidden: true}), h('div', {className: 'provision-actions'}, h('button', {className: 'secondary-button', type: 'button', 'data-close-dialog': 'networkDialog'}, 'Hủy'), h('button', {className: 'primary-button', id: 'submitNetwork', type: 'submit'}, 'Tạo dự án')))),
         h('dialog', {className: 'provision-dialog', id: 'projectSettingsDialog', key: 'project-settings'}, h('form', {method: 'dialog', className: 'provision-card', id: 'projectSettingsForm'}, h('div', {className: 'dialog-head'}, h('div', null, h('p', {className: 'dialog-kicker'}, 'Cài đặt dự án'), h('h2', null, 'Thông tin dự án')), closeButton('projectSettingsDialog')), field('Tên dự án', h('input', {id: 'projectSettingsName', maxLength: 160, required: true})), h('p', {className: 'provision-error', id: 'projectSettingsError', role: 'alert', hidden: true}), h('div', {className: 'provision-actions settings-actions'}, h('button', {className: 'danger-button', id: 'deleteProject', type: 'button'}, icon('trash3'), 'Xóa dự án'), h('button', {className: 'secondary-button', type: 'button', 'data-close-dialog': 'projectSettingsDialog'}, 'Hủy'), h('button', {className: 'primary-button', id: 'saveProjectSettings', type: 'submit'}, 'Lưu thay đổi')))),
         h('dialog', {className: 'provision-dialog', id: 'clusterSettingsDialog', key: 'cluster-settings'}, h('form', {method: 'dialog', className: 'provision-card', id: 'clusterSettingsForm'}, h('div', {className: 'dialog-head'}, h('div', null, h('p', {className: 'dialog-kicker'}, 'Cài đặt cụm'), h('h2', null, 'Thông tin cụm')), closeButton('clusterSettingsDialog')), field('Tên cụm', h('input', {id: 'clusterSettingsName', maxLength: 120, required: true})), h('p', {className: 'provision-error', id: 'clusterSettingsError', role: 'alert', hidden: true}), h('div', {className: 'provision-actions settings-actions'}, h('button', {className: 'danger-button', id: 'deleteCluster', type: 'button'}, icon('trash3'), 'Xóa cụm'), h('button', {className: 'secondary-button', type: 'button', 'data-close-dialog': 'clusterSettingsDialog'}, 'Hủy'), h('button', {className: 'primary-button', id: 'saveClusterSettings', type: 'submit'}, 'Lưu thay đổi')))),
+        h(AddUserDialog),
+        h(EditUserDialog),
     ];
 }
 
