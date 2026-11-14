@@ -54,6 +54,19 @@ class DeviceFeatureTests(unittest.TestCase):
         self.assertTrue(matches_device(current, "last_seen<15m"))
         self.assertFalse(matches_device(current, "last_seen>15m"))
 
+    def test_search_conditions_and_invalid_inputs(self):
+        current = device(last_seen_at=datetime(2026, 1, 1, tzinfo=timezone.utc))
+        now = datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc)
+        for query in ('status:online', 'arch:aarch64', 'disk>=32GiB', 'version:1.2.8', 'tag:site=hanoi', 'last_seen<=15m'):
+            with self.subTest(query=query):
+                self.assertTrue(matches_device(current, query, now))
+        for query in ('status:offline', 'disk>128GiB', 'version!=1.2.8', 'tag:site=other', 'last_seen<5m'):
+            with self.subTest(query=query):
+                self.assertFalse(matches_device(current, query, now))
+        for query in ('status:unknown', 'ram:4GiB', 'version:invalid', 'last_seen=5m', 'unknown:value'):
+            with self.subTest(query=query), self.assertRaises(DeviceFeatureError):
+                matches_device(current, query, now)
+
     def test_tags_are_normalized_and_protected(self):
         self.assertEqual({"location": "Hanoi"}, normalize_tags({"Location": " Hanoi "}))
         with self.assertRaises(DeviceFeatureError):

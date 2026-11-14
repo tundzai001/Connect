@@ -210,6 +210,74 @@ def _compare_number(actual: Any, operator: str, expected: int) -> bool:
     }.get(operator, False)
 
 
+def _matches_text_field(device: Any, inventory: dict, field: str, operator: str, value: str) -> bool:
+    if operator not in {":", "="}:
+        raise DeviceFeatureError(f"{field} only supports ':' or '='")
+    actual = {
+        "model": inventory.get("model", ""),
+        "arch": inventory.get("architecture", getattr(device, "architecture", "")),
+        "os": f"{inventory.get('os_id', '')} {inventory.get('os_pretty_name', '')}",
+        "os_version": inventory.get("os_version", ""),
+    }[field]
+    return value.lower() in str(actual).lower()
+
+
+def _matches_resource(inventory: dict, field: str, operator: str, value: str) -> bool:
+    if operator not in {"=", ">=", "<=", ">", "<"}:
+        raise DeviceFeatureError(f"{field} requires a comparison operator")
+    key = "ram_total_bytes" if field == "ram" else "root_fs_total_bytes"
+    return _compare_number(inventory.get(key), operator, parse_bytes(value))
+
+
+def _matches_version(device: Any, operator: str, value: str) -> bool:
+    if operator == ":":
+        operator = "="
+    if operator not in {"=", "!=", ">=", ">", "<=", "<"} or _semver(value) is None:
+        raise DeviceFeatureError("version requires a valid semantic version")
+    comparison = compare_versions(getattr(device, "agent_version", ""), value)
+    if comparison is None:
+        return False
+    return {"=": comparison == 0, "!=": comparison != 0, ">=": comparison >= 0, ">": comparison > 0, "<=": comparison <= 0, "<": comparison < 0}[operator]
+
+
+def _matches_last_seen(device: Any, operator: str, value: str, now: datetime) -> bool:
+    if operator not in {">=", "<=", ">", "<"}:
+        raise DeviceFeatureError("last_seen requires <, <=, >, or >=")
+    timestamp = getattr(device, "last_seen_at", None)
+    if timestamp is None:
+        return False
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    age = now - timestamp.astimezone(timezone.utc)
+    duration = parse_duration(value)
+    return {"<": age < duration, "<=": age <= duration, ">": age > duration, ">=": age >= duration}[operator]
+
+
+def _matches_condition(device: Any, inventory: dict, tags: dict, condition: tuple, now: datetime) -> bool:
+    field, operator, value = condition
+    if not value:
+        raise DeviceFeatureError(f"missing value for search field: {field}")
+    if field == "status":
+        if operator not in {":", "="} or value.lower() not in {"online", "offline", "unprovisioned"}:
+            raise DeviceFeatureError("status accepts online, offline, or unprovisioned")
+        return getattr(device, "status", "").lower() == value.lower()
+    if field == "tag":
+        if operator not in {":", "="} or "=" not in value:
+            raise DeviceFeatureError("tag must use tag:key=value")
+        key, expected = value.split("=", 1)
+        key = normalize_tag_key(key)
+        return bool(expected) and tags.get(key, "").lower() == expected.lower()
+    if field in {"model", "arch", "os", "os_version"}:
+        return _matches_text_field(device, inventory, field, operator, value)
+    if field in {"ram", "disk"}:
+        return _matches_resource(inventory, field, operator, value)
+    if field in {"version", "agent_version"}:
+        return _matches_version(device, operator, value)
+    if field == "last_seen":
+        return _matches_last_seen(device, operator, value, now)
+    raise DeviceFeatureError(f"unknown search field: {field}")
+
+
 def matches_device(device: Any, query: str | None, now: datetime | None = None) -> bool:
     if not query or not query.strip():
         return True
@@ -222,62 +290,6 @@ def matches_device(device: Any, query: str | None, now: datetime | None = None) 
             needle = token.lower()
             if not any(needle in value for value in _text_values(device)):
                 return False
-            continue
-        field, operator, value = condition
-        if not value:
-            raise DeviceFeatureError(f"missing value for search field: {field}")
-        if field == "status":
-            if operator not in {":", "="} or value.lower() not in {"online", "offline", "unprovisioned"}:
-                raise DeviceFeatureError("status accepts online, offline, or unprovisioned")
-            if getattr(device, "status", "").lower() != value.lower():
-                return False
-        elif field == "tag":
-            if operator not in {":", "="} or "=" not in value:
-                raise DeviceFeatureError("tag must use tag:key=value")
-            key, expected = value.split("=", 1)
-            key = normalize_tag_key(key)
-            if not expected or tags.get(key, "").lower() != expected.lower():
-                return False
-        elif field in {"model", "arch", "os", "os_version"}:
-            if operator not in {":", "="}:
-                raise DeviceFeatureError(f"{field} only supports ':' or '='")
-            actual = {
-                "model": inventory.get("model", ""),
-                "arch": inventory.get("architecture", getattr(device, "architecture", "")),
-                "os": f"{inventory.get('os_id', '')} {inventory.get('os_pretty_name', '')}",
-                "os_version": inventory.get("os_version", ""),
-            }[field]
-            if value.lower() not in str(actual).lower():
-                return False
-        elif field in {"ram", "disk"}:
-            if operator not in {"=", ">=", "<=", ">", "<"}:
-                raise DeviceFeatureError(f"{field} requires a comparison operator")
-            key = "ram_total_bytes" if field == "ram" else "root_fs_total_bytes"
-            if not _compare_number(inventory.get(key), operator, parse_bytes(value)):
-                return False
-        elif field in {"version", "agent_version"}:
-            if operator == ":":
-                operator = "="
-            if operator not in {"=", "!=", ">=", ">", "<=", "<"} or _semver(value) is None:
-                raise DeviceFeatureError("version requires a valid semantic version")
-            comparison = compare_versions(getattr(device, "agent_version", ""), value)
-            if comparison is None:
-                return False
-            if not {"=": comparison == 0, "!=": comparison != 0, ">=": comparison >= 0, ">": comparison > 0, "<=": comparison <= 0, "<": comparison < 0}[operator]:
-                return False
-        elif field == "last_seen":
-            if operator not in {">=", "<=", ">", "<"}:
-                raise DeviceFeatureError("last_seen requires <, <=, >, or >=")
-            timestamp = getattr(device, "last_seen_at", None)
-            if timestamp is None:
-                return False
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.replace(tzinfo=timezone.utc)
-            age = now - timestamp.astimezone(timezone.utc)
-            duration = parse_duration(value)
-            matches = {"<": age < duration, "<=": age <= duration, ">": age > duration, ">=": age >= duration}[operator]
-            if not matches:
-                return False
-        else:
-            raise DeviceFeatureError(f"unknown search field: {field}")
+        elif not _matches_condition(device, inventory, tags, condition, now):
+            return False
     return True
