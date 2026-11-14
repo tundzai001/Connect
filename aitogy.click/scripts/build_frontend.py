@@ -14,6 +14,7 @@ DIST = FRONTEND / "dist"
 STATIC_IMPORT = re.compile(r"(from\s+['\"]\./[^'\"]+)\.js(['\"])")
 DYNAMIC_IMPORT = re.compile(r"(import\s*\(\s*['\"]\./[^'\"]+)\.js(['\"]\s*\))")
 LANDING_CSS = ("landing.css", "public-header.css", "theme-transition.css")
+API_MODULE = "api.js"
 
 
 def landing_css_files() -> list[Path]:
@@ -91,13 +92,13 @@ def fallback_bundle() -> None:
         landing_template = template_path.read_text(encoding="utf-8")
         landing_template = re.sub(r"export\s+function\s+", "function ", landing_template)
 
-    api_source = (FRONTEND / "js" / "api.js").read_text(encoding="utf-8")
+    api_source = (FRONTEND / "js" / API_MODULE).read_text(encoding="utf-8")
     api_source = re.sub(r"^export\s+", "", api_source, flags=re.MULTILINE)
     landing_common = ""
     common_path = FRONTEND / "js" / "landing-common.js"
     if common_path.exists():
         landing_common = common_path.read_text(encoding="utf-8")
-        landing_common = re.sub(r"^import\s+.*?;\s*$", "", landing_common, flags=re.MULTILINE)
+        landing_common = landing_common.replace("import { backend } from './api.js';", "")
         landing_common = re.sub(r"export\s+\{[^}]*\};?", "", landing_common)
 
     bundled_js = f"""(() => {{
@@ -158,7 +159,7 @@ def main() -> None:
         "css/tokens.css": "app-base.css",
         "css/login.css": "login.css",
         "js/login.js": "login.js",
-        "js/api.js": "api.js",
+        f"js/{API_MODULE}": API_MODULE,
     }
     for source_name, public_name in public_files.items():
         src = FRONTEND / source_name
@@ -190,7 +191,7 @@ def main() -> None:
                     shutil.copy2(source, target)
 
     # Existing tabs can still import the former dashboard module after a deploy.
-    for name in ("api.js", "api.min.js"):
+    for name in (API_MODULE, "api.min.js"):
         (DIST / "dashboard" / name).write_text("export * from '../api.js';\n", encoding="utf-8")
 
 

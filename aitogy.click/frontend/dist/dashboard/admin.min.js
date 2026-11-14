@@ -326,40 +326,48 @@ function bindInvitationSubmit(updatePasswordRequirements) {
     });
 }
 
+async function handleProjectNavigation(event, loadAudit) {
+    const nav = event.target.closest('[data-view]');
+    if (nav) {
+        if (nav.dataset.view === 'projects') showProjectList(false);
+        await navigateView(nav.dataset.view, loadAudit);
+    }
+    const quickAdd = event.target.closest('[data-quick-add-cluster]');
+    if (quickAdd) await selectProject(quickAdd.dataset.quickAddCluster, {focusCluster: true});
+    const projectSettings = event.target.closest('[data-project-settings]');
+    if (projectSettings) openProjectSettings(projectSettings.dataset.projectSettings);
+    const project = event.target.closest('[data-project-id]');
+    if (project) await selectProject(project.dataset.projectId);
+    if (event.target.closest('#backToProjects')) showProjectList();
+    if (event.target.closest('#openProjectSettings')) openProjectSettings();
+    const clusterSettings = event.target.closest('[data-cluster-settings]');
+    if (clusterSettings) openClusterSettings(clusterSettings.dataset.clusterSettings);
+    const cluster = event.target.closest('[data-open-cluster]');
+    if (cluster) {
+        state.groupId = cluster.dataset.openCluster;
+        const params = new URLSearchParams({group_id: state.groupId});
+        if (state.networkId) params.set('network_id', state.networkId);
+        window.location.assign(`/dashboard?${params}`);
+    }
+}
+
+async function handleMembershipActions(event) {
+    const remove = event.target.closest('[data-remove-member]');
+    if (remove && window.confirm('Xóa người dùng này khỏi dự án?')) {
+        await backend.removeMember($('#userProjectSelect').value, remove.dataset.removeMember);
+        await loadUsers();
+    }
+    const cancel = event.target.closest('[data-cancel-invite]');
+    if (cancel && window.confirm('Hủy lời mời này?')) {
+        await backend.cancelInvitation($('#userProjectSelect').value, cancel.dataset.cancelInvite);
+        await loadUsers();
+    }
+}
+
 export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
     document.addEventListener('click', async (event) => {
-        const nav = event.target.closest('[data-view]');
-        if (nav) {
-            if (nav.dataset.view === 'projects') showProjectList(false);
-            await navigateView(nav.dataset.view, loadAudit);
-        }
-        const quickAdd = event.target.closest('[data-quick-add-cluster]');
-        if (quickAdd) await selectProject(quickAdd.dataset.quickAddCluster, {focusCluster: true});
-        const projectSettings = event.target.closest('[data-project-settings]');
-        if (projectSettings) openProjectSettings(projectSettings.dataset.projectSettings);
-        const project = event.target.closest('[data-project-id]');
-        if (project) await selectProject(project.dataset.projectId);
-        if (event.target.closest('#backToProjects')) showProjectList();
-        if (event.target.closest('#openProjectSettings')) openProjectSettings();
-        const clusterSettings = event.target.closest('[data-cluster-settings]');
-        if (clusterSettings) openClusterSettings(clusterSettings.dataset.clusterSettings);
-        const cluster = event.target.closest('[data-open-cluster]');
-        if (cluster) {
-            state.groupId = cluster.dataset.openCluster;
-            const params = new URLSearchParams({group_id: state.groupId});
-            if (state.networkId) params.set('network_id', state.networkId);
-            window.location.assign(`/dashboard?${params}`);
-        }
-        const remove = event.target.closest('[data-remove-member]');
-        if (remove && window.confirm('Xóa người dùng này khỏi dự án?')) {
-            await backend.removeMember($('#userProjectSelect').value, remove.dataset.removeMember);
-            await loadUsers();
-        }
-        const cancel = event.target.closest('[data-cancel-invite]');
-        if (cancel && window.confirm('Hủy lời mời này?')) {
-            await backend.cancelInvitation($('#userProjectSelect').value, cancel.dataset.cancelInvite);
-            await loadUsers();
-        }
+        await handleProjectNavigation(event, loadAudit);
+        await handleMembershipActions(event);
     });
     $('#clusterForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();

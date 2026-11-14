@@ -11,9 +11,10 @@ test('project member form validates passwords and sends the selected invitation 
     const values = {inviteMode: 'account', userProjectSelect: 'network', inviteRole: 'member', inviteUsername: 'alice', invitePassword: 'weak', inviteEmail: 'alice@example.test'};
     const nodes = Object.fromEntries(['inviteMode','userProjectSelect','inviteRole','inviteUsername','invitePassword','inviteEmail','accountUserFields','emailInviteFields','inviteForm','inviteMessage','memberList','pendingList'].map(id => [id, new Element(values[id] || '')]));
     globalThis.location = {hash: '', pathname: '/management'};
-    globalThis.document = {querySelector: selector => nodes[selector.slice(1)] || null, querySelectorAll: () => [], addEventListener() {}};
+    const documentHandlers = {};
+    globalThis.document = {querySelector: selector => nodes[selector.slice(1)] || null, querySelectorAll: () => [], addEventListener: (type, handler) => { documentHandlers[type] = handler; }};
     globalThis.localStorage = {getItem: () => null};
-    globalThis.window = {addEventListener() {}, setTimeout, clearTimeout};
+    globalThis.window = {addEventListener() {}, confirm: () => true, setTimeout, clearTimeout};
     const requests = [];
     globalThis.fetch = async (path, options) => {
         requests.push({path, options});
@@ -36,4 +37,6 @@ test('project member form validates passwords and sends the selected invitation 
     await nodes.inviteForm.listeners.submit({preventDefault() {}});
     const invitation = requests.find(item => item.path === '/api/networks/network/invitations' && item.options.method === 'POST');
     assert.deepEqual(JSON.parse(invitation.options.body), {role: 'member', email: 'alice@example.test'});
+    await documentHandlers.click({target: {closest: selector => selector === '[data-remove-member]' ? {dataset: {removeMember: 'alice'}} : null}});
+    assert(requests.some(item => item.path === '/api/networks/network/members/alice' && item.options.method === 'DELETE'));
 });
