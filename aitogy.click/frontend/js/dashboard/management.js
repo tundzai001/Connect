@@ -200,7 +200,7 @@ function formatFirmwareDate(value) {
 export async function loadRoverFirmwareReleases() {
     const list = $('#roverFirmwareReleaseList');
     if (!list) return;
-    const refreshButton = $('#loadRoverFirmwareReleases');
+    const refreshButton = $('#refreshFirmwarePage');
     if (refreshButton) {
         refreshButton.disabled = true;
         refreshButton.setAttribute('aria-busy', 'true');
@@ -231,6 +231,70 @@ export async function loadRoverFirmwareReleases() {
     }
 }
 
+async function loadBaseFirmwareRelease() {
+    const list = $('#baseFirmwareReleaseList');
+    if (!list) return;
+    const refreshButton = $('#refreshFirmwarePage');
+    if (refreshButton) {
+        refreshButton.disabled = true;
+        refreshButton.setAttribute('aria-busy', 'true');
+    }
+    list.innerHTML = '<p class="empty-state">Đang tải firmware Base 4G…</p>';
+    try {
+        const firmware = await backend.firmwareLatest();
+        const files = Object.entries(firmware.files || {});
+        $('#baseFirmwareReleaseCount').textContent = files.length ? `${files.length} tệp · ${firmware.version}` : 'Chưa phát hành';
+        list.innerHTML = files.length ? files.map(([name, info]) => `
+            <article class="firmware-release is-latest">
+                <span class="firmware-release-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+                <div class="firmware-release-main">
+                    <div class="firmware-release-title"><strong>${escapeHtml(name)}</strong><span class="firmware-latest-badge">${escapeHtml(firmware.version)}</span></div>
+                    <span>${escapeHtml(formatFirmwareSize(info.size))} · ${escapeHtml(formatFirmwareDate(firmware.updated_at))}</span>
+                </div>
+                <a class="secondary-button firmware-download" href="${escapeHtml(firmware.download_urls?.[name] || backend.firmwareDownloadUrl(name))}" download="${escapeHtml(name)}"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+            </article>`).join('') : '<p class="empty-state">Chưa có bộ firmware Base 4G. Tải lên đủ ba tệp của cùng một bản build.</p>';
+    } catch (error) {
+        $('#baseFirmwareReleaseCount').textContent = 'Không tải được';
+        list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
+    } finally {
+        if (refreshButton) {
+            refreshButton.disabled = false;
+            refreshButton.removeAttribute('aria-busy');
+        }
+    }
+}
+
+function setFirmwareTab(target, updateUrl = false) {
+    const selected = target === 'base4g' ? 'base4g' : 'rover';
+    document.querySelectorAll('[data-firmware-tab]').forEach((tab) => {
+        const active = tab.dataset.firmwareTab === selected;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('[data-firmware-panel]').forEach((panel) => {
+        panel.hidden = panel.dataset.firmwarePanel !== selected;
+    });
+    if (updateUrl) {
+        const url = new URL(location.href);
+        if (selected === 'base4g') url.searchParams.set('firmware_target', selected);
+        else url.searchParams.delete('firmware_target');
+        history.replaceState({...history.state, view: 'firmware'}, '', url.toString());
+    }
+    return selected;
+}
+
+async function selectFirmwareTab(target, updateUrl = false) {
+    const selected = setFirmwareTab(target, updateUrl);
+    if (selected === 'base4g') return loadBaseFirmwareRelease();
+    return loadRoverFirmwareReleases();
+}
+
+export function loadFirmwarePage() {
+    const target = new URL(location.href).searchParams.get('firmware_target');
+    return selectFirmwareTab(target, false);
+}
+
 export function bindManagement(refresh) {
     $('#manageDeviceDialog')?.addEventListener('cancel', (event) => {
         if (managingBusy) event.preventDefault();
@@ -254,7 +318,21 @@ export function bindManagement(refresh) {
             button.disabled = false;
         }
     });
-    $('#loadRoverFirmwareReleases')?.addEventListener('click', loadRoverFirmwareReleases);
+    $('#refreshFirmwarePage')?.addEventListener('click', loadFirmwarePage);
+    document.querySelectorAll('[data-firmware-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => selectFirmwareTab(tab.dataset.firmwareTab, true));
+        tab.addEventListener('keydown', (event) => {
+            const tabs = [...document.querySelectorAll('[data-firmware-tab]')];
+            const current = tabs.indexOf(tab);
+            const next = event.key === 'ArrowRight' ? (current + 1) % tabs.length
+                : event.key === 'ArrowLeft' ? (current - 1 + tabs.length) % tabs.length
+                    : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            tabs[next].focus();
+            selectFirmwareTab(tabs[next].dataset.firmwareTab, true);
+        });
+    });
     $('#roverFirmwareForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -276,6 +354,32 @@ export function bindManagement(refresh) {
             await loadRoverFirmwareReleases();
         } catch (error) {
             status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+            form.removeAttribute('aria-busy');
+        }
+    });
+    $('#baseFirmwareForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = $('#uploadBaseFirmware');
+        const status = $('#baseFirmwareUploadStatus');
+        const files = [...$('#baseFirmwareFiles').files];
+        if (!files.length) return;
+        const data = new FormData();
+        data.set('version', $('#baseFirmwareVersion').value.trim());
+        files.forEach((file) => data.append('files', file, file.name));
+        button.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        status.hidden = false;
+        status.textContent = 'Đang tải bộ firmware Base 4G lên…';
+        try {
+            const result = await backend.uploadFirmware(data);
+            status.textContent = result.message || `Đã phát hành firmware ${result.firmware.version}.`;
+            form.reset();
+            await loadBaseFirmwareRelease();
+        } catch (error) {
+            status.textContent = error.message || 'Không tải được firmware Base 4G.';
         } finally {
             button.disabled = false;
             form.removeAttribute('aria-busy');

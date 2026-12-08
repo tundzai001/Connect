@@ -7,7 +7,7 @@ import {
     roleLabels,
 } from './users.js';
 import { loadGroups } from './workspace.js';
-import { loadRoverFirmwareReleases } from './management.js';
+import { loadFirmwarePage } from './management.js';
 
 export {
     bindUserManagement,
@@ -147,7 +147,7 @@ function switchView(view) {
         if (isActive) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     });
-    const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', firmware: 'Firmware Rover', audit: 'Nhật ký'}[view] || 'Dashboard';
+    const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', firmware: 'Firmware', audit: 'Nhật ký'}[view] || 'Dashboard';
     if ($('#managementBreadcrumb')) $('#managementBreadcrumb').textContent = label;
     state.managementView = view;
 }
@@ -171,7 +171,7 @@ export async function navigateView(view, loadAudit) {
     }
     if (next === 'audit' && loadAudit) await loadAudit();
     if (next === 'users') await loadUsers();
-    if (next === 'firmware') await loadRoverFirmwareReleases();
+    if (next === 'firmware') await loadFirmwarePage();
 }
 
 export async function setInitialView(loadAudit) {
@@ -181,7 +181,7 @@ export async function setInitialView(loadAudit) {
     switchView(view);
     if (view === 'audit' && loadAudit) await loadAudit();
     if (view === 'users') await loadUsers();
-    if (view === 'firmware') await loadRoverFirmwareReleases();
+    if (view === 'firmware') await loadFirmwarePage();
 }
 
 window.addEventListener('popstate', (e) => {
@@ -193,7 +193,7 @@ window.addEventListener('popstate', (e) => {
         return;
     }
     switchView(targetView);
-    if (targetView === 'firmware') loadRoverFirmwareReleases();
+    if (targetView === 'firmware') loadFirmwarePage();
 });
 
 export function renderAdminWorkspace() {

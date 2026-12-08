@@ -114,6 +114,13 @@
 .inventory-notice strong { color: var(--dash-lime); }
 .firmware-page { gap: 18px; }
 .firmware-page .page-heading { margin-bottom: -2px; }
+.firmware-tabs { display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: 100%; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
+.firmware-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+.firmware-tab:hover { color: var(--dash-ink); }
+.firmware-tab.is-active { background: var(--dash-teal); color: var(--dash-bg); box-shadow: 0 2px 8px rgba(45, 212, 191, .18); }
+.firmware-tab:focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 2px; }
+.firmware-tab-panel { display: grid; gap: 18px; }
+.firmware-tab-panel[hidden] { display: none; }
 .firmware-upload-form { align-items: end; }
 .firmware-upload-form .form-field { flex: 1 1 220px; }
 .firmware-upload-form input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--dash-line-strong); border-radius: 8px; background: var(--dash-bg); color: var(--dash-ink); }
@@ -160,6 +167,8 @@
     .management-content { width: calc(100% - 28px); padding-top: 26px; }
     .operations-strip { align-items: flex-start; flex-direction: column; }
     .management-content .project-list, .management-content .cluster-list { grid-template-columns: 1fr; }
+    .firmware-tabs { width: 100%; }
+    .firmware-tab { flex: 1 1 150px; padding-inline: 10px; }
     .project-item { align-items: stretch; flex-direction: column; gap: 0; }
     .project-main-action { width: 100%; min-height: 72px; padding-right: 14px; }
     .project-actions { display: grid; grid-template-columns: repeat(2, 1fr); padding: 0 12px 12px; }
@@ -175,6 +184,10 @@
     .firmware-release-icon { width: 36px; height: 36px; }
     .firmware-download { grid-column: 2; justify-self: start; }
     .settings-actions .danger-button { margin-right: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .firmware-tab { transition: none; }
 }
 
 /* Light theme overrides for management workspace */
