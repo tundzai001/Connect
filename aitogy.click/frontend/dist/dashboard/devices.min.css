@@ -245,7 +245,7 @@
     pointer-events: none;
     filter: blur(6px);
     top: -180px;
-    right: -10%;
+    right: 0;
     width: 560px;
     height: 420px;
     background: radial-gradient(circle, rgba(94, 224, 194, .1), transparent 68%);
