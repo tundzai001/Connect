@@ -3,7 +3,7 @@ import { clearToken, getToken } from '../auth.js';
 import { bindDeviceActions, renderDevices, showDeviceError } from './devices.js';
 import { openHealth, openInventory, openTags, refreshOpenHealth, saveTags } from './features.js';
 import { openShellWindow } from './shell.js';
-import { bindManagement, loadAudit, openManageDevice } from './management.js';
+import { bindManagement, loadAudit, openManageDevice, openPairing } from './management.js';
 import { bindAdmin, loadUsers, navigateView, renderAdminWorkspace, setInitialView } from './admin.js';
 import { $, state } from './state.js';
 import { mountDashboard } from './view.js';
@@ -391,8 +391,8 @@ async function bootDashboard() {
     initThemeToggle();
     bindMobileBase();
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
-    $('#overviewPairingBtn')?.addEventListener('click', () => $('#pairingDialog')?.showModal());
-    $('#overviewAddAgentBtn')?.addEventListener('click', () => $('#pairingDialog')?.showModal());
+    $('#overviewPairingBtn')?.addEventListener('click', openPairing);
+    $('#overviewAddAgentBtn')?.addEventListener('click', openPairing);
     document.addEventListener('click', async (event) => {
         const navLink = event.target.closest('[data-nav-href]');
         if (!navLink) return;
@@ -464,8 +464,6 @@ async function bootDashboard() {
             tab.classList.toggle('is-active', active);
             tab.setAttribute('aria-pressed', String(active));
         });
-        const firmwareButton = $('#openRoverFirmware');
-        if (firmwareButton) firmwareButton.hidden = type !== 'rover_monitoring';
         state.page = 1;
         refresh().catch(showDeviceError);
     }));

@@ -7,6 +7,7 @@ import {
     roleLabels,
 } from './users.js';
 import { loadGroups } from './workspace.js';
+import { loadRoverFirmwareReleases } from './management.js';
 
 export {
     bindUserManagement,
@@ -141,12 +142,12 @@ function switchView(view) {
         const href = link.getAttribute('href') || link.dataset.navHref;
         const isActive = (view === 'overview' && href === '/dashboard') ||
                          (view === 'devices' && href === '/devices') ||
-                         (['projects', 'users', 'audit'].includes(view) && href === '/management');
+                         (['projects', 'users', 'audit', 'firmware'].includes(view) && href === '/management');
         link.classList.toggle('is-active', isActive);
         if (isActive) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     });
-    const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', audit: 'Nhật ký'}[view] || 'Dashboard';
+    const label = {overview: 'Dashboard', devices: 'Thiết bị', projects: 'Dự án', users: 'Người dùng', firmware: 'Firmware Rover', audit: 'Nhật ký'}[view] || 'Dashboard';
     if ($('#managementBreadcrumb')) $('#managementBreadcrumb').textContent = label;
     state.managementView = view;
 }
@@ -154,7 +155,7 @@ function switchView(view) {
 const viewForPath = {'/dashboard': 'overview', '/devices': 'devices', '/management': 'projects', '/': 'overview'};
 
 export async function navigateView(view, loadAudit) {
-    const valid = ['overview', 'devices', 'projects', 'users', 'audit'];
+    const valid = ['overview', 'devices', 'projects', 'users', 'firmware', 'audit'];
     const next = valid.includes(view) ? view : 'overview';
     switchView(next);
     const pathMap = {
@@ -162,33 +163,37 @@ export async function navigateView(view, loadAudit) {
         devices: '/devices',
         projects: '/management',
         users: '/management#users',
+        firmware: '/management#firmware',
         audit: '/management#audit',
     };
-    if (pathMap[next] && location.pathname !== pathMap[next]) {
+    if (pathMap[next] && `${location.pathname}${location.hash}` !== pathMap[next]) {
         history.pushState({view: next}, '', pathMap[next]);
     }
     if (next === 'audit' && loadAudit) await loadAudit();
     if (next === 'users') await loadUsers();
+    if (next === 'firmware') await loadRoverFirmwareReleases();
 }
 
 export async function setInitialView(loadAudit) {
     const hash = location.hash.replace(/^#/, '').replace(/^tab=/, '').replace(/^tab-/, '');
-    const managementView = ['projects', 'users', 'audit'].includes(hash) ? hash : 'projects';
+    const managementView = ['projects', 'users', 'firmware', 'audit'].includes(hash) ? hash : 'projects';
     const view = location.pathname === '/management' ? managementView : (viewForPath[location.pathname] || 'overview');
     switchView(view);
     if (view === 'audit' && loadAudit) await loadAudit();
     if (view === 'users') await loadUsers();
+    if (view === 'firmware') await loadRoverFirmwareReleases();
 }
 
 window.addEventListener('popstate', (e) => {
     const targetView = e.state?.view || viewForPath[location.pathname] || 'overview';
     const isManagementRoute = location.pathname === '/management';
-    const isManagementView = ['projects', 'users', 'audit'].includes(targetView);
+    const isManagementView = ['projects', 'users', 'firmware', 'audit'].includes(targetView);
     if (isManagementRoute !== isManagementView) {
         window.location.reload();
         return;
     }
     switchView(targetView);
+    if (targetView === 'firmware') loadRoverFirmwareReleases();
 });
 
 export function renderAdminWorkspace() {

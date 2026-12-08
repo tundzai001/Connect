@@ -120,6 +120,7 @@ export function createBackend(request = api) {
         resetRover: (id) => request(`${device(id)}/rover/reset`, {method: 'POST'}),
         finalizeRoverReset: (id, commandId) => request(`${device(id)}/rover/reset/finalize`, payload('POST', {command_id: commandId})),
         roverFirmwareLatest: () => request('/api/rover/firmware/latest'),
+        roverFirmwareReleases: () => request('/api/admin/rover/firmware/releases'),
         uploadRoverFirmware: (formData) => request('/api/admin/rover/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
         updateRoverFirmware: (id) => request(`${device(id)}/rover/firmware/update`, {method: 'POST'}),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),

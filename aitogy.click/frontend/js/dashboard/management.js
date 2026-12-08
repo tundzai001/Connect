@@ -186,6 +186,51 @@ export async function loadAudit() {
     }
 }
 
+function formatFirmwareSize(size) {
+    const bytes = Number(size) || 0;
+    return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function formatFirmwareDate(value) {
+    if (!value) return 'Không rõ thời điểm tải lên';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Không rõ thời điểm tải lên' : date.toLocaleString('vi-VN');
+}
+
+export async function loadRoverFirmwareReleases() {
+    const list = $('#roverFirmwareReleaseList');
+    if (!list) return;
+    const refreshButton = $('#loadRoverFirmwareReleases');
+    if (refreshButton) {
+        refreshButton.disabled = true;
+        refreshButton.setAttribute('aria-busy', 'true');
+    }
+    list.innerHTML = '<p class="empty-state">Đang tải danh sách firmware…</p>';
+    try {
+        const response = await backend.roverFirmwareReleases();
+        const releases = response.releases || [];
+        $('#roverFirmwareReleaseCount').textContent = `${releases.length} phiên bản`;
+        list.innerHTML = releases.length ? releases.map((release) => `
+            <article class="firmware-release${release.is_latest ? ' is-latest' : ''}">
+                <span class="firmware-release-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
+                <div class="firmware-release-main">
+                    <div class="firmware-release-title"><strong>${escapeHtml(release.version)}</strong>${release.is_latest ? '<span class="firmware-latest-badge">Đang phát hành</span>' : ''}</div>
+                    <span>${escapeHtml(formatFirmwareSize(release.size))} · ${escapeHtml(formatFirmwareDate(release.uploaded_at))}</span>
+                    ${release.uploaded_by ? `<small>Tải lên bởi ${escapeHtml(release.uploaded_by)}</small>` : ''}
+                </div>
+                <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+            </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
+    } catch (error) {
+        $('#roverFirmwareReleaseCount').textContent = 'Không tải được';
+        list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
+    } finally {
+        if (refreshButton) {
+            refreshButton.disabled = false;
+            refreshButton.removeAttribute('aria-busy');
+        }
+    }
+}
+
 export function bindManagement(refresh) {
     $('#manageDeviceDialog')?.addEventListener('cancel', (event) => {
         if (managingBusy) event.preventDefault();
@@ -209,18 +254,7 @@ export function bindManagement(refresh) {
             button.disabled = false;
         }
     });
-    $('#openRoverFirmware')?.addEventListener('click', async () => {
-        const status = $('#roverFirmwareUploadStatus');
-        status.hidden = false;
-        status.textContent = 'Đang kiểm tra firmware hiện tại…';
-        try {
-            const latest = await backend.roverFirmwareLatest();
-            status.textContent = latest.version ? `Bản đang phát hành: ${latest.version}` : 'Chưa có firmware Rover được tải lên.';
-        } catch (error) {
-            status.textContent = error.message;
-        }
-        $('#roverFirmwareDialog').showModal();
-    });
+    $('#loadRoverFirmwareReleases')?.addEventListener('click', loadRoverFirmwareReleases);
     $('#roverFirmwareForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -237,8 +271,9 @@ export function bindManagement(refresh) {
         status.textContent = 'Đang tải firmware lên…';
         try {
             const result = await backend.uploadRoverFirmware(data);
-            status.textContent = `Đã tải firmware ${result.firmware.version} lên. Có thể chọn từng Rover để cập nhật.`;
-            $('#roverFirmwareFile').value = '';
+            status.textContent = `Đã phát hành firmware ${result.firmware.version}. Có thể chọn Rover để cập nhật bản mới nhất.`;
+            form.reset();
+            await loadRoverFirmwareReleases();
         } catch (error) {
             status.textContent = error.message;
         } finally {
@@ -248,7 +283,6 @@ export function bindManagement(refresh) {
     });
     $('#moveDevice')?.addEventListener('click', () => moveDevice(refresh));
     $('#unbindDevice')?.addEventListener('click', () => unbindDevice(refresh));
-    $('#openPairing')?.addEventListener('click', openPairing);
     $('#pairingNetwork')?.addEventListener('change', loadPairingGroups);
     $('#pairingForm')?.addEventListener('submit', createPairing);
     $('#copyPairingToken')?.addEventListener('click', async () => {

@@ -81,6 +81,47 @@ def build_rover_firmware_router(
             metadata["download_url"] = f"/api/rover/firmware/download/{version}/{ROVER_FIRMWARE_BIN}"
         return metadata
 
+    @router.get("/api/admin/rover/firmware/releases")
+    async def list_rover_firmware_releases(
+        user: User = Depends(current_user),
+    ) -> dict[str, Any]:
+        require_admin(user)
+        releases_dir = firmware_dir / "releases"
+        latest_metadata = _load_latest(firmware_dir)
+        latest_version = latest_metadata.get("version")
+        releases: list[dict[str, Any]] = []
+        if not releases_dir.is_dir():
+            return {"releases": releases}
+
+        resolved_releases_dir = releases_dir.resolve()
+        for release_dir in releases_dir.iterdir():
+            version = release_dir.name
+            if not release_dir.is_dir() or not VERSION_PATTERN.fullmatch(version):
+                continue
+            try:
+                resolved_release_dir = release_dir.resolve()
+                resolved_release_dir.relative_to(resolved_releases_dir)
+                binary_path = (release_dir / ROVER_FIRMWARE_BIN).resolve()
+                binary_path.relative_to(resolved_release_dir)
+                if not binary_path.is_file():
+                    continue
+                stat = binary_path.stat()
+            except (OSError, RuntimeError, ValueError):
+                continue
+
+            is_latest = version == latest_version
+            releases.append({
+                "version": version,
+                "size": stat.st_size,
+                "uploaded_at": latest_metadata.get("updated_at") if is_latest else datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                "uploaded_by": latest_metadata.get("uploaded_by") if is_latest else None,
+                "sha256": ((latest_metadata.get("files") or {}).get(ROVER_FIRMWARE_BIN) or {}).get("sha256") if is_latest else None,
+                "is_latest": is_latest,
+                "download_url": f"/api/rover/firmware/download/{version}/{ROVER_FIRMWARE_BIN}",
+            })
+        releases.sort(key=lambda item: (item["is_latest"], item["uploaded_at"] or "", item["version"]), reverse=True)
+        return {"releases": releases}
+
     @router.get("/api/rover/firmware/download/{version}/{filename}")
     async def download_rover_firmware(version: str, filename: str):
         version = _safe_version(version)

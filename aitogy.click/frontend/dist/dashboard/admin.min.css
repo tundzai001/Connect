@@ -112,6 +112,28 @@
 .audit-page-card .audit-list { max-height: 620px; margin-bottom: 22px; }
 .inventory-notice { margin: 0 22px; padding: 12px 14px; border: 1px solid rgba(199, 230, 93, .24); border-radius: 9px; background: rgba(199, 230, 93, .07); color: var(--dash-muted); font-size: 12px; line-height: 1.55; }
 .inventory-notice strong { color: var(--dash-lime); }
+.firmware-page { gap: 18px; }
+.firmware-page .page-heading { margin-bottom: -2px; }
+.firmware-upload-form { align-items: end; }
+.firmware-upload-form .form-field { flex: 1 1 220px; }
+.firmware-upload-form input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--dash-line-strong); border-radius: 8px; background: var(--dash-bg); color: var(--dash-ink); }
+.firmware-upload-form input[type="file"] { padding: 7px; color: var(--dash-muted); }
+.firmware-upload-form input:focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 2px; }
+.firmware-upload-form .primary-button { min-height: 44px; white-space: nowrap; }
+.firmware-form-status { margin: 0 20px 18px; color: var(--dash-muted); font-size: 13px; }
+.firmware-release-list { display: grid; }
+.firmware-release { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-width: 0; padding: 16px 20px; border-bottom: 1px solid var(--dash-line); }
+.firmware-release:last-child { border-bottom: 0; }
+.firmware-release.is-latest { background: rgba(94, 234, 212, .045); }
+.firmware-release-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(94, 234, 212, .24); border-radius: 9px; background: rgba(94, 234, 212, .08); color: var(--dash-teal); font-size: 17px; }
+.firmware-release-main { display: grid; gap: 5px; min-width: 0; color: var(--dash-muted); font-size: 12px; }
+.firmware-release-main > span, .firmware-release-main small { overflow-wrap: anywhere; }
+.firmware-release-main small { color: var(--dash-subtle); font: 400 10px/1.4 var(--mono); }
+.firmware-release-title { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.firmware-release-title strong { color: var(--dash-ink); font: 600 14px/1.2 var(--mono); }
+.firmware-latest-badge { padding: 4px 6px; border: 1px solid rgba(94, 234, 212, .28); border-radius: 5px; color: var(--dash-teal); font: 500 9px/1 var(--mono); }
+.firmware-download { min-height: 40px; white-space: nowrap; text-decoration: none; }
+.firmware-load-error { color: var(--dash-red); }
 @media (max-width: 1040px) {
     .header-main { flex-wrap: wrap; padding-block: 12px; }
     .dashboard-nav { order: 3; width: 100%; }
@@ -130,7 +152,7 @@
     .management-sidebar { min-height: auto; padding: 16px 14px; border-right: 0; border-bottom: 1px solid var(--dash-line); }
     .management-brand { padding-bottom: 16px; }
     .sidebar-label, .sidebar-footer { display: none; }
-    .management-nav { grid-template-columns: repeat(3, 1fr); }
+    .management-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .management-nav-item { justify-content: center; padding-inline: 8px; }
     .management-nav-item span { display: inline; }
     .management-topbar { min-height: 62px; padding-inline: 16px; }
@@ -146,6 +168,12 @@
     .project-detail-heading .secondary-button { width: 100%; }
     .inline-form { align-items: stretch; flex-direction: column; }
     .inline-form .secondary-button { width: 100%; }
+    .firmware-upload-form { align-items: stretch; }
+    .firmware-upload-form .form-field { flex: 1 1 auto; }
+    .firmware-upload-form .primary-button { width: 100%; }
+    .firmware-release { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 14px; }
+    .firmware-release-icon { width: 36px; height: 36px; }
+    .firmware-download { grid-column: 2; justify-self: start; }
     .settings-actions .danger-button { margin-right: 0; }
 }
 
@@ -204,3 +232,5 @@ html[data-theme="light"] .admin-card {
     border-color: var(--dash-line);
     box-shadow: 0 8px 28px rgba(15, 42, 46, .06);
 }
+html[data-theme="light"] .firmware-release.is-latest { background: rgba(15, 118, 110, .045); }
+html[data-theme="light"] .firmware-release-icon { border-color: rgba(15, 118, 110, .2); background: rgba(15, 118, 110, .06); color: var(--dash-teal); }
