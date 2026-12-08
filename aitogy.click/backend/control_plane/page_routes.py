@@ -53,6 +53,10 @@ def _register_page_routes(app, public_root: Path, database, reconcile_presence) 
     async def dashboard_page() -> FileResponse:
         return FileResponse(public_root / "app.html")
 
+    @app.get("/rovers", include_in_schema=False)
+    async def rover_page_redirect() -> RedirectResponse:
+        return RedirectResponse("/devices?type=rover_monitoring", status_code=307)
+
     @app.get("/shell", include_in_schema=False)
     async def shell_page() -> FileResponse:
         return FileResponse(public_root / "shell.html")

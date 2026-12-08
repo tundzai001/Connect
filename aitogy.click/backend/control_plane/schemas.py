@@ -32,6 +32,20 @@ class BulkTagsRequest(BaseModel):
     remove: list[str] = Field(default_factory=list, max_length=32)
 
 
+class RoverNtripRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
+    name: str = Field(min_length=1, max_length=160)
+    host: str = Field(min_length=1, max_length=253)
+    port: int = Field(default=2101, ge=1, le=65535)
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=256)
+    mountpoint: str = Field(min_length=1, max_length=128)
+
+
+class RoverResetFinalizeRequest(BaseModel):
+    command_id: str = Field(min_length=1, max_length=64)
+
+
 class NetworkRequest(BaseModel):
     name: str = Field(min_length=1, max_length=160)
 

@@ -43,6 +43,7 @@ class Device(Base):
     capabilities: Mapped[JsonValue] = mapped_column(JSONB, nullable=False, default=dict)
     inventory: Mapped[JsonValue] = mapped_column(JSONB, nullable=False, default=dict)
     tags: Mapped[JsonValue] = mapped_column(JSONB, nullable=False, default=dict)
+    rover_ntrip_config: Mapped[str | None] = mapped_column(Text)
     inventory_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -53,6 +54,8 @@ class Device(Base):
     def device_type(self) -> str:
         if self.tags and isinstance(self.tags, dict) and self.tags.get("device_type"):
             return str(self.tags["device_type"])
+        if self.capabilities and isinstance(self.capabilities, dict) and self.capabilities.get("rover_monitoring"):
+            return "rover_monitoring"
         if str(self.id or "").strip().lower().startswith(("esp_", "monitor_7")) or str(self.platform or "").lower() in ("esp32", "esp-idf", "espressif"):
             return "mobile_4g"
         return "fixed_base"

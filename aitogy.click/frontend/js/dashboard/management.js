@@ -34,8 +34,24 @@ export async function openManageDevice(deviceId) {
     const dialog = $('#manageDeviceDialog');
     const device = await backend.device(deviceId);
     const item = device.device || {};
+    const isRover = item.device_type === 'rover_monitoring';
+    $('#manageRoverSection').hidden = !isRover;
+    $('#unbindDevice').hidden = isRover;
+    $('#manageRoverSection').querySelectorAll('input').forEach((input) => { input.disabled = !isRover; });
+    $('#roverFirmwareStatus').hidden = true;
     $('#manageDeviceTitle').textContent = `Quản lý · ${item.name || deviceId}`;
     $('#manageDeviceName').value = item.name || '';
+    if (isRover) {
+        const config = await backend.roverNtrip(deviceId);
+        if (state.managingDeviceId !== deviceId) return;
+        $('#manageDeviceName').value = config.name || item.name || '';
+        $('#roverNtripHost').value = config.host || '';
+        $('#roverNtripPort').value = config.port || 2101;
+        $('#roverNtripUsername').value = config.username || '';
+        $('#roverNtripMountpoint').value = config.mountpoint || '';
+        $('#roverNtripPassword').value = '';
+        $('#roverNtripPasswordState').textContent = config.password_configured ? 'Mật khẩu đã được lưu.' : 'Chưa có mật khẩu được lưu.';
+    }
     let groups = state.groups;
     if (item.group?.network_id) groups = await fetchGroups(item.group.network_id);
     setOptions($('#manageDeviceGroup'), groups, 'Chưa phân vào cụm', item.group_id || '');
@@ -52,6 +68,7 @@ export async function saveDeviceName(event, refresh) {
     const form = $('#manageDeviceForm');
     const button = form.querySelector('[type="submit"]');
     const controls = [...form.querySelectorAll('input, select, button')];
+    const previousDisabled = controls.map((control) => control.disabled);
     const idleLabel = button.textContent;
     managingBusy = true;
     controls.forEach(control => { control.disabled = true; });
@@ -60,16 +77,28 @@ export async function saveDeviceName(event, refresh) {
     setError('manageDeviceError');
     let completed = false;
     try {
-        const command = await backend.renameDevice(deviceId, name);
+        const isRover = !$('#manageRoverSection').hidden;
+        const command = isRover
+            ? await backend.saveRoverNtrip(deviceId, {
+                name,
+                host: $('#roverNtripHost').value.trim(),
+                port: Number($('#roverNtripPort').value),
+                username: $('#roverNtripUsername').value.trim(),
+                password: $('#roverNtripPassword').value,
+                mountpoint: $('#roverNtripMountpoint').value.trim(),
+            })
+            : await backend.renameDevice(deviceId, name);
         await waitForCommand(command.command_id);
-        const {device} = await backend.device(deviceId);
-        if (device?.name !== name) throw new Error('Agent đã xác nhận nhưng tên chưa đồng bộ. Vui lòng làm mới trạng thái.');
+        if (!isRover) {
+            const {device} = await backend.device(deviceId);
+            if (device?.name !== name) throw new Error('Agent đã xác nhận nhưng tên chưa đồng bộ. Vui lòng làm mới trạng thái.');
+        }
         completed = true;
     } catch (error) {
         setError('manageDeviceError', error.message);
     } finally {
         managingBusy = false;
-        controls.forEach(control => { control.disabled = false; });
+        controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
         button.textContent = idleLabel;
         form.removeAttribute('aria-busy');
     }
@@ -162,6 +191,61 @@ export function bindManagement(refresh) {
         if (managingBusy) event.preventDefault();
     });
     $('#manageDeviceForm')?.addEventListener('submit', (event) => saveDeviceName(event, refresh));
+    $('#updateRoverFirmware')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (managingBusy || !state.managingDeviceId) return;
+        const status = $('#roverFirmwareStatus');
+        button.disabled = true;
+        status.hidden = false;
+        status.classList.remove('is-warning');
+        status.textContent = 'Đang gửi lệnh cập nhật…';
+        try {
+            const result = await backend.updateRoverFirmware(state.managingDeviceId);
+            status.textContent = `Đã gửi firmware ${result.version} qua ${result.status}. Rover sẽ tự khởi động lại sau khi cài đặt.`;
+        } catch (error) {
+            status.classList.add('is-warning');
+            status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+    $('#openRoverFirmware')?.addEventListener('click', async () => {
+        const status = $('#roverFirmwareUploadStatus');
+        status.hidden = false;
+        status.textContent = 'Đang kiểm tra firmware hiện tại…';
+        try {
+            const latest = await backend.roverFirmwareLatest();
+            status.textContent = latest.version ? `Bản đang phát hành: ${latest.version}` : 'Chưa có firmware Rover được tải lên.';
+        } catch (error) {
+            status.textContent = error.message;
+        }
+        $('#roverFirmwareDialog').showModal();
+    });
+    $('#roverFirmwareForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = $('#uploadRoverFirmware');
+        const status = $('#roverFirmwareUploadStatus');
+        const file = $('#roverFirmwareFile').files[0];
+        if (!file) return;
+        const data = new FormData();
+        data.set('version', $('#roverFirmwareVersion').value.trim());
+        data.set('firmware', file);
+        button.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        status.hidden = false;
+        status.textContent = 'Đang tải firmware lên…';
+        try {
+            const result = await backend.uploadRoverFirmware(data);
+            status.textContent = `Đã tải firmware ${result.firmware.version} lên. Có thể chọn từng Rover để cập nhật.`;
+            $('#roverFirmwareFile').value = '';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+            form.removeAttribute('aria-busy');
+        }
+    });
     $('#moveDevice')?.addEventListener('click', () => moveDevice(refresh));
     $('#unbindDevice')?.addEventListener('click', () => unbindDevice(refresh));
     $('#openPairing')?.addEventListener('click', openPairing);

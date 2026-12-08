@@ -185,6 +185,12 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .page-description { margin: 10px 0 0; color: var(--dash-muted); font-size: 15px; }
 .page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 
+.device-type-tabs { display: inline-flex; width: fit-content; gap: 4px; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
+.device-type-tab { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); font: 500 12px/1 var(--sans); cursor: pointer; transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+.device-type-tab:hover { color: var(--dash-ink); }
+.device-type-tab.is-active { background: var(--dash-teal); color: #06231f; box-shadow: 0 2px 8px rgba(45, 212, 191, .18); }
+.device-type-tab:focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 2px; }
+
 .device-filters { display: flex; align-items: center; gap: 10px; }
 .search-box {
     display: flex; align-items: center; gap: 10px; flex: 1;
@@ -256,6 +262,13 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .provision-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
 .provision-actions .primary-button { min-height: 42px; border: 0; border-radius: 9px; }
 .provision-actions .secondary-button { border-color: var(--dash-line-strong); background: transparent; color: var(--dash-muted); cursor: pointer; }
+.provision-dialog#manageDeviceDialog { width: min(680px, calc(100vw - 32px)); }
+.rover-manage-card { width: auto; }
+.rover-manage-card section { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--dash-line); }
+.rover-manage-card section h3 { margin: 0; color: var(--dash-ink); font-size: 15px; }
+.rover-manage-card .field-help { margin: 0; color: var(--dash-subtle); font: 400 12px/1.5 var(--sans); letter-spacing: 0; text-transform: none; }
+.rover-ntrip-grid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { .rover-ntrip-grid { grid-template-columns: 1fr; } .rover-manage-card { padding: 20px; } .rover-manage-card > .dialog-head { margin: -20px -20px 2px; padding-inline: 20px; } }
 
 .dashboard-page :where(button, a, input):focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 3px; }
 .dashboard-page button:disabled { cursor: not-allowed; opacity: .52; }

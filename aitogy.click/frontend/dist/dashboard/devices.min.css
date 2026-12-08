@@ -38,6 +38,8 @@
 .device-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .table-action { min-height: 30px; padding: 7px 9px; border: 1px solid var(--dash-line-strong); border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 10px/1 var(--sans); }
 .table-action:hover { border-color: var(--dash-teal); color: var(--dash-teal); }
+.table-action.is-danger { color: var(--dash-red, #f87171); }
+.table-action.is-danger:hover { border-color: var(--dash-red, #f87171); color: var(--dash-red, #f87171); }
 .connect-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 150px; min-height: 36px; padding: 9px 12px; border: 1px solid var(--dash-teal); border-radius: 9px; background: transparent; color: var(--dash-teal); cursor: pointer; font-family: var(--sans); font-size: 11px; font-weight: 600; transition: background 180ms ease, color 180ms ease, border-color 180ms ease; }
 .connect-button:hover:not(:disabled) { background: var(--dash-teal); color: #06201d; }
 .connect-button i { font-size: 12px; }

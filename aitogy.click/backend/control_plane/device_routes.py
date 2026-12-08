@@ -30,7 +30,7 @@ def _device_payload(device: Device, expected_agent_version: str) -> dict[str, An
         expected_agent_version=expected_agent_version,
         sync_errors=sync_errors,
         device_type=dev_type,
-        device_type_label="Base 4G" if dev_type == "mobile_4g" else "Base cố định",
+        device_type_label={"rover_monitoring": "Rover", "mobile_4g": "Base 4G", "fixed_base": "Base cố định"}.get(dev_type, dev_type),
     )
     return payload
 
@@ -70,6 +70,8 @@ def _filter_device_type_and_permissions(rows, user, auth_enabled: bool, device_t
         target_type = device_type.strip().lower()
         if target_type in {"mobile_4g", "mobile", "4g"}:
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "mobile_4g"]
+        elif target_type in {"rover_monitoring", "rover", "rovers"}:
+            result = [item for item in result if getattr(item, "device_type", "fixed_base") == "rover_monitoring"]
         elif target_type in {"fixed_base", "fixed"}:
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "fixed_base"]
 

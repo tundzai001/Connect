@@ -65,20 +65,25 @@ function healthMarkup(device) {
     const memory = healthNumber(info.memory?.percent);
     const disk = healthNumber(info.disk?.percent);
     const temperature = healthNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
+    const heapFree = healthNumber(info.memory?.free_heap_bytes);
+    const heapTotal = healthNumber(info.memory?.total_heap_bytes);
+    const roverMemory = heapFree !== null && heapTotal > 0 ? (heapTotal - heapFree) / heapTotal * 100 : null;
+    const displayMemory = memory ?? roverMemory;
+    const hasTelemetry = [cpu, displayMemory, disk, temperature].some((value) => value !== null);
     if (!hasTelemetry) {
-        return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>Chưa có telemetry</span><small>Cập nhật agent để theo dõi</small></button>`;
+        const rover = info.ntrip ? ` · NTRIP ${escapeHtml(info.ntrip.connected ? 'đã kết nối' : info.ntrip.state || 'đang chờ')}` : '';
+        return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>ESP ${escapeHtml(info.uptime_seconds === undefined ? 'đang chờ telemetry' : `uptime ${Math.floor(info.uptime_seconds)}s`)}</span><small>${escapeHtml(relativeTime(device.inventory_updated_at || device.last_seen_at))}${rover}</small></button>`;
     }
     const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
     const onlineClass = deviceOnline(device) ? ' is-live' : ' is-stale';
     return `<button class="health-summary-button${onlineClass}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}" aria-label="Xem sức khỏe ${escapeHtml(device.name || device.id)}">
         <span class="health-mini-grid">
             ${miniHealthMetric('CPU', cpu, '%', 80, 95)}
-            ${miniHealthMetric('RAM', memory, '%', 80, 95)}
+            ${miniHealthMetric(info.ntrip ? 'Heap' : 'RAM', displayMemory, '%', 80, 95)}
             ${miniHealthMetric('Disk', disk, '%', 85, 95)}
             ${miniHealthMetric('Nhiệt', temperature, '°', 70, 80)}
         </span>
-        <small>${escapeHtml(age)} · Xem sức khỏe</small>
+        <small>${escapeHtml(age)}${info.ntrip ? ` · NTRIP ${escapeHtml(info.ntrip.connected ? 'đã kết nối' : info.ntrip.state || 'chờ')}` : ''} · Xem sức khỏe</small>
     </button>`;
 }
 
@@ -91,7 +96,7 @@ function deviceRow(device) {
     const provisioned = Boolean(device.provisioned);
     const name = device.name || device.hostname || device.id;
     const devType = device.device_type || 'fixed_base';
-    const devTypeLabel = devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
+    const devTypeLabel = devType === 'rover_monitoring' ? 'Rover' : devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
     const offlineText = provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
     const seenText = online ? 'Đang online' : offlineText;
     const tags = Object.entries(device.tags || {}).map(([key, value]) => `${key}=${value}`);
@@ -102,7 +107,7 @@ function deviceRow(device) {
     const provisionClass = provisionReady ? '' : ' is-disconnected';
     const provisionTitle = provisionReady ? '' : ' title="Agent chưa kết nối kênh điều khiển"';
     const action = provisioned
-        ? `<div class="device-actions"><button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button><button class="table-action" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button><button class="table-action" type="button" data-action="tags" data-device-id="${escapeHtml(device.id)}">Nhãn</button><button class="table-action" type="button" data-action="manage" data-device-id="${escapeHtml(device.id)}">Quản lý</button></div>`
+        ? `<div class="device-actions"><button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button><button class="table-action" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button><button class="table-action" type="button" data-action="tags" data-device-id="${escapeHtml(device.id)}">Nhãn</button><button class="table-action" type="button" data-action="manage" data-device-id="${escapeHtml(device.id)}">Quản lý</button>${devType === 'rover_monitoring' ? `<button class="table-action is-danger" type="button" data-action="reset-rover" data-device-id="${escapeHtml(device.id)}">Reset sạch</button>` : ''}</div>`
         : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}"${provisionTitle}>Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
     return `<tr>
         <td data-label="Thiết bị">
@@ -187,7 +192,7 @@ export function renderOverview() {
                 const name = device.name || device.hostname || device.id;
                 const hardware = hardwareLabel(device);
                 const devType = device.device_type || 'fixed_base';
-                const devTypeLabel = devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
+                const devTypeLabel = devType === 'rover_monitoring' ? 'Rover' : devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
                 const offlineText = device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
                 const seenText = online ? 'Đang online' : offlineText;
                 const shellDisabled = online ? '' : ' disabled';

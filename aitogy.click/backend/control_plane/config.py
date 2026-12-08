@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     presence_timeout_seconds: int = 90
     expected_agent_version: str = Field(default="V2.4.2", validation_alias="AGENT_VERSION")
     firmware_dir: str = Field(default="aitogy.click/data/firmware", validation_alias="AITOGY_FIRMWARE_DIR")
+    rover_firmware_dir: str = Field(
+        default="aitogy.click/data/rover-firmware", validation_alias="AITOGY_ROVER_FIRMWARE_DIR"
+    )
+    rover_firmware_max_bytes: int = Field(default=0x140000, ge=1, le=0x400000)
 
     stun_urls: str = "stun:aitogy.asia:3478"
     turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"

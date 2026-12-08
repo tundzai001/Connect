@@ -115,6 +115,13 @@ export function createBackend(request = api) {
         firmwareLatest: () => request('/api/firmware/latest', {publicRequest: true}),
         firmwareDownloadUrl: (filename) => `/api/firmware/download/${encoded(filename)}`,
         uploadFirmware: (formData) => request('/api/admin/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
+        roverNtrip: (id) => request(`${device(id)}/rover/ntrip`),
+        saveRoverNtrip: (id, data) => request(`${device(id)}/rover/ntrip`, payload('PUT', data)),
+        resetRover: (id) => request(`${device(id)}/rover/reset`, {method: 'POST'}),
+        finalizeRoverReset: (id, commandId) => request(`${device(id)}/rover/reset/finalize`, payload('POST', {command_id: commandId})),
+        roverFirmwareLatest: () => request('/api/rover/firmware/latest'),
+        uploadRoverFirmware: (formData) => request('/api/admin/rover/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
+        updateRoverFirmware: (id) => request(`${device(id)}/rover/firmware/update`, {method: 'POST'}),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password, remember = false) => {
             const payload = { username, password };

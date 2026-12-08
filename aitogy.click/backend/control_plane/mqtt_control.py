@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import struct
 from collections.abc import Awaitable, Callable
 
 import paho.mqtt.client as mqtt
@@ -8,6 +9,7 @@ import paho.mqtt.client as mqtt
 from .config import Settings
 
 logger = logging.getLogger(__name__)
+ROVER_MQTT_TOPIC_PREFIX = "pi/devices"
 EventHandler = Callable[[str, dict], Awaitable[None]]
 StateHandler = Callable[[bool], Awaitable[None]]
 
@@ -60,15 +62,50 @@ class MqttControl:
     async def publish_command(self, device_id: str, payload: dict) -> bool:
         return await self._publish(f"{device_id}/commands", payload)
 
+    async def publish_rover_command(self, device_id: str, payload: dict) -> bool:
+        return await self._publish_to(f"{ROVER_MQTT_TOPIC_PREFIX}/{device_id}/commands", payload)
+
     async def publish_signal(self, device_id: str, payload: dict) -> bool:
         return await self._publish(f"{device_id}/signals", payload)
+
+    async def publish_rover_firmware(
+        self, device_id: str, firmware_path, transfer_id: str, chunk_size: int, chunk_count: int,
+    ) -> bool:
+        """Stream a signed Rover image as ordered binary MQTT chunks."""
+        if not self.connected:
+            return False
+        try:
+            transfer = bytes.fromhex(transfer_id)
+            with open(firmware_path, "rb") as firmware:
+                for index in range(chunk_count):
+                    data = firmware.read(chunk_size)
+                    if not data:
+                        return False
+                    packet = struct.pack(">4s8sHHH", b"ROTA", transfer, index, chunk_count, len(data)) + data
+                    info = self._client.publish(
+                        f"{ROVER_MQTT_TOPIC_PREFIX}/{device_id}/commands", packet, qos=1
+                    )
+                    if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                        return False
+                    await asyncio.to_thread(info.wait_for_publish, 20)
+                    if not info.is_published():
+                        return False
+                return not firmware.read(1)
+        except (OSError, ValueError, RuntimeError) as error:
+            logger.warning("Rover firmware MQTT transfer failed for %s: %s", device_id, error)
+            return False
 
     async def _publish(self, suffix: str, payload: dict) -> bool:
         if not self.connected:
             return False
+        return await self._publish_to(f"{self.settings.mqtt_topic_prefix}/{suffix}", payload)
+
+    async def _publish_to(self, topic: str, payload: dict) -> bool:
+        if not self.connected:
+            return False
         try:
             result = self._client.publish(
-                f"{self.settings.mqtt_topic_prefix}/{suffix}",
+                topic,
                 json.dumps(payload, separators=(",", ":")),
                 qos=1,
             )
@@ -85,11 +122,21 @@ class MqttControl:
             logger.warning("MQTT connection rejected: %s", reason_code)
             return
         topic = f"{self.settings.mqtt_topic_prefix}/+/events"
-        result, message_id = client.subscribe(topic, qos=1)
-        if result != mqtt.MQTT_ERR_SUCCESS:
-            logger.warning("MQTT subscribe request failed for %s: %s", topic, result)
-            return
-        logger.info("MQTT subscribe requested for %s (mid=%s)", topic, message_id)
+        topics = [topic]
+        rover_events = f"{ROVER_MQTT_TOPIC_PREFIX}/+/events"
+        if rover_events != topic:
+            topics.append(rover_events)
+        topics.extend((
+            f"{self.settings.mqtt_topic_prefix}/+/raw_data",
+            f"{ROVER_MQTT_TOPIC_PREFIX}/+/raw_data",
+        ))
+        topics = list(dict.fromkeys(topics))
+        for event_topic in topics:
+            result, message_id = client.subscribe(event_topic, qos=1)
+            if result != mqtt.MQTT_ERR_SUCCESS:
+                logger.warning("MQTT subscribe request failed for %s: %s", event_topic, result)
+                continue
+            logger.info("MQTT subscribe requested for %s (mid=%s)", event_topic, message_id)
         logger.info("Aitogy MQTT control connected")
 
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:
@@ -114,13 +161,28 @@ class MqttControl:
         if self._loop is None or self._loop.is_closed():
             return
         prefix = f"{self.settings.mqtt_topic_prefix}/"
-        if not message.topic.startswith(prefix) or not message.topic.endswith("/events"):
+        if message.topic.startswith(prefix):
+            matched_prefix = prefix
+        elif message.topic.startswith(f"{ROVER_MQTT_TOPIC_PREFIX}/"):
+            matched_prefix = f"{ROVER_MQTT_TOPIC_PREFIX}/"
+        else:
             return
-        device_id = message.topic[len(prefix) : -len("/events")].strip("/")
-        try:
-            payload = json.loads(message.payload.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            logger.warning("Ignoring invalid MQTT event from %s", device_id)
+        if message.topic.endswith("/raw_data"):
+            device_id = message.topic[len(matched_prefix) : -len("/raw_data")].strip("/")
+            try:
+                sentence = message.payload.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                logger.warning("Ignoring non-text GNSS MQTT payload from %s", device_id)
+                return
+            payload = {"type": "event", "event_type": "gnss.nmea", "payload": {"nmea": sentence}}
+        elif message.topic.endswith("/events"):
+            device_id = message.topic[len(matched_prefix) : -len("/events")].strip("/")
+            try:
+                payload = json.loads(message.payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                logger.warning("Ignoring invalid MQTT event from %s", device_id)
+                return
+        else:
             return
         if not device_id or "/" in device_id or not isinstance(payload, dict) or not isinstance(payload.get("payload", {}), dict):
             logger.warning("Ignoring MQTT event with invalid envelope from %s", device_id)

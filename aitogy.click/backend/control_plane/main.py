@@ -55,6 +55,7 @@ from .entities import (
     utc_now,
 )
 from .firmware_routes import build_firmware_router
+from .rover_firmware_routes import build_rover_firmware_router
 from .mqtt_control import MqttControl
 from .page_routes import _register_health_routes, _register_page_routes
 from .registry import AgentRegistry
@@ -163,6 +164,8 @@ def _apply_agent_presence(device: Device, message_type: str, payload: dict, tran
     for key in ("hostname", "platform", "architecture", "agent_version", "capabilities"):
         if key in payload:
             setattr(device, key, payload[key])
+    if payload.get("device_type") == "rover_monitoring":
+        device.tags = {**(device.tags or {}), "device_type": "rover_monitoring"}
     if message_type in {"hello", "heartbeat", "inventory"} and payload:
         _merge_agent_inventory(device, payload, settings)
 
@@ -174,6 +177,8 @@ async def _apply_agent_command_result(session, command: Command | None, payload:
         command.acknowledged_at = utc_now()
         command.transport = transport
         command.result = payload
+        if command.command_type == "rover.ntrip.configure":
+            command.payload = {}
         if succeeded and command.command_type in {COMMAND_RENAME, COMMAND_PROVISION}:
             newer = await session.scalar(
                 select(Command.id)
@@ -385,10 +390,12 @@ async def _deliver_command(database, settings, mqtt_control, registry, command_i
             "issued_at": int(command.issued_at.timestamp()),
             "expires_at": int(command.expires_at.timestamp()),
         }
+        rover_device = bool(device and device.device_type == "rover_monitoring")
         mqtt_available = bool(device and device.mqtt_connected)
     key = payload["device_token"] if envelope["command_type"] == COMMAND_PROVISION else derive_device_command_key(settings, device_id)
     envelope["signature"] = sign_command(envelope, key)
-    if mqtt_available and await mqtt_control.publish_command(device_id, envelope):
+    publish = mqtt_control.publish_rover_command if rover_device else mqtt_control.publish_command
+    if mqtt_available and await publish(device_id, envelope):
         transport = "mqtt"
     elif await registry.send(device_id, envelope):
         transport = "websocket"
@@ -396,7 +403,10 @@ async def _deliver_command(database, settings, mqtt_control, registry, command_i
         async with database.sessions() as session:
             await session.execute(
                 update(Command).where(Command.id == command_id, Command.status.in_(("queued", "sent", "unavailable")))
-                .values(status="unavailable")
+                .values(
+                    status="unavailable",
+                    payload={} if command.command_type == "rover.ntrip.configure" else command.payload,
+                )
             )
             await session.commit()
             command = await session.get(Command, command_id)
@@ -408,6 +418,7 @@ async def _deliver_command(database, settings, mqtt_control, registry, command_i
             update(Command).where(Command.id == command_id).values(
                 transport=transport,
                 status=case((Command.status.in_(("queued", "unavailable")), "sent"), else_=Command.status),
+                payload={} if envelope["command_type"] == "rover.ntrip.configure" else payload,
             )
         )
         await session.commit()
@@ -516,6 +527,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             require_admin=require_admin,
             add_audit=add_audit,
             database=database,
+        )
+    )
+
+    app.include_router(
+        build_rover_firmware_router(
+            settings=settings,
+            current_user=current_user,
+            require_admin=require_admin,
+            add_audit=add_audit,
+            database=database,
+            mqtt_control=mqtt_control,
+        )
+    )
+    from .rover_config_routes import build_rover_config_router
+    app.include_router(
+        build_rover_config_router(
+            database=database,
+            settings=settings,
+            current_user=current_user,
+            dispatch_command=dispatch_command,
+            add_audit=add_audit,
         )
     )
 

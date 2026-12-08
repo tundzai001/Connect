@@ -65,7 +65,11 @@ function formatUptime(seconds) {
 function renderHealth(response) {
     const info = response.system_info || {};
     const cpu = finiteNumber(info.cpu?.usage_percent);
-    const memory = finiteNumber(info.memory?.percent);
+    const memory = finiteNumber(info.memory?.percent) ?? (() => {
+        const free = finiteNumber(info.memory?.free_heap_bytes);
+        const total = finiteNumber(info.memory?.total_heap_bytes);
+        return free !== null && total > 0 ? Math.round((total - free) / total * 100) : null;
+    })();
     const disk = finiteNumber(info.disk?.percent);
     const temperature = finiteNumber(info.temperature?.celsius);
     const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
@@ -85,6 +89,9 @@ function renderHealth(response) {
     const voltFact = info.cpu?.core_volts
         ? `<span><small>Điện áp Pi</small><strong>${info.cpu.core_volts}V</strong></span>`
         : '';
+    const roverFacts = info.ntrip
+        ? `<span><small>NTRIP / RTCM</small><strong>${escapeHtml(info.ntrip.state || (info.ntrip.connected ? 'Đã kết nối' : 'Chưa kết nối'))} · ${Number(info.ntrip.correction_bytes || 0)} B</strong></span><span><small>Heap ESP32</small><strong>${escapeHtml(formatBytes(info.memory?.free_heap_bytes))} / ${escapeHtml(formatBytes(info.memory?.total_heap_bytes))}</strong></span><span><small>Tín hiệu mạng</small><strong>${escapeHtml(response.system_info?.rssi_dbm ?? '—')} dBm</strong></span>`
+        : '';
     content.innerHTML = `<div class="health-overview ${statusClass}">
         <span class="health-live-dot" aria-hidden="true"></span>
         <div><strong>${escapeHtml(statusText)}</strong><small>Lần nhận gần nhất: ${escapeHtml(relativeTime(response.last_seen_at))}</small></div>
@@ -102,6 +109,7 @@ function renderHealth(response) {
         ${diskFact}
         ${freqFact}
         ${voltFact}
+        ${roverFacts}
         <span><small>Nhịp heartbeat</small><strong>${interval} giây</strong></span>
         <span><small>Ngưỡng offline</small><strong>${staleAfter} giây</strong></span>
     </div>
