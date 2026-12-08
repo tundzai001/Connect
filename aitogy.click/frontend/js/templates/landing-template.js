@@ -37,22 +37,22 @@ export function renderLandingTemplate(logoUrl = '/assets/aitogy.png') {
     <main id="main">
         <section class="hero" aria-labelledby="hero-title">
             <div class="hero-copy">
-                <p class="eyebrow">AITOGY CONNECT <span class="eyebrow-rule" aria-hidden="true"></span> ĐIỀU KHIỂN &amp; QUẢN TRỊ TỪ XA</p>
-                <h1 id="hero-title">Quản lý thiết bị Linux từ xa.<br><span>Kết nối trực tiếp, không cần mở port.</span></h1>
-                <p class="hero-lead">Tương tự Raspberry Pi Connect — mở WebRTC terminal trực tiếp trong trình duyệt, theo dõi tài nguyên phần cứng và điều khiển fleet thiết bị Linux an toàn từ bất kỳ đâu.</p>
+                <p class="eyebrow">AITOGY CONNECT <span class="eyebrow-rule" aria-hidden="true"></span> QUẢN LÝ THIẾT BỊ LINUX</p>
+                <h1 id="hero-title">Quản lý thiết bị Linux<br><span>ở bất cứ đâu.</span></h1>
+                <p class="hero-lead">Kết nối Raspberry Pi và máy Linux an toàn ngay trên trình duyệt. Mở terminal từ xa, theo dõi trạng thái thiết bị — không cần mở cổng mạng.</p>
                 <div class="hero-capabilities" aria-label="Tính năng chính">
-                    <span>WebRTC P2P Shell</span>
-                    <span>Không cần mở port</span>
-                    <span>Giám sát Fleet</span>
-                    <span>Mã hóa đầu cuối</span>
+                    <span>Terminal trên trình duyệt</span>
+                    <span>Không cần mở cổng</span>
+                    <span>Theo dõi thiết bị</span>
+                    <span>Kết nối mã hóa</span>
                 </div>
                 <div class="hero-actions">
-                    <a class="button button-primary button-large" href="#story">Khám phá hành trình 3D ${arrow}</a>
-                    <a class="button button-ghost button-large" href="/devices">Danh sách thiết bị</a>
+                    <a class="button button-primary button-large" href="#story">Xem cách hoạt động ${arrow}</a>
+                    <a class="button button-ghost button-large" href="/devices">Xem thiết bị</a>
                 </div>
             </div>
             <div class="hero-visual" aria-label="Sơ đồ luồng kết nối WebRTC P2P từ trình duyệt đến các thiết bị Linux" role="img">
-                <div class="visual-topline"><span class="visual-mark"><i aria-hidden="true"></i> MẠNG THIẾT BỊ</span><span>LUỒNG KẾT NỐI P2P</span></div>
+                <div class="visual-topline"><span class="visual-mark"><i aria-hidden="true"></i> MẠNG THIẾT BỊ</span><span>KẾT NỐI BẢO MẬT</span></div>
                 <svg class="terrain-art" viewBox="0 0 620 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                     <defs>
                         <pattern id="terrain-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" stroke="#ffffff" stroke-opacity=".055" fill="none"/></pattern>
@@ -90,7 +90,7 @@ export function renderLandingTemplate(logoUrl = '/assets/aitogy.png') {
                 <span class="visual-label label-water"><span class="label-dot" aria-hidden="true"></span>WebRTC Shell</span>
                 <span class="visual-label label-gnss"><span class="label-dot" aria-hidden="true"></span>Raspberry Pi</span>
                 <span class="visual-label label-rain"><span class="label-dot" aria-hidden="true"></span>Linux Edge</span>
-                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Phiên làm việc bảo mật</strong><small>Trình duyệt · WebRTC P2P · Linux Agent</small></span></div>
+                <div class="visual-footer"><span class="visual-symbol" aria-hidden="true">⌁</span><span><strong>Phiên kết nối an toàn</strong><small>Trình duyệt · WebRTC · Linux Agent</small></span></div>
             </div>
             <a class="scroll-cue" href="#story" aria-label="Cuộn xuống để khám phá 3D"><span>Cuộn xuống để lướt theo hành trình kết nối 3D</span><i aria-hidden="true"></i></a>
         </section>

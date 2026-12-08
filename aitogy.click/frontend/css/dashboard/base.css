@@ -10,9 +10,38 @@ body.dashboard-page {
 }
 
 #auth-loading {
-    display: block;
-    margin: 2rem;
-    font-family: sans-serif;
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 16px;
+    padding: 24px;
+    background: radial-gradient(circle at 72% 24%, rgba(45, 212, 191, .1), transparent 30rem), #071a1c;
+    color: #d8f4ee;
+    font: 500 15px/1.5 var(--sans, system-ui, sans-serif);
+    text-align: center;
+}
+#auth-loading::before {
+    width: 28px;
+    height: 28px;
+    margin: 0 auto;
+    border: 2px solid rgba(153, 246, 228, .22);
+    border-top-color: #5eead4;
+    border-radius: 50%;
+    content: "";
+    animation: dashboard-spin .8s linear infinite;
+}
+html[data-theme="light"] #auth-loading {
+    background: radial-gradient(circle at 72% 24%, rgba(15, 118, 110, .08), transparent 30rem), #f4f8f7;
+    color: #0f2a2e;
+}
+html[data-theme="light"] #auth-loading::before {
+    border-color: rgba(15, 118, 110, .18);
+    border-top-color: #0f766e;
+}
+@media (prefers-reduced-motion: reduce) {
+    #auth-loading::before { animation-duration: 1.8s; }
 }
 
 /* Light Theme Variables */
@@ -41,7 +70,7 @@ html[data-theme="light"] body.dashboard-page,
 
 /* Dark Theme Variables */
 html[data-theme="dark"] body.dashboard-page {
-    --dash-bg: #071114;
+    --dash-bg: #071a1c;
     --dash-surface: #0d1b20;
     --dash-surface-raised: #14272d;
     --dash-line: rgba(174, 211, 214, .14);
@@ -58,7 +87,7 @@ html[data-theme="dark"] body.dashboard-page {
     color-scheme: dark;
     background:
         radial-gradient(circle at 76% -10%, rgba(94, 224, 194, .13), transparent 28rem),
-        linear-gradient(180deg, #081519 0%, var(--dash-bg) 42%, #060e11 100%);
+        linear-gradient(180deg, #0a2024 0%, var(--dash-bg) 58%, #071a1c 100%);
     color: var(--dash-ink);
 }
 

@@ -45,17 +45,7 @@ import { clearToken, getToken, setToken } from './auth.js';
     const error = document.querySelector('#loginError');
     const button = form.querySelector('button[type="submit"]');
 
-    const rememberLabel = document.createElement('label');
-    rememberLabel.className = 'login-remember';
-    rememberLabel.setAttribute('for', 'rememberMe');
-    const rememberInput = document.createElement('input');
-    rememberInput.id = 'rememberMe';
-    rememberInput.name = 'remember';
-    rememberInput.type = 'checkbox';
-    const rememberSpan = document.createElement('span');
-    rememberSpan.textContent = 'Ghi nhớ đăng nhập';
-    rememberLabel.append(rememberInput, rememberSpan);
-    button.before(rememberLabel);
+    const rememberInput = form.querySelector('[name="remember"]');
 
     const url = new URL(window.location.href);
     let redirect = '/dashboard';
