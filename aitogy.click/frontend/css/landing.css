@@ -1882,6 +1882,70 @@ main {
     color: var(--teal);
 }
 
+/* Landing page entrance and scroll reveals */
+@keyframes landing-enter {
+    from { opacity: 0; translate: 0 18px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes landing-visual-enter {
+    from { opacity: 0; translate: 22px 12px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+body.landing-page .site-header .brand,
+body.landing-page .desktop-nav a,
+body.landing-page .header-actions > *,
+body.landing-page .hero-copy > *,
+body.landing-page .hero-capabilities > span,
+body.landing-page .hero-actions > *,
+body.landing-page .scroll-cue {
+    animation: landing-enter 520ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+body.landing-page .site-header .brand { animation-delay: 80ms; }
+body.landing-page .desktop-nav a:nth-child(1) { animation-delay: 140ms; }
+body.landing-page .desktop-nav a:nth-child(2) { animation-delay: 200ms; }
+body.landing-page .desktop-nav a:nth-child(3) { animation-delay: 260ms; }
+body.landing-page .desktop-nav a:nth-child(4) { animation-delay: 320ms; }
+body.landing-page .header-actions > :nth-child(1) { animation-delay: 260ms; }
+body.landing-page .header-actions > :nth-child(2) { animation-delay: 320ms; }
+body.landing-page .header-actions > :nth-child(3) { animation-delay: 380ms; }
+body.landing-page .header-actions > :nth-child(4) { animation-delay: 440ms; }
+body.landing-page .hero-copy > .eyebrow { animation-delay: 150ms; }
+body.landing-page .hero-copy > h1 { animation-delay: 240ms; }
+body.landing-page .hero-copy > .hero-lead { animation-delay: 330ms; }
+body.landing-page .hero-capabilities > :nth-child(1) { animation-delay: 440ms; }
+body.landing-page .hero-capabilities > :nth-child(2) { animation-delay: 500ms; }
+body.landing-page .hero-capabilities > :nth-child(3) { animation-delay: 560ms; }
+body.landing-page .hero-capabilities > :nth-child(4) { animation-delay: 620ms; }
+body.landing-page .hero-actions > :nth-child(1) { animation-delay: 710ms; }
+body.landing-page .hero-actions > :nth-child(2) { animation-delay: 800ms; }
+body.landing-page .hero-visual { animation: landing-visual-enter 720ms cubic-bezier(.22, 1, .36, 1) 280ms both; }
+body.landing-page .scroll-cue { animation-delay: 900ms; }
+
+html.landing-reveal-ready .scroll-reveal > * {
+    opacity: 0;
+    translate: 0 18px;
+}
+
+html.landing-reveal-ready .scroll-reveal.is-revealed > * {
+    animation: landing-enter 520ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+html.landing-reveal-ready .scroll-reveal.is-revealed > :nth-child(2) { animation-delay: 110ms; }
+html.landing-reveal-ready .scroll-reveal:focus-within > * { opacity: 1; translate: 0 0; animation: none; }
+html.landing-reveal-ready .scroll-reveal.is-revealed .access-grid > *,
+html.landing-reveal-ready .scroll-reveal.is-revealed .metric-grid > *,
+html.landing-reveal-ready .scroll-reveal.is-revealed .footer-inner > * {
+    animation: landing-enter 520ms cubic-bezier(.22, 1, .36, 1) both;
+}
+html.landing-reveal-ready .scroll-reveal.is-revealed .access-grid > :nth-child(2) { animation-delay: 130ms; }
+html.landing-reveal-ready .scroll-reveal.is-revealed .metric-grid > :nth-child(2) { animation-delay: 90ms; }
+html.landing-reveal-ready .scroll-reveal.is-revealed .metric-grid > :nth-child(3) { animation-delay: 180ms; }
+html.landing-reveal-ready .scroll-reveal.is-revealed .metric-grid > :nth-child(4) { animation-delay: 270ms; }
+html.landing-reveal-ready .scroll-reveal.is-revealed .footer-inner > :nth-child(2) { animation-delay: 140ms; }
+
 @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
