@@ -390,7 +390,6 @@ function FirmwarePage() {
 function ManagementPage() {
     return h('section', {className: 'management-page'},
         h('aside', {className: 'management-sidebar'},
-            h('a', {className: 'management-brand', href: '/management', 'aria-label': 'Aitogy Connect - Trung tâm quản trị'}, h('span', {className: 'connect-brand-mark'}, icon('broadcast-pin')), h('span', {className: 'connect-brand-name'}, h('strong', null, 'Aitogy'), h('small', null, 'Connect'))),
             h('div', {className: 'sidebar-label'}, 'Trung tâm quản trị'),
             h('nav', {className: 'management-nav', 'aria-label': 'Các mục quản trị'},
                 h('button', {className: 'management-nav-item is-active', type: 'button', 'data-view': 'projects'}, icon('diagram-3'), h('span', null, 'Dự án')),
@@ -398,17 +397,8 @@ function ManagementPage() {
                 h('button', {className: 'management-nav-item', type: 'button', 'data-view': 'firmware'}, icon('cloud-arrow-up'), h('span', null, 'Firmware')),
                 h('button', {className: 'management-nav-item', type: 'button', 'data-view': 'audit'}, icon('clock-history'), h('span', null, 'Nhật ký')),
             ),
-            h('div', {className: 'sidebar-footer'}, h('a', {className: 'management-nav-item', href: '/dashboard', 'data-nav-href': '/dashboard'}, icon('grid-1x2'), h('span', null, 'Dashboard')), h('span', {className: 'sidebar-version'}, 'Aitogy Connect')),
         ),
         h('div', {className: 'management-body'},
-            h('header', {className: 'management-topbar'},
-                h('div', {className: 'management-topbar-title'}, icon('grid-1x2'), h('strong', null, 'Trung tâm quản trị')),
-                h('div', {className: 'management-topbar-tools'},
-                    themeSwitchButton(),
-                    h('div', {className: 'header-health'}, h('span', {className: 'status-dot', id: 'controlDot'}), h('i', {className: 'control-icon bi bi-arrow-repeat', id: 'controlIcon', 'aria-hidden': 'true'}), h('span', {id: 'controlStatus'}, 'Đang kiểm tra MQTT')),
-                    h('div', {className: 'account-controls'}, h('span', {className: 'account-email', id: 'accountEmail'}, 'Đang tải tài khoản…'), h('span', {className: 'avatar-button', id: 'avatarInitial'}, 'A'), h('button', {className: 'logout-button', id: 'logoutButton', type: 'button'}, 'Đăng xuất')),
-                ),
-            ),
             h('div', {className: 'management-content'},
                 h('section', {className: 'operations-strip'}, h('div', null, h('p', {className: 'operations-label'}, 'Vận hành'), h('strong', {id: 'managementOperation'}, 'Hệ thống điều khiển sẵn sàng'), h('span', {id: 'managementOperationDetail'}, 'Chưa có sự cố đang mở')), h('button', {className: 'secondary-button', id: 'managementRefresh', type: 'button'}, icon('arrow-clockwise'), 'Làm mới')),
                 h('div', {className: 'management-breadcrumb'}, h('span', null, 'Quản trị'), h('span', null, '/'), h('strong', {id: 'managementBreadcrumb'}, 'Dự án')),
@@ -443,9 +433,11 @@ function DashboardShell({onReady}) {
     const mobileBase = location.pathname === '/mobile-base';
     const overview = mobileBase ? h(MobileBasePage) : h(DashboardOverviewPage, {hidden: isDevices});
     const devices = mobileBase ? null : h(DevicesPage, {hidden: !isDevices});
-    const content = management ? null : h('main', {className: 'dashboard-main dashboard-container'}, overview, devices);
-    return h('div', {className: 'dashboard-shell'},
-        management ? h('main', {className: 'dashboard-main management-main'}, h(ManagementPage)) : h(Header),
+    const content = management
+        ? h('main', {className: 'dashboard-main management-main'}, h(ManagementPage))
+        : h('main', {className: 'dashboard-main dashboard-container'}, overview, devices);
+    return h('div', {className: `dashboard-shell${management ? ' is-management' : ''}`},
+        h(Header),
         content,
         h(Dialogs),
     );
