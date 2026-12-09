@@ -428,17 +428,41 @@ function Dialogs() {
 
 function DashboardShell({onReady}) {
     React.useLayoutEffect(() => { onReady(); }, [onReady]);
+    const [locationRevision, setLocationRevision] = React.useState(0);
+    const [mobileBaseVisited, setMobileBaseVisited] = React.useState(location.pathname === '/mobile-base');
+    const initialLocationMounted = React.useRef(false);
+    React.useEffect(() => {
+        const syncLocation = () => {
+            setLocationRevision((revision) => revision + 1);
+            if (location.pathname === '/mobile-base') setMobileBaseVisited(true);
+        };
+        window.addEventListener('popstate', syncLocation);
+        window.addEventListener('connect:navigate', syncLocation);
+        return () => {
+            window.removeEventListener('popstate', syncLocation);
+            window.removeEventListener('connect:navigate', syncLocation);
+        };
+    }, []);
+    React.useEffect(() => {
+        if (!initialLocationMounted.current) {
+            initialLocationMounted.current = true;
+            return;
+        }
+        document.dispatchEvent(new CustomEvent('connect:route-mounted', {detail: {pathname: location.pathname}}));
+    }, [locationRevision]);
     const management = location.pathname === '/management';
     const isDevices = location.pathname === '/devices';
     const mobileBase = location.pathname === '/mobile-base';
-    const overview = mobileBase ? h(MobileBasePage) : h(DashboardOverviewPage, {hidden: isDevices});
-    const devices = mobileBase ? null : h(DevicesPage, {hidden: !isDevices});
-    const content = management
-        ? h('main', {className: 'dashboard-main management-main'}, h(ManagementPage))
-        : h('main', {className: 'dashboard-main dashboard-container'}, overview, devices);
+    const overview = h(DashboardOverviewPage, {hidden: management || isDevices || mobileBase});
+    const devices = h(DevicesPage, {hidden: management || !isDevices});
     return h('div', {className: `dashboard-shell${management ? ' is-management' : ''}`},
         h(Header),
-        content,
+        h('main', {className: 'dashboard-main dashboard-container', hidden: management},
+            overview,
+            devices,
+            mobileBaseVisited && h('div', {hidden: !mobileBase}, h(MobileBasePage)),
+        ),
+        h('main', {className: 'dashboard-main management-main', hidden: !management}, h(ManagementPage)),
         h(Dialogs),
     );
 }

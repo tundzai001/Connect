@@ -132,7 +132,9 @@ function openClusterSettings(groupId) {
 }
 
 function switchView(view) {
-    document.querySelectorAll('[data-view-panel]').forEach((panel) => {
+    const managementView = ['projects', 'users', 'firmware', 'audit'].includes(view);
+    const panelScope = managementView ? '.management-main' : '.dashboard-main:not(.management-main)';
+    document.querySelectorAll(`${panelScope} [data-view-panel]`).forEach((panel) => {
         const match = panel.dataset.viewPanel === view;
         panel.hidden = !match;
         panel.classList.toggle('is-active', match);
@@ -183,18 +185,6 @@ export async function setInitialView(loadAudit) {
     if (view === 'users') await loadUsers();
     if (view === 'firmware') await loadFirmwarePage();
 }
-
-window.addEventListener('popstate', (e) => {
-    const targetView = e.state?.view || viewForPath[location.pathname] || 'overview';
-    const isManagementRoute = location.pathname === '/management';
-    const isManagementView = ['projects', 'users', 'firmware', 'audit'].includes(targetView);
-    if (isManagementRoute !== isManagementView) {
-        window.location.reload();
-        return;
-    }
-    switchView(targetView);
-    if (targetView === 'firmware') loadFirmwarePage();
-});
 
 export function renderAdminWorkspace() {
     renderProjects();
@@ -444,7 +434,8 @@ export function bindAdmin(_refreshDevices, reloadWorkspace, loadAudit) {
     $('#userProjectSelect')?.addEventListener('change', loadUsers);
     bindUserManagement();
     const updatePasswordRequirements = bindInvitationMode();
-    window.addEventListener('popstate', async () => {
+    document.addEventListener('connect:route-mounted', async (event) => {
+        if (event.detail?.pathname !== '/management') return;
         await setInitialView(loadAudit);
         activeProjectId = location.hash.startsWith('#projects/') ? decodeURIComponent(location.hash.slice('#projects/'.length)) : '';
         if (projectFromId(activeProjectId)) {

@@ -1,6 +1,7 @@
 .management-tabs { display: flex; align-items: center; gap: 4px; width: max-content; padding: 4px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(11, 25, 25, .72); }
 .dashboard-shell.is-management { display: flex; min-height: 100vh; flex-direction: column; }
 .management-main { display: flex; flex: 1 0 auto; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; }
+.management-main[hidden] { display: none; }
 .management-page { display: flex; flex: 1; min-height: 0; background: var(--dash-bg); }
 .management-sidebar { display: flex; flex: 0 0 236px; flex-direction: column; min-height: 0; padding: 26px 14px 18px; border-right: 1px solid var(--dash-line); background: rgba(11, 25, 25, .82); }
 .sidebar-label, .operations-label { margin: 0 12px 12px; color: var(--dash-subtle); font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }

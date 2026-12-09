@@ -13,7 +13,9 @@ const ESP_VERSION_PATTERNS = [
 ];
 
 export function bindMobileBase() {
-    if (!document.getElementById('mobileBasePage')) return;
+    const page = document.getElementById('mobileBasePage');
+    if (!page || page.dataset.bound === 'true') return;
+    page.dataset.bound = 'true';
     const $ = (id) => document.getElementById(id);
     const supported = Boolean(navigator.serial && window.isSecureContext);
     let port = null;

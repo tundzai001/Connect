@@ -323,7 +323,7 @@ async function renderDeviceRefresh(result) {
 
 async function refresh() {
     const sequence = ++refreshSequence;
-    const deviceView = Boolean($('#deviceList'));
+    const deviceView = ['/', '/dashboard', '/devices'].includes(location.pathname);
     const refreshButton = $('#refreshButton');
     refreshButton?.setAttribute('aria-busy', 'true');
     const query = deviceFilterQuery();
@@ -390,36 +390,29 @@ async function bootDashboard() {
     renderAccount(user);
     initThemeToggle();
     bindMobileBase();
+    document.addEventListener('connect:route-mounted', (event) => {
+        if (event.detail?.pathname === '/mobile-base') bindMobileBase();
+    });
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
     $('#overviewPairingBtn')?.addEventListener('click', openPairing);
     $('#overviewAddAgentBtn')?.addEventListener('click', openPairing);
     document.addEventListener('click', async (event) => {
         const navLink = event.target.closest('[data-nav-href]');
-        if (!navLink) return;
+        if (!navLink || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || navLink.target === '_blank') return;
         const href = navLink.dataset.navHref || navLink.getAttribute('href');
         if (!href) return;
-        if (location.pathname === '/mobile-base') return;
-
-        // If currently on /management, full navigation is required to go to /dashboard or /devices
-        if (location.pathname === '/management') {
-            if (href === '/dashboard' || href === '/devices' || href === '/') {
-                window.location.assign(href);
-                return;
-            }
-        }
-
-        // If heading to /management from /dashboard or /devices, full navigation is required
-        if (href === '/management') {
-            window.location.assign('/management');
-            return;
-        }
-
-        // Client-side view switch between /dashboard (overview) and /devices
-        if (href === '/dashboard' || href === '/' || href === '/devices') {
-            event.preventDefault();
-            const targetView = (href === '/dashboard' || href === '/') ? 'overview' : 'devices';
+        const target = new URL(href, location.href);
+        if (target.origin !== location.origin || !['/', '/dashboard', '/devices', '/mobile-base', '/management'].includes(target.pathname)) return;
+        event.preventDefault();
+        if (target.pathname === '/mobile-base') {
+            const nextUrl = `${target.pathname}${target.search}${target.hash}`;
+            if (location.pathname + location.search + location.hash !== nextUrl) history.pushState({view: 'mobile-base'}, '', nextUrl);
+        } else {
+            const targetView = target.pathname === '/devices' ? 'devices'
+                : target.pathname === '/management' ? 'projects' : 'overview';
             await navigateView(targetView, loadAudit);
         }
+        window.dispatchEvent(new Event('connect:navigate'));
     });
     bindDeviceActions((deviceId) => openShellWindow(deviceId, state.devices), openProvision, openInventory, openHealth, openTags, (deviceId) => openManageDevice(deviceId).catch((error) => window.alert(error.message)));
     bindManagement(refresh);
