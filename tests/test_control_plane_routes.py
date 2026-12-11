@@ -37,6 +37,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
 
     def device(self, **changes):
         values = dict(id='pi', name='Office', status='online', platform='linux', agent_version='V2.4.2',
+                      device_type='fixed_base',
                       tags={'room': 'office'}, inventory={'system_info': {'cpu': 'x'}}, group_id=None,
                       inventory_updated_at=None, last_seen_at=None, provisioned=True, mqtt_connected=False)
         values.update(changes)
