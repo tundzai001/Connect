@@ -244,17 +244,17 @@ async function loadBaseFirmwareRelease() {
     list.innerHTML = '<p class="empty-state">Đang tải firmware Base 4G…</p>';
     try {
         const firmware = await backend.firmwareLatest();
-        const files = Object.entries(firmware.files || {});
-        $('#baseFirmwareReleaseCount').textContent = files.length ? `${files.length} tệp · ${firmware.version}` : 'Chưa phát hành';
+        const files = Object.entries(firmware.files || {}).filter(([name]) => name === 'firmware.bin');
+        $('#baseFirmwareReleaseCount').textContent = files.length ? `${files.length} phiên bản` : '0 phiên bản';
         list.innerHTML = files.length ? files.map(([name, info]) => `
             <article class="firmware-release is-latest">
                 <span class="firmware-release-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
                 <div class="firmware-release-main">
-                    <div class="firmware-release-title"><strong>${escapeHtml(name)}</strong><span class="firmware-latest-badge">${escapeHtml(firmware.version)}</span></div>
+                    <div class="firmware-release-title"><strong>${escapeHtml(firmware.version)}</strong><span class="firmware-latest-badge">Mới nhất</span></div>
                     <span>${escapeHtml(formatFirmwareSize(info.size))} · ${escapeHtml(formatFirmwareDate(firmware.updated_at))}</span>
                 </div>
                 <a class="secondary-button firmware-download" href="${escapeHtml(firmware.download_urls?.[name] || backend.firmwareDownloadUrl(name))}" download="${escapeHtml(name)}"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
-            </article>`).join('') : '<p class="empty-state">Chưa có bộ firmware Base 4G. Tải lên đủ ba tệp của cùng một bản build.</p>';
+            </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
     } catch (error) {
         $('#baseFirmwareReleaseCount').textContent = 'Không tải được';
         list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
@@ -370,11 +370,11 @@ export function bindManagement(refresh) {
         if (!files.length) return;
         const data = new FormData();
         data.set('version', $('#baseFirmwareVersion').value.trim());
-        files.forEach((file) => data.append('files', file, file.name));
+        data.append('files', files[0], 'firmware.bin');
         button.disabled = true;
         form.setAttribute('aria-busy', 'true');
         status.hidden = false;
-        status.textContent = 'Đang tải bộ firmware Base 4G lên…';
+        status.textContent = 'Đang tải firmware Base 4G lên…';
         try {
             const result = await backend.uploadFirmware(data);
             status.textContent = result.message || `Đã phát hành firmware ${result.firmware.version}.`;

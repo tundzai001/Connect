@@ -187,7 +187,8 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
         assert.equal(roverTab['aria-selected'], 'false');
         assert.equal(panel.hidden, false);
         assert.equal(roverPanel.hidden, true);
-        assert.equal(nodes['#baseFirmwareReleaseCount'].textContent, '2 tệp · v2.4.2');
+        assert.equal(nodes['#baseFirmwareReleaseCount'].textContent, '1 phiên bản');
+        assert.doesNotMatch(nodes['#baseFirmwareReleaseList'].innerHTML, /bootloader\.bin/);
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/download\/firmware\.bin/);
 
         bindManagement(async () => {});
@@ -225,7 +226,7 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
         '#roverFirmwareFile': element({files: [{name: 'rover.bin'}]}), '#roverFirmwareVersion': element({value: 'v1.2.3'}),
         '#roverFirmwareReleaseList': element(), '#roverFirmwareReleaseCount': element(),
         '#baseFirmwareForm': makeForm('base'), '#uploadBaseFirmware': element(), '#baseFirmwareUploadStatus': element(),
-        '#baseFirmwareFiles': element({files: [{name: 'bootloader.bin'}]}), '#baseFirmwareVersion': element({value: 'v2.4.2'}),
+        '#baseFirmwareFiles': element({files: [{name: 'custom-base.bin'}]}), '#baseFirmwareVersion': element({value: 'v2.4.2'}),
         '#baseFirmwareReleaseList': element(), '#baseFirmwareReleaseCount': element(),
     };
     class FormDataFake {
@@ -239,7 +240,13 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
     const restoreDocument = installDocument(nodes);
     const restoreBackend = overrideBackend({
         uploadRoverFirmware: async data => ({firmware: {version: data.values.get('version')}}),
-        uploadFirmware: async data => ({firmware: {version: data.values.get('version')}, message: 'Base 4G released'}),
+        uploadFirmware: async data => {
+            assert.equal(data.files.length, 1);
+            assert.equal(data.files[0][0], 'files');
+            assert.equal(data.files[0][1].name, 'custom-base.bin');
+            assert.equal(data.files[0][2], 'firmware.bin');
+            return {firmware: {version: data.values.get('version')}, message: 'Base 4G released'};
+        },
         roverFirmwareReleases: async () => ({releases: []}),
         firmwareLatest: async () => ({version: 'v2.4.2', files: {}}),
     });
@@ -258,7 +265,7 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
         nodes['#baseFirmwareFiles'].files = [];
         await handlers['base:submit']({preventDefault() {}, currentTarget: nodes['#baseFirmwareForm']});
         assert.equal(nodes['#uploadBaseFirmware'].disabled, false);
-        nodes['#baseFirmwareFiles'].files = [{name: 'bootloader.bin'}];
+        nodes['#baseFirmwareFiles'].files = [{name: 'custom-base.bin'}];
         backend.uploadFirmware = async () => { throw new Error('Base upload failed'); };
         await handlers['base:submit']({preventDefault() {}, currentTarget: nodes['#baseFirmwareForm']});
         assert.equal(nodes['#baseFirmwareUploadStatus'].textContent, 'Base upload failed');

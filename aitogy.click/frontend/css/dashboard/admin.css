@@ -108,8 +108,8 @@
 .inventory-notice strong { color: var(--dash-lime); }
 .firmware-page { gap: 18px; }
 .firmware-page .page-heading { margin-bottom: -2px; }
-.firmware-tabs { display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: 100%; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
-.firmware-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+.firmware-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: max-content; max-width: 100%; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
+.firmware-tab { min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
 .firmware-tab:hover { color: var(--dash-ink); }
 .firmware-tab.is-active { background: var(--dash-action); color: var(--dash-on-action); box-shadow: 0 2px 8px rgba(37, 99, 235, .18); }
 .firmware-tab:focus-visible { outline: 2px solid var(--dash-action); outline-offset: 2px; }
