@@ -180,11 +180,71 @@ function inventoryRows(inventory) {
     return fields.map(([label, value]) => `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value ?? '—')}</dd></div>`).join('');
 }
 
+function roverIdentityRows(inventory) {
+    const fields = [
+        ['Tên Rover', inventory.name],
+        ['Serial', inventory.serial || inventory.serial_number],
+        ['Firmware', inventory.version || inventory.agent_version],
+        ['Kênh đang dùng', inventory.transport_status?.active_channel],
+    ].filter(([, value]) => value !== undefined && value !== null && value !== '');
+    return fields.length
+        ? `<dl class="detail-list">${fields.map(([label, value]) => `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`
+        : '';
+}
+
+function roverInventorySections(inventory) {
+    const system = inventory.system_info || {};
+    const nvs = system.nvs || {};
+    const cellular = system.cellular || {};
+    const ntrip = system.ntrip || {};
+    const isRover = inventory.device_type === 'rover_monitoring' || nvs.inventory_supported || Boolean(system.ntrip);
+    if (!isRover) return '';
+
+    const networkFields = [
+        ['Nhà mạng SIM', cellular.carrier],
+        ['APN đang dùng', cellular.apn],
+        ['Đường truyền', cellular.transport],
+        ['NTRIP host / IP', ntrip.host],
+        ['NTRIP port', ntrip.port],
+        ['Mountpoint', ntrip.mountpoint],
+        ['Trạng thái NTRIP / RTCM', ntrip.state || (ntrip.connected ? 'Đã kết nối' : 'Chưa kết nối')],
+        ['RTCM đã nhận', ntrip.correction_bytes === undefined ? null : `${Number(ntrip.correction_bytes).toLocaleString('vi-VN')} byte`],
+        ['Tài khoản NTRIP', ntrip.username_configured ? 'Đã cấu hình · đã ẩn' : 'Chưa cấu hình'],
+        ['Mật khẩu NTRIP', ntrip.password_configured ? 'Đã cấu hình · đã ẩn' : 'Chưa cấu hình'],
+    ];
+    const network = `<dl class="detail-list rover-network-list">${networkFields.map(([label, value]) => `<div class="detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value ?? '—')}</dd></div>`).join('')}</dl>`;
+    const entries = Array.isArray(nvs.entries) ? nvs.entries : null;
+    const emptyNote = entries === null
+        ? '<p class="inventory-notice"><strong>Chưa có bản đọc NVS.</strong> ESP32 cần firmware Rover có bật gửi inventory; Connect sẽ tự hiển thị sau heartbeat tiếp theo.</p>'
+        : '';
+    const rows = (entries || []).map((entry) => {
+        const location = [entry.partition, entry.namespace, entry.key].filter(Boolean).join(' / ');
+        const value = entry.redacted
+            ? `Đã ẩn${entry.value_bytes === undefined ? '' : ` · ${entry.value_bytes} byte`}`
+            : entry.value_bytes === undefined
+                ? (typeof entry.value === 'object' ? JSON.stringify(entry.value) : String(entry.value ?? '—'))
+                : `Dữ liệu nhị phân · ${entry.value_bytes} byte`;
+        return `<article class="nvs-entry"><div class="nvs-entry-head"><code>${escapeHtml(location || '—')}</code><span>${escapeHtml(entry.type || '—')}</span></div><code class="nvs-entry-value">${escapeHtml(entry.read_error ? `Không đọc được: ${entry.read_error}` : value)}</code></article>`;
+    }).join('');
+    const nvsList = entries?.length
+        ? `<div class="nvs-entry-list" role="region" aria-label="Danh sách namespace và key trong NVS" tabindex="0">${rows}</div>`
+        : entries ? '<p class="feature-copy">Không tìm thấy key nào trong các phân vùng NVS.</p>' : '';
+
+    return `<section class="rover-inventory-section" aria-labelledby="roverConfigHeading">
+        <div class="rover-inventory-heading"><div><p class="dialog-kicker">KẾT NỐI THỰC TẾ</p><h3 id="roverConfigHeading">Cấu hình Rover</h3></div><span>${escapeHtml(String(entries?.length ?? 0))} key NVS</span></div>
+        ${network}
+        <div class="rover-inventory-heading nvs-heading"><div><p class="dialog-kicker">BỘ NHỚ THIẾT BỊ</p><h3>Danh sách NVS</h3></div><span>${nvs.inventory_supported ? 'Đã bật đọc NVS' : 'Chưa hỗ trợ'}</span></div>
+        ${emptyNote}${nvsList}
+        <p class="feature-meta">Giá trị mật khẩu, token, license và dữ liệu nhị phân được ẩn.</p>
+    </section>`;
+}
+
 export async function openInventory(deviceId) {
     const dialog = $('#inventoryDialog');
     const device = state.devices.find((item) => item.id === deviceId);
-    $('#inventoryTitle').textContent = `Thông tin phần cứng · ${device?.name || deviceId}`;
-    $('#inventoryContent').innerHTML = '<p class="feature-loading">Đang tải thông tin phần cứng…</p>';
+    dialog?.classList.remove('is-rover-inventory');
+    $('#inventoryTitle').textContent = `Thông tin thiết bị · ${device?.name || deviceId}`;
+    $('#inventoryContent').innerHTML = '<p class="feature-loading">Đang tải thông tin thiết bị…</p>';
     dialog?.showModal();
     try {
         const response = await backend.deviceInventory(deviceId);
@@ -193,10 +253,14 @@ export async function openInventory(deviceId) {
         inventory.os_pretty_name ||= device?.platform;
         if (inventory.is_synced === undefined && device?.is_synced !== undefined) inventory.is_synced = device.is_synced;
         inventory.expected_agent_version ||= device?.expected_agent_version;
+        const roverSections = roverInventorySections(inventory);
+        const isRover = Boolean(roverSections);
+        dialog?.classList.toggle('is-rover-inventory', isRover);
         const completeFields = ['model', 'cpu_model', 'ram_total_bytes', 'root_fs_total_bytes', 'os_pretty_name', 'kernel_version'];
         const isComplete = completeFields.filter((field) => inventory[field]).length >= 4;
-        const notice = isComplete ? '' : '<p class="inventory-notice"><strong>Thông tin chưa đầy đủ.</strong> Agent này có thể đang dùng phiên bản cũ. Hãy cập nhật và khởi động lại <code>agent_connect</code>; heartbeat tiếp theo sẽ bổ sung dữ liệu.</p>';
-        $('#inventoryContent').innerHTML = `${notice}<dl class="detail-list">${inventoryRows(inventory)}</dl><p class="feature-meta">Cập nhật ${escapeHtml(response.updated_at || 'chưa có dữ liệu')}</p>`;
+        const notice = isComplete || isRover ? '' : '<p class="inventory-notice"><strong>Thông tin chưa đầy đủ.</strong> Agent này có thể đang dùng phiên bản cũ. Hãy cập nhật và khởi động lại <code>agent_connect</code>; heartbeat tiếp theo sẽ bổ sung dữ liệu.</p>';
+        const details = isRover ? roverIdentityRows(inventory) : `<dl class="detail-list">${inventoryRows(inventory)}</dl>`;
+        $('#inventoryContent').innerHTML = `${notice}${details}${roverSections}<p class="feature-meta">Cập nhật ${escapeHtml(response.updated_at || 'chưa có dữ liệu')}</p>`;
     } catch (error) {
         $('#inventoryContent').innerHTML = `<p class="feature-error">${escapeHtml(error.message)}</p>`;
     }

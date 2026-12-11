@@ -307,6 +307,7 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
     border: 1px solid var(--dash-line-strong); border-radius: 16px;
     background: var(--dash-surface); color: var(--dash-ink); box-shadow: var(--dash-shadow);
 }
+.feature-dialog.is-rover-inventory { width: min(860px, calc(100% - 32px)); }
 .feature-dialog::backdrop { background: rgba(1, 7, 7, .72); backdrop-filter: blur(5px); }
 .feature-card { display: grid; gap: 14px; padding: 0 0 22px; }
 .feature-copy, .feature-loading, .feature-error, .feature-meta { margin: 0 22px; color: var(--dash-muted); font-size: 13px; line-height: 1.6; }
@@ -319,6 +320,21 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .detail-row { min-width: 0; padding: 11px 13px; background: var(--dash-surface); }
 .detail-row dt { color: var(--dash-subtle); font: 500 10px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
 .detail-row dd { margin: 5px 0 0; overflow: hidden; color: var(--dash-ink); font: 400 12px/1.4 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+
+.rover-inventory-section { display: grid; gap: 12px; margin: 4px 22px 0; }
+.rover-inventory-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.rover-inventory-heading .dialog-kicker { margin: 0 0 4px; }
+.rover-inventory-heading h3 { margin: 0; color: var(--dash-ink); font-size: 16px; }
+.rover-inventory-heading > span { color: var(--dash-subtle); font: 500 10px/1.4 var(--mono); text-align: right; }
+.rover-network-list { margin: 0; }
+.nvs-heading { margin-top: 8px; }
+.nvs-entry-list { max-height: 340px; overflow: auto; border: 1px solid var(--dash-line); border-radius: 10px; background: var(--dash-surface); }
+.nvs-entry { min-width: 0; padding: 10px 12px; border-bottom: 1px solid var(--dash-line); }
+.nvs-entry:last-child { border-bottom: 0; }
+.nvs-entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.nvs-entry-head code { min-width: 0; color: var(--dash-ink); font: 500 11px/1.45 var(--mono); overflow-wrap: anywhere; }
+.nvs-entry-head span { flex: 0 0 auto; color: var(--dash-subtle); font: 500 10px/1.4 var(--mono); }
+.nvs-entry-value { display: block; margin-top: 4px; color: var(--dash-muted); font: 400 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tags-input {
     width: calc(100% - 44px); margin: 0 22px; padding: 12px;
