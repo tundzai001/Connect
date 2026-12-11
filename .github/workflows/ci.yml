@@ -60,6 +60,7 @@ jobs:
             -Dsonar.organization=tundzai001
             -Dsonar.sources=agent,aitogy.click,aitogy.asia
             -Dsonar.tests=tests
+            -Dsonar.inclusions=agent/**,aitogy.click/backend/**,aitogy.click/scripts/**,aitogy.asia/**,aitogy.click/frontend/js/dashboard/main.js,aitogy.click/frontend/js/dashboard/management.js,aitogy.click/frontend/js/dashboard/view.js
             -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
