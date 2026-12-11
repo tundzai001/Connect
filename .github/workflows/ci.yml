@@ -108,16 +108,24 @@ jobs:
           except Exception as e:
               print('ERR issues:', e)
           try:
-              params = urlencode({'component': 'tundzai001_Connect', 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines', 'qualifiers': 'FIL', 'ps': '500'})
-              req3 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component_tree?{params}', headers={'Authorization': auth})
+              params = urlencode({'component': 'tundzai001_Connect', 'branch': 'main', 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines'})
+              req3 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component?{params}', headers={'Authorization': auth})
               with urllib.request.urlopen(req3) as r:
+                  measures = json.loads(r.read().decode()).get('component', {}).get('measures', [])
+                  print('NEW COVERAGE TOTAL:\n', json.dumps(measures, indent=2))
+          except Exception as e:
+              print('ERR coverage total:', e)
+          try:
+              params = urlencode({'component': 'tundzai001_Connect', 'branch': 'main', 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines', 'qualifiers': 'FIL', 'strategy': 'leaves', 'ps': '500'})
+              req4 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component_tree?{params}', headers={'Authorization': auth})
+              with urllib.request.urlopen(req4) as r:
                   tree = json.loads(r.read().decode()).get('components', [])
                   coverage_files = []
                   for component in tree:
                       measures = {measure['metric']: measure.get('value') for measure in component.get('measures', [])}
                       if int(measures.get('new_lines_to_cover') or 0) > 0:
                           coverage_files.append({'path': component.get('path'), **measures})
-                  print('NEW CODE COVERAGE BY FILE:\n', json.dumps(coverage_files, indent=2))
+                  print(f'NEW CODE COVERAGE BY FILES ({len(tree)} components):\n', json.dumps(coverage_files, indent=2))
           except Exception as e:
               print('ERR coverage details:', e)
           "
