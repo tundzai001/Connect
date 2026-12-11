@@ -10,6 +10,7 @@ from sqlalchemy import case, select, update
 from .entities import Command, Device, RemoteSession, User, utc_now
 from .schemas import CommandOut, CommandRequest, ProvisionRequest
 from .security import derive_device_command_key, hash_token, sign_command
+from .rover_urls import validate_rover_websocket_base_url
 from .turn import credentials as turn_credentials
 from .workspace_routes import require_device_role, require_shell_access
 
@@ -18,11 +19,13 @@ COMMAND_RENAME = "device.rename"
 DEVICE_NOT_FOUND = "device not found"
 
 
-def _validate_activation_request(command: Command, device: Device, name: str) -> None:
+def _validate_activation_request(command: Command, device: Device, name: str, websocket_base_url: str | None = None) -> None:
     if command.status == "completed" and not device.provisioned:
         raise HTTPException(status_code=409, detail="activation request is no longer current")
     if command.payload.get("name") != name:
         raise HTTPException(status_code=409, detail="another activation is already in progress")
+    if getattr(device, "device_type", None) == "rover_monitoring" and command.payload.get("websocket_base_url") != websocket_base_url:
+        raise HTTPException(status_code=409, detail="another Rover activation is already in progress")
 
 
 async def _dispatch_command(
@@ -120,6 +123,11 @@ def _register_device_activation_routes(app, database, settings, current_user, ad
             if device is None:
                 raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
             await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            websocket_base_url = request.websocket_base_url
+            if getattr(device, "device_type", None) == "rover_monitoring" and not websocket_base_url:
+                websocket_base_url = "wss://connect.aitogy.com:443"
+            if getattr(device, "device_type", None) == "rover_monitoring":
+                websocket_base_url = validate_rover_websocket_base_url(websocket_base_url)
             now = utc_now()
             command = None
             base_query = select(Command).where(Command.device_id == device_id, Command.command_type == COMMAND_PROVISION)
@@ -134,21 +142,24 @@ def _register_device_activation_routes(app, database, settings, current_user, ad
                     ).order_by(Command.issued_at.desc()).limit(1)
                 )
             if command is not None:
-                _validate_activation_request(command, device, name)
+                _validate_activation_request(command, device, name, websocket_base_url)
             else:
                 if not device.mqtt_connected and not device.websocket_connected:
                     raise HTTPException(status_code=503, detail="agent is not connected")
                 device_token = secrets.token_urlsafe(32)
+                payload = {
+                    "name": name,
+                    "device_token": device_token,
+                    "command_signing_key": derive_device_command_key(settings, device_id),
+                    "request_id": request.request_id,
+                }
+                if getattr(device, "device_type", None) == "rover_monitoring":
+                    payload["websocket_base_url"] = websocket_base_url
                 command = Command(
                     id=secrets.token_urlsafe(18),
                     device_id=device_id,
                     command_type=COMMAND_PROVISION,
-                    payload={
-                        "name": name,
-                        "device_token": device_token,
-                        "command_signing_key": derive_device_command_key(settings, device_id),
-                        "request_id": request.request_id,
-                    },
+                    payload=payload,
                     issued_at=now,
                     expires_at=now + timedelta(seconds=60),
                 )

@@ -10,6 +10,7 @@ from .config import Settings
 
 logger = logging.getLogger(__name__)
 ROVER_MQTT_TOPIC_PREFIX = "pi/devices"
+ROVER_RAW_DATA_TOPIC_PREFIX = "device"
 EventHandler = Callable[[str, dict], Awaitable[None]]
 StateHandler = Callable[[bool], Awaitable[None]]
 
@@ -129,6 +130,7 @@ class MqttControl:
         topics.extend((
             f"{self.settings.mqtt_topic_prefix}/+/raw_data",
             f"{ROVER_MQTT_TOPIC_PREFIX}/+/raw_data",
+            f"{ROVER_RAW_DATA_TOPIC_PREFIX}/+/raw_data",
         ))
         topics = list(dict.fromkeys(topics))
         for event_topic in topics:
@@ -161,7 +163,10 @@ class MqttControl:
         if self._loop is None or self._loop.is_closed():
             return
         prefix = f"{self.settings.mqtt_topic_prefix}/"
-        if message.topic.startswith(prefix):
+        rover_raw_prefix = f"{ROVER_RAW_DATA_TOPIC_PREFIX}/"
+        if message.topic.startswith(rover_raw_prefix) and message.topic.endswith("/raw_data"):
+            matched_prefix = rover_raw_prefix
+        elif message.topic.startswith(prefix):
             matched_prefix = prefix
         elif message.topic.startswith(f"{ROVER_MQTT_TOPIC_PREFIX}/"):
             matched_prefix = f"{ROVER_MQTT_TOPIC_PREFIX}/"

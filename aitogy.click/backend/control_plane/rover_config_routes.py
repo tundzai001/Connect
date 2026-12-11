@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from .config import Settings
 from .entities import Command, Device, User
 from .schemas import RoverNtripRequest, RoverResetFinalizeRequest
+from .rover_urls import validate_rover_websocket_base_url
 from .workspace_routes import require_device_role
 
 
@@ -49,6 +50,7 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
             "username": config.get("username", ""),
             "mountpoint": config.get("mountpoint", ""),
             "password_configured": bool(config.get("password")),
+            "websocket_base_url": config.get("websocket_base_url", "wss://connect.aitogy.com:443"),
         }
 
     @router.put("/api/devices/{device_id}/rover/ntrip")
@@ -81,6 +83,9 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
                 except (InvalidToken, ValueError, UnicodeDecodeError):
                     raise HTTPException(status_code=500, detail="stored Rover configuration cannot be decrypted")
             password = request.password or old_config.get("password", "")
+            websocket_base_url = validate_rover_websocket_base_url(
+                request.websocket_base_url or old_config.get("websocket_base_url", "wss://connect.aitogy.com:443")
+            )
             config = {
                 "name": request.name,
                 "host": request.host,
@@ -88,6 +93,7 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
                 "username": request.username,
                 "password": password,
                 "mountpoint": mountpoint,
+                "websocket_base_url": websocket_base_url,
             }
 
         result = await dispatch_command(

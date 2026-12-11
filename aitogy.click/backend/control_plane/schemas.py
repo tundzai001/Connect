@@ -20,6 +20,7 @@ class ProvisionRequest(BaseModel):
     model_config = {"str_strip_whitespace": True}
     name: str = Field(min_length=1, max_length=160)
     request_id: str | None = Field(default=None, min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    websocket_base_url: str | None = Field(default=None, max_length=512)
 
 
 class TagsRequest(BaseModel):
@@ -40,6 +41,7 @@ class RoverNtripRequest(BaseModel):
     username: str = Field(default="", max_length=128)
     password: str = Field(default="", max_length=256)
     mountpoint: str = Field(min_length=1, max_length=128)
+    websocket_base_url: str | None = Field(default=None, max_length=512)
 
 
 class RoverResetFinalizeRequest(BaseModel):

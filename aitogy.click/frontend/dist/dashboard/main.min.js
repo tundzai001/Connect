@@ -80,11 +80,16 @@ async function submitRoverCreate(event) {
     try {
         status.textContent = 'Đang thiết lập danh tính và tên Rover…';
         const requestId = crypto.randomUUID();
-        const provision = await backend.provisionDevice(deviceId, {name, request_id: requestId});
+        const provision = await backend.provisionDevice(deviceId, {
+            name,
+            request_id: requestId,
+            websocket_base_url: $('#roverCreateWebsocket').value.trim(),
+        });
         await waitForCommand(provision.command_id);
         status.textContent = 'Đã thiết lập chip. Đang lưu cấu hình NTRIP…';
         const config = await backend.saveRoverNtrip(deviceId, {
             name,
+            websocket_base_url: $('#roverCreateWebsocket').value.trim(),
             host: $('#roverCreateHost').value.trim(),
             port: Number($('#roverCreatePort').value),
             username: $('#roverCreateUsername').value.trim(),

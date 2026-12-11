@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request, Response
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'aitogy.click'))
 from backend.control_plane.config import Settings
 from backend.control_plane.main import create_app
+from backend.control_plane.rover_urls import validate_rover_websocket_base_url
 from backend.control_plane.schemas import BulkTagsRequest, LoginRequest, TagsRequest
 
 
@@ -466,6 +467,16 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as stale:
             _validate_activation_request(command, device, 'Office')
         self.assertEqual(stale.exception.status_code, 409)
+
+    def test_rover_websocket_base_url_requires_wss_origin(self):
+        self.assertEqual(
+            validate_rover_websocket_base_url('wss://connect.aitogy.com:443'),
+            'wss://connect.aitogy.com:443',
+        )
+        for value in ('ws://connect.aitogy.com:443', 'wss://user@host', 'wss://host/path', 'wss://host?token=x'):
+            with self.subTest(value=value), self.assertRaises(HTTPException) as invalid:
+                validate_rover_websocket_base_url(value)
+            self.assertEqual(invalid.exception.status_code, 422)
 
     async def test_browser_signal_uses_mqtt_and_shell_closes_on_disconnect(self):
         from backend.control_plane.entities import Device, RemoteSession

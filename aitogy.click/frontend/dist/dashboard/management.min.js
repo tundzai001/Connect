@@ -45,6 +45,7 @@ export async function openManageDevice(deviceId) {
         const config = await backend.roverNtrip(deviceId);
         if (state.managingDeviceId !== deviceId) return;
         $('#manageDeviceName').value = config.name || item.name || '';
+        $('#roverWebsocketUrl').value = config.websocket_base_url || 'wss://connect.aitogy.com:443';
         $('#roverNtripHost').value = config.host || '';
         $('#roverNtripPort').value = config.port || 2101;
         $('#roverNtripUsername').value = config.username || '';
@@ -81,6 +82,7 @@ export async function saveDeviceName(event, refresh) {
         const command = isRover
             ? await backend.saveRoverNtrip(deviceId, {
                 name,
+                websocket_base_url: $('#roverWebsocketUrl').value.trim(),
                 host: $('#roverNtripHost').value.trim(),
                 port: Number($('#roverNtripPort').value),
                 username: $('#roverNtripUsername').value.trim(),
