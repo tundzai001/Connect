@@ -9,7 +9,8 @@ import paho.mqtt.client as mqtt
 from .config import Settings
 
 logger = logging.getLogger(__name__)
-ROVER_MQTT_TOPIC_PREFIX = "pi/devices"
+# Commands/events retain their existing topic; NMEA uses device/<serial>/raw_data.
+ROVER_CONTROL_TOPIC_PREFIX = "pi/devices"
 ROVER_RAW_DATA_TOPIC_PREFIX = "device"
 EventHandler = Callable[[str, dict], Awaitable[None]]
 StateHandler = Callable[[bool], Awaitable[None]]
@@ -68,7 +69,7 @@ class MqttControl:
         return await self._publish(f"{device_id}/commands", payload)
 
     async def publish_rover_command(self, device_id: str, payload: dict) -> bool:
-        return await self._publish_to(f"{ROVER_MQTT_TOPIC_PREFIX}/{device_id}/commands", payload)
+        return await self._publish_to(f"{ROVER_CONTROL_TOPIC_PREFIX}/{device_id}/commands", payload)
 
     async def publish_signal(self, device_id: str, payload: dict) -> bool:
         return await self._publish(f"{device_id}/signals", payload)
@@ -89,7 +90,7 @@ class MqttControl:
                         return False
                     packet = struct.pack(">4s8sHHH", b"ROTA", transfer, index, chunk_count, len(data)) + data
                     info = self._client.publish(
-                        f"{ROVER_MQTT_TOPIC_PREFIX}/{device_id}/commands", packet, qos=1
+                        f"{ROVER_CONTROL_TOPIC_PREFIX}/{device_id}/commands", packet, qos=1
                     )
                     if info.rc != mqtt.MQTT_ERR_SUCCESS:
                         return False
@@ -135,12 +136,10 @@ class MqttControl:
             return
         topic = f"{self.settings.mqtt_topic_prefix}/+/events"
         topics = [topic]
-        rover_events = f"{ROVER_MQTT_TOPIC_PREFIX}/+/events"
+        rover_events = f"{ROVER_CONTROL_TOPIC_PREFIX}/+/events"
         if rover_events != topic:
             topics.append(rover_events)
         topics.extend((
-            f"{self.settings.mqtt_topic_prefix}/+/raw_data",
-            f"{ROVER_MQTT_TOPIC_PREFIX}/+/raw_data",
             f"{ROVER_RAW_DATA_TOPIC_PREFIX}/+/raw_data",
         ))
         topics = list(dict.fromkeys(topics))
@@ -179,11 +178,13 @@ class MqttControl:
             matched_prefix = rover_raw_prefix
         elif message.topic.startswith(prefix):
             matched_prefix = prefix
-        elif message.topic.startswith(f"{ROVER_MQTT_TOPIC_PREFIX}/"):
-            matched_prefix = f"{ROVER_MQTT_TOPIC_PREFIX}/"
+        elif message.topic.startswith(f"{ROVER_CONTROL_TOPIC_PREFIX}/"):
+            matched_prefix = f"{ROVER_CONTROL_TOPIC_PREFIX}/"
         else:
             return
         if message.topic.endswith("/raw_data"):
+            if matched_prefix != rover_raw_prefix:
+                return
             device_id = message.topic[len(matched_prefix) : -len("/raw_data")].strip("/")
             try:
                 sentence = message.payload.decode("utf-8").strip()

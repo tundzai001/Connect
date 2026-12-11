@@ -4,6 +4,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
+from urllib.error import HTTPError
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aitogy.click"))
 
@@ -12,6 +15,7 @@ from backend.control_plane.rover_firmware_sync import (
     FirmwareReleaseSyncError,
     sync_latest_rover_firmware_release,
 )
+import backend.control_plane.rover_firmware_sync as firmware_sync
 
 
 class RoverFirmwareReleaseSyncTests(unittest.TestCase):
@@ -68,6 +72,17 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
             raise AssertionError("test asset exceeds requested byte limit")
         return content
 
+    def fetcher_for(self, release, assets):
+        api_url = "https://api.github.com/repos/example/rover/releases/latest"
+
+        def fetch(url, _accept, max_bytes):
+            content = json.dumps(release).encode("utf-8") if url == api_url else assets[url.rsplit("/", 1)[-1]]
+            if len(content) > max_bytes:
+                raise AssertionError("test asset exceeds requested byte limit")
+            return content
+
+        return fetch
+
     def test_imports_release_and_is_idempotent(self):
         self.assertTrue(sync_latest_rover_firmware_release(self.settings, self.fetcher))
         image_path = self.firmware_dir / "releases" / self.tag / "firmware.bin"
@@ -115,6 +130,119 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
         self.assertEqual(metadata["version"], current_version)
         self.assertEqual((current_dir / "firmware.bin").read_bytes(), current_image)
         self.assertFalse((self.firmware_dir / "releases" / self.tag).exists())
+
+    def test_rejects_invalid_release_urls_and_tags(self):
+        for url in (
+            "http://github.com/example/rover/releases",
+            "https://github.com.evil/example/rover/releases",
+            "https://github.com/example/rover/releases/latest?download=1",
+            "https://github.com/example/rover/releases/tag/v1.2.3",
+        ):
+            with self.subTest(url=url), self.assertRaises(FirmwareReleaseSyncError):
+                settings = self.settings.model_copy(update={"rover_firmware_releases_url": url})
+                sync_latest_rover_firmware_release(settings, self.fetcher)
+
+        for tag in ("latest", "v1.2", "v01.2.3"):
+            with self.subTest(tag=tag):
+                self.release["tag_name"] = tag
+                with self.assertRaises(FirmwareReleaseSyncError):
+                    sync_latest_rover_firmware_release(self.settings, self.fetcher)
+                self.release["tag_name"] = self.tag
+
+    def test_handles_missing_draft_prerelease_and_invalid_json_responses(self):
+        api_url = "https://api.github.com/repos/example/rover/releases/latest"
+
+        def missing(_url, _accept, _max_bytes):
+            error = HTTPError(api_url, 404, "Not Found", None, None)
+            error.close()
+            raise error
+
+        self.assertFalse(sync_latest_rover_firmware_release(self.settings, missing))
+        for field in ("draft", "prerelease"):
+            release = deepcopy(self.release)
+            release[field] = True
+            self.assertFalse(sync_latest_rover_firmware_release(self.settings, self.fetcher_for(release, self.assets)))
+
+        def invalid_json(url, _accept, _max_bytes):
+            return b"{" if url == api_url else self.assets[url.rsplit("/", 1)[-1]]
+
+        with self.assertRaises(FirmwareReleaseSyncError):
+            sync_latest_rover_firmware_release(self.settings, invalid_json)
+
+    def test_rejects_invalid_assets_manifests_and_firmware_images(self):
+        def set_manifest(release, assets, **updates):
+            manifest = json.loads(assets["manifest.json"])
+            manifest.update(updates)
+            assets["manifest.json"] = json.dumps(manifest).encode("utf-8")
+            next(asset for asset in release["assets"] if asset["name"] == "manifest.json")["size"] = len(assets["manifest.json"])
+
+        scenarios = []
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        release["assets"] = None
+        scenarios.append(("missing asset list", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        release["assets"].append(deepcopy(release["assets"][0]))
+        scenarios.append(("duplicate asset", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        release["assets"] = [asset for asset in release["assets"] if asset["name"] != "firmware.bin"]
+        scenarios.append(("missing firmware", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        assets["manifest.json"] = b"{"
+        next(asset for asset in release["assets"] if asset["name"] == "manifest.json")["size"] = 1
+        scenarios.append(("invalid manifest JSON", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        set_manifest(release, assets, target="ESP32_OTHER")
+        scenarios.append(("wrong target", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        set_manifest(release, assets, sha256="not-a-sha256")
+        scenarios.append(("invalid manifest digest", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        firmware = next(asset for asset in release["assets"] if asset["name"] == "firmware.bin")
+        firmware["size"] = len(assets["firmware.bin"]) + 1
+        scenarios.append(("asset size mismatch", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        assets["firmware.bin"] = b"X" + assets["firmware.bin"][1:]
+        set_manifest(release, assets, sha256=hashlib.sha256(assets["firmware.bin"]).hexdigest())
+        scenarios.append(("non ESP32 image", release, assets))
+
+        release, assets = deepcopy(self.release), deepcopy(self.assets)
+        next(asset for asset in release["assets"] if asset["name"] == "firmware.bin")["browser_download_url"] = "https://attacker.example/firmware.bin"
+        scenarios.append(("unsafe URL", release, assets))
+
+        for label, release, assets in scenarios:
+            with self.subTest(case=label), self.assertRaises(FirmwareReleaseSyncError):
+                sync_latest_rover_firmware_release(self.settings, self.fetcher_for(release, assets))
+
+    def test_rejects_same_version_with_different_digest_and_rolls_back_write_failure(self):
+        current_digest = "0" * 64
+        (self.firmware_dir / "latest.json").write_text(json.dumps({
+            "version": self.tag,
+            "files": {"firmware.bin": {"sha256": current_digest}},
+        }), encoding="utf-8")
+        with self.assertRaises(FirmwareReleaseSyncError):
+            sync_latest_rover_firmware_release(self.settings, self.fetcher)
+        (self.firmware_dir / "latest.json").unlink()
+
+        original_atomic_write = firmware_sync._atomic_write
+
+        def fail_metadata_write(path, content):
+            if Path(path).name == "latest.json":
+                raise OSError("disk full")
+            original_atomic_write(path, content)
+
+        with patch.object(firmware_sync, "_atomic_write", side_effect=fail_metadata_write):
+            with self.assertRaises(OSError):
+                sync_latest_rover_firmware_release(self.settings, self.fetcher)
+        self.assertFalse((self.firmware_dir / "releases" / self.tag / "firmware.bin").exists())
+        self.assertFalse((self.firmware_dir / "latest.json").exists())
 
 
 if __name__ == "__main__":

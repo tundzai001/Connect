@@ -25,7 +25,8 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
         topics = [call.args[0] for call in client.subscribe.call_args_list]
         self.assertIn('device/+/raw_data', topics)
         self.assertIn('pi/devices/+/events', topics)
-        self.assertIn('pi/devices/+/raw_data', topics)
+        self.assertNotIn('pi/devices/+/raw_data', topics)
+        self.assertNotIn('aitogy/devices/+/raw_data', topics)
 
     async def test_raw_data_topic_delivers_nmea_as_gnss_event(self):
         on_event = AsyncMock()
@@ -104,15 +105,13 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
             (mqtt.MQTT_ERR_SUCCESS, 1),
             (mqtt.MQTT_ERR_NO_CONN, 2),
             (mqtt.MQTT_ERR_SUCCESS, 3),
-            (mqtt.MQTT_ERR_SUCCESS, 4),
-            (mqtt.MQTT_ERR_SUCCESS, 5),
         ]
         control._loop = asyncio.get_running_loop()
         control._on_connect(client, None, None, 0)
         await asyncio.sleep(0.01)
         self.assertTrue(control.connected)
         on_state.assert_awaited_once_with(True)
-        self.assertEqual(client.subscribe.call_count, 5)
+        self.assertEqual(client.subscribe.call_count, 3)
 
         control._on_disconnect(client, None, None, 0)
         await asyncio.sleep(0.01)
@@ -129,6 +128,7 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
         control._loop = asyncio.get_running_loop()
         for invalid in (
             message("unrelated/rover/raw_data", b"$GNGGA"),
+            message("pi/devices/rover/raw_data", b"$GNGGA"),
             message("device/rover/raw_data", b"\xff"),
             message("device/rover/events", b"not json"),
             message("device/rover/extra/raw_data", b"$GNGGA"),

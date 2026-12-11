@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {backend} from '../aitogy.click/frontend/js/api.js';
+import {state} from '../aitogy.click/frontend/js/dashboard/state.js';
+import {bindManagement, createPairing, loadAudit, loadFirmwarePage, loadPairingGroups, loadRoverFirmwareReleases, moveDevice, openManageDevice, openPairing, saveDeviceName, unbindDevice} from '../aitogy.click/frontend/js/dashboard/management.js';
+
+function element(extra = {}) {
+    return {
+        textContent: '', value: '', hidden: true, disabled: false,
+        classList: {add() {}, remove() {}, toggle() {}},
+        setAttribute() {}, removeAttribute() {}, addEventListener() {},
+        querySelectorAll() { return []; }, ...extra,
+    };
+}
+
+function installDocument(nodes, querySelectorAll = () => []) {
+    const previous = globalThis.document;
+    globalThis.document = {
+        querySelector: selector => nodes[selector] || null,
+        querySelectorAll,
+        createElement: () => element(),
+    };
+    return () => {
+        if (previous === undefined) delete globalThis.document;
+        else globalThis.document = previous;
+    };
+}
+
+function overrideBackend(values) {
+    const previous = Object.fromEntries(Object.keys(values).map(key => [key, backend[key]]));
+    Object.assign(backend, values);
+    return () => Object.assign(backend, previous);
+}
+
+test('real Rover settings module loads and saves every editable connection field', async () => {
+    const ids = [
+        '#manageRoverSection', '#unbindDevice', '#roverFirmwareStatus', '#manageDeviceTitle', '#manageDeviceName',
+        '#roverWebsocketUrl', '#roverNtripHost', '#roverNtripPort', '#roverNtripUsername', '#roverNtripMountpoint',
+        '#roverNtripPassword', '#roverNtripPasswordState', '#manageDeviceGroup', '#manageDeviceDialog',
+        '#manageDeviceForm', '#manageDeviceError',
+    ];
+    const nodes = Object.fromEntries(ids.map(id => [id, element()]));
+    const inputs = [
+        ['#manageDeviceName', 'Rover survey'], ['#roverWebsocketUrl', 'wss://relay.example:443'],
+        ['#roverNtripHost', 'caster.example.com'], ['#roverNtripPort', '2102'],
+        ['#roverNtripUsername', 'field-user'], ['#roverNtripPassword', 'secret'], ['#roverNtripMountpoint', 'RTCM32'],
+    ];
+    for (const [id, value] of inputs) nodes[id].value = value;
+    nodes['#manageDeviceGroup'].append = () => {};
+    nodes['#manageRoverSection'].querySelectorAll = () => inputs.map(([id]) => nodes[id]);
+    nodes['#manageDeviceDialog'].showModal = () => { nodes['#manageDeviceDialog'].opened = true; };
+    nodes['#manageDeviceDialog'].close = () => { nodes['#manageDeviceDialog'].opened = false; };
+    const submit = element({textContent: 'Lưu cấu hình'});
+    nodes['#manageDeviceForm'].querySelector = () => submit;
+    nodes['#manageDeviceForm'].querySelectorAll = () => [...inputs.map(([id]) => nodes[id]), submit];
+    nodes['#manageDeviceForm'].setAttribute = () => {};
+    nodes['#manageDeviceForm'].removeAttribute = () => {};
+    let saved;
+    let refreshes = 0;
+    const restoreDocument = installDocument(nodes);
+    const restoreBackend = overrideBackend({
+        device: async () => ({device: {device_type: 'rover_monitoring', name: 'Rover'}}),
+        roverNtrip: async () => ({
+            name: 'Rover survey', websocket_base_url: 'wss://relay.example:443', host: 'caster.example.com',
+            port: 2102, username: 'field-user', mountpoint: 'RTCM32', password_configured: true,
+        }),
+        saveRoverNtrip: async (id, config) => { assert.equal(id, 'rover-1'); saved = config; return {command_id: 'cfg-1'}; },
+        command: async id => { assert.equal(id, 'cfg-1'); return {status: 'completed'}; },
+    });
+    const previousGroups = state.groups;
+    const previousManaging = state.managingDeviceId;
+    state.groups = [];
+    try {
+        await openManageDevice('rover-1');
+        assert.equal(nodes['#manageRoverSection'].hidden, false);
+        assert.equal(nodes['#unbindDevice'].hidden, true);
+        assert.equal(nodes['#roverWebsocketUrl'].value, 'wss://relay.example:443');
+        assert.equal(nodes['#roverNtripPassword'].value, '');
+        assert.match(nodes['#roverNtripPasswordState'].textContent, /đã được lưu/);
+
+        nodes['#roverNtripPassword'].value = 'secret';
+        await saveDeviceName({preventDefault() {}}, async () => { refreshes++; });
+        assert.deepEqual(saved, {
+            name: 'Rover survey', websocket_base_url: 'wss://relay.example:443', host: 'caster.example.com',
+            port: 2102, username: 'field-user', password: 'secret', mountpoint: 'RTCM32',
+        });
+        assert.equal(refreshes, 1);
+        assert.equal(nodes['#manageDeviceDialog'].opened, false);
+        assert.equal(submit.disabled, false);
+    } finally {
+        state.groups = previousGroups;
+        state.managingDeviceId = previousManaging;
+        restoreBackend();
+        restoreDocument();
+    }
+});
+
+test('real Rover firmware views render releases and handle empty and offline responses', async () => {
+    const nodes = {
+        '#roverFirmwareReleaseList': element(), '#roverFirmwareReleaseCount': element(),
+        '#refreshFirmwarePage': element(),
+    };
+    const restoreDocument = installDocument(nodes);
+    const restoreBackend = overrideBackend({
+        roverFirmwareReleases: async () => ({releases: [{
+            version: 'v1.2.3', size: 2048, uploaded_at: 'invalid-date', uploaded_by: 'field ops',
+            is_latest: true, download_url: '/firmware/v1.2.3',
+        }]}),
+    });
+    try {
+        await loadRoverFirmwareReleases();
+        assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, '1 phiên bản');
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /v1\.2\.3/);
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /field ops/);
+        assert.equal(nodes['#refreshFirmwarePage'].disabled, false);
+
+        backend.roverFirmwareReleases = async () => ({releases: []});
+        await loadRoverFirmwareReleases();
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /Chưa có phiên bản firmware/);
+        backend.roverFirmwareReleases = async () => { throw new Error('release service offline'); };
+        await loadRoverFirmwareReleases();
+        assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, 'Không tải được');
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /release service offline/);
+    } finally {
+        restoreBackend();
+        restoreDocument();
+    }
+});
+
+test('real management bindings report Rover firmware update success and failure', async () => {
+    const handlers = {};
+    const button = element({addEventListener(type, handler) { handlers[type] = handler; }});
+    const status = element();
+    const restoreDocument = installDocument({
+        '#updateRoverFirmware': button, '#roverFirmwareStatus': status,
+    });
+    const restoreBackend = overrideBackend({
+        updateRoverFirmware: async () => ({version: 'v1.2.3', status: 'mqtt'}),
+    });
+    const previousManaging = state.managingDeviceId;
+    state.managingDeviceId = 'rover-1';
+    try {
+        bindManagement(async () => {});
+        await handlers.click({currentTarget: button});
+        assert.match(status.textContent, /v1\.2\.3 qua mqtt/);
+        backend.updateRoverFirmware = async () => { throw new Error('update rejected'); };
+        await handlers.click({currentTarget: button});
+        assert.equal(status.textContent, 'update rejected');
+        assert.equal(button.disabled, false);
+    } finally {
+        state.managingDeviceId = previousManaging;
+        restoreBackend();
+        restoreDocument();
+    }
+});
+
+test('real firmware page selects a Base 4G tab from its URL', async () => {
+    const handlers = {};
+    const makeTab = name => element({
+        dataset: {firmwareTab: name}, classList: {toggle() {}}, setAttribute(key, value) { this[key] = value; },
+        addEventListener(type, handler) { handlers[`${name}:${type}`] = handler; }, focus() { this.focused = true; },
+    });
+    const tab = makeTab('base4g');
+    const roverTab = makeTab('rover');
+    const panel = element({dataset: {firmwarePanel: 'base4g'}});
+    const roverPanel = element({dataset: {firmwarePanel: 'rover'}});
+    const nodes = {
+        '#baseFirmwareReleaseList': element(), '#baseFirmwareReleaseCount': element(),
+        '#roverFirmwareReleaseList': element(), '#roverFirmwareReleaseCount': element(),
+        '#refreshFirmwarePage': element({setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; }}),
+    };
+    const previousLocation = globalThis.location;
+    const previousHistory = globalThis.history;
+    globalThis.location = {href: 'https://connect.example/management?firmware_target=base4g'};
+    globalThis.history = {state: {}, replaceState(state, _title, url) { this.state = state; this.url = url; }};
+    const restoreDocument = installDocument(nodes, selector => selector === '[data-firmware-tab]' ? [tab, roverTab] : [panel, roverPanel]);
+    const restoreBackend = overrideBackend({
+        firmwareLatest: async () => ({version: 'v2.4.2', files: {
+            'bootloader.bin': {size: 1024}, 'firmware.bin': {size: 2048},
+        }, download_urls: {'bootloader.bin': '/boot.bin'}}),
+        firmwareDownloadUrl: name => `/api/download/${name}`,
+        roverFirmwareReleases: async () => ({releases: []}),
+    });
+    try {
+        await loadFirmwarePage();
+        assert.equal(tab['aria-selected'], 'true');
+        assert.equal(roverTab['aria-selected'], 'false');
+        assert.equal(panel.hidden, false);
+        assert.equal(roverPanel.hidden, true);
+        assert.equal(nodes['#baseFirmwareReleaseCount'].textContent, '2 tệp · v2.4.2');
+        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/download\/firmware\.bin/);
+
+        bindManagement(async () => {});
+        let prevented = false;
+        handlers['base4g:keydown']({key: 'ArrowRight', preventDefault() { prevented = true; }});
+        await new Promise(setImmediate);
+        assert.equal(prevented, true);
+        assert.equal(roverTab.focused, true);
+        assert.equal(globalThis.history.state.view, 'firmware');
+        assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, '0 phiên bản');
+
+        globalThis.location.href = 'https://connect.example/management';
+        backend.roverFirmwareReleases = async () => { throw new Error('release service offline'); };
+        await loadFirmwarePage();
+        assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, 'Không tải được');
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /release service offline/);
+    } finally {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+        if (previousHistory === undefined) delete globalThis.history;
+        else globalThis.history = previousHistory;
+        restoreBackend();
+        restoreDocument();
+    }
+});
+
+test('real firmware upload bindings handle Rover and Base 4G releases', async () => {
+    const handlers = {};
+    const makeForm = selector => element({
+        addEventListener(type, handler) { handlers[`${selector}:${type}`] = handler; },
+        setAttribute() {}, removeAttribute() {}, reset() { this.wasReset = true; },
+    });
+    const nodes = {
+        '#roverFirmwareForm': makeForm('rover'), '#uploadRoverFirmware': element(), '#roverFirmwareUploadStatus': element(),
+        '#roverFirmwareFile': element({files: [{name: 'rover.bin'}]}), '#roverFirmwareVersion': element({value: 'v1.2.3'}),
+        '#roverFirmwareReleaseList': element(), '#roverFirmwareReleaseCount': element(),
+        '#baseFirmwareForm': makeForm('base'), '#uploadBaseFirmware': element(), '#baseFirmwareUploadStatus': element(),
+        '#baseFirmwareFiles': element({files: [{name: 'bootloader.bin'}]}), '#baseFirmwareVersion': element({value: 'v2.4.2'}),
+        '#baseFirmwareReleaseList': element(), '#baseFirmwareReleaseCount': element(),
+    };
+    class FormDataFake {
+        values = new Map();
+        files = [];
+        set(key, value) { this.values.set(key, value); }
+        append(key, value, filename) { this.files.push([key, value, filename]); }
+    }
+    const previousFormData = globalThis.FormData;
+    globalThis.FormData = FormDataFake;
+    const restoreDocument = installDocument(nodes);
+    const restoreBackend = overrideBackend({
+        uploadRoverFirmware: async data => ({firmware: {version: data.values.get('version')}}),
+        uploadFirmware: async data => ({firmware: {version: data.values.get('version')}, message: 'Base 4G released'}),
+        roverFirmwareReleases: async () => ({releases: []}),
+        firmwareLatest: async () => ({version: 'v2.4.2', files: {}}),
+    });
+    try {
+        bindManagement(async () => {});
+        await handlers['rover:submit']({preventDefault() {}, currentTarget: nodes['#roverFirmwareForm']});
+        assert.equal(nodes['#roverFirmwareUploadStatus'].textContent.includes('v1.2.3'), true);
+        assert.equal(nodes['#roverFirmwareForm'].wasReset, true);
+        nodes['#roverFirmwareFile'].files = [];
+        await handlers['rover:submit']({preventDefault() {}, currentTarget: nodes['#roverFirmwareForm']});
+        assert.equal(nodes['#uploadRoverFirmware'].disabled, false);
+
+        await handlers['base:submit']({preventDefault() {}, currentTarget: nodes['#baseFirmwareForm']});
+        assert.equal(nodes['#baseFirmwareUploadStatus'].textContent, 'Base 4G released');
+        assert.equal(nodes['#baseFirmwareForm'].wasReset, true);
+        nodes['#baseFirmwareFiles'].files = [];
+        await handlers['base:submit']({preventDefault() {}, currentTarget: nodes['#baseFirmwareForm']});
+        assert.equal(nodes['#uploadBaseFirmware'].disabled, false);
+        nodes['#baseFirmwareFiles'].files = [{name: 'bootloader.bin'}];
+        backend.uploadFirmware = async () => { throw new Error('Base upload failed'); };
+        await handlers['base:submit']({preventDefault() {}, currentTarget: nodes['#baseFirmwareForm']});
+        assert.equal(nodes['#baseFirmwareUploadStatus'].textContent, 'Base upload failed');
+    } finally {
+        if (previousFormData === undefined) delete globalThis.FormData;
+        else globalThis.FormData = previousFormData;
+        restoreBackend();
+        restoreDocument();
+    }
+});
+
+test('real management actions create pairings, audit history and move or unbind devices', async () => {
+    const handlers = {};
+    const ids = [
+        '#pairingError', '#pairingResult', '#pairingNetwork', '#pairingGroup', '#pairingDialog', '#createPairingToken',
+        '#pairingToken', '#pairingCommand', '#auditList', '#auditAction', '#manageDeviceGroup', '#manageDeviceDialog',
+        '#manageDeviceError', '#moveDevice', '#unbindDevice',
+    ];
+    const nodes = Object.fromEntries(ids.map(id => [id, element({addEventListener(type, handler) { handlers[`${id}:${type}`] = handler; }} )]));
+    for (const id of ['#pairingNetwork', '#pairingGroup', '#manageDeviceGroup']) nodes[id].append = () => {};
+    nodes['#pairingNetwork'].value = 'workspace-1';
+    nodes['#pairingGroup'].value = 'group-1';
+    nodes['#manageDeviceGroup'].value = 'group-2';
+    nodes['#pairingDialog'].showModal = () => { nodes['#pairingDialog'].opened = true; };
+    nodes['#manageDeviceDialog'].close = () => { nodes['#manageDeviceDialog'].opened = false; };
+    nodes['#createPairingToken'].disabled = false;
+    nodes['#auditAction'].value = 'login & pairing';
+    const restoreDocument = installDocument(nodes);
+    const previousWindow = globalThis.window;
+    globalThis.window = {confirm: () => true};
+    const previousState = {networks: state.networks, groups: state.groups, networkId: state.networkId, groupId: state.groupId, managingDeviceId: state.managingDeviceId};
+    state.networks = [{id: 'workspace-1', name: 'Workspace'}];
+    state.groups = [{id: 'group-1', name: 'North'}];
+    state.networkId = 'workspace-1';
+    state.groupId = 'group-1';
+    state.managingDeviceId = 'rover-1';
+    let auditQuery;
+    let refreshes = 0;
+    const restoreBackend = overrideBackend({
+        groups: async id => ({groups: [{id: 'group-1', name: `${id} group`}]}),
+        createPairingToken: async () => ({token: "abc'd"}),
+        auditEvents: async query => { auditQuery = query; return {events: [{action: '<login>', actor_email: 'ops@example.test'}]}; },
+        placeDevice: async () => ({}), removeDevice: async () => ({}),
+    });
+    try {
+        openPairing();
+        assert.equal(nodes['#pairingDialog'].opened, true);
+        await loadPairingGroups();
+        nodes['#pairingGroup'].value = 'group-1';
+        await createPairing({preventDefault() {}});
+        assert.match(nodes['#pairingCommand'].value, /abc'\\''d/);
+        assert.equal(nodes['#createPairingToken'].disabled, false);
+
+        await loadAudit();
+        assert.equal(auditQuery, '?limit=50&action=login%20%26%20pairing');
+        assert.match(nodes['#auditList'].innerHTML, /&lt;login&gt;/);
+        backend.auditEvents = async () => ({events: []});
+        await loadAudit();
+        assert.match(nodes['#auditList'].innerHTML, /Không có hoạt động phù hợp/);
+
+        await moveDevice(async () => { refreshes++; });
+        assert.equal(refreshes, 1);
+        assert.equal(nodes['#manageDeviceDialog'].opened, false);
+        await unbindDevice(async () => { refreshes++; });
+        assert.equal(refreshes, 2);
+    } finally {
+        Object.assign(state, previousState);
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+        restoreBackend();
+        restoreDocument();
+    }
+});
