@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker, undefer
 
 from backend.control_plane.config import Settings
-from backend.control_plane.entities import BaseFirmwareRelease
+from backend.control_plane.entities import BaseFirmwareRelease, RoverFirmwareRelease
 from backend.control_plane.firmware_routes import build_firmware_router
 from backend.control_plane.base_firmware_store import import_legacy_release, save_release
 from backend.control_plane.base_firmware_sync import sync_base_firmware_database
@@ -23,20 +23,32 @@ from test_firmware_http_download import request
 
 
 class SqlDatabase:
-    def __init__(self):
+    def __init__(self, fallback_session=None):
+        self.fallback_session = fallback_session
         self.engine = create_engine('sqlite://')
         BaseFirmwareRelease.__table__.create(self.engine)
+        RoverFirmwareRelease.__table__.create(self.engine)
         self.factory = sessionmaker(self.engine, expire_on_commit=False)
 
     @asynccontextmanager
     async def sessions(self):
         with self.factory() as session:
+            fallback = self.fallback_session
             class AsyncSession:
-                add = session.add
-                async def get(self, *args): return session.get(*args)
+                def add(self, value):
+                    if isinstance(value, (BaseFirmwareRelease, RoverFirmwareRelease)):
+                        session.add(value)
+                    else:
+                        fallback.add(value)
+                async def get(self, model, key):
+                    if model in (BaseFirmwareRelease, RoverFirmwareRelease):
+                        return session.get(model, key)
+                    return await fallback.get(model, key)
                 async def scalar(self, *args): return session.scalar(*args)
                 async def scalars(self, *args): return session.scalars(*args)
-                async def commit(self): session.commit()
+                async def commit(self):
+                    session.commit()
+                    if fallback is not None: await fallback.commit()
                 async def rollback(self): session.rollback()
             yield AsyncSession()
 

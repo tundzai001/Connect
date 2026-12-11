@@ -20,6 +20,8 @@ for state in empty old current future; do
         psql -X -v ON_ERROR_STOP=1 -d "$db" -f aitogy.click/backend/sql/002_schema.sql >/dev/null
         binary_type=$(psql -X -At -d "$db" -c "SELECT data_type FROM information_schema.columns WHERE table_name = 'base_firmware_releases' AND column_name = 'content'")
         [[ "$binary_type" == bytea ]] || { echo 'Firmware BIN column missing'; exit 1; }
+        rover_binary_type=$(psql -X -At -d "$db" -c "SELECT data_type FROM information_schema.columns WHERE table_name = 'rover_firmware_releases' AND column_name = 'content'")
+        [[ "$rover_binary_type" == bytea ]] || { echo 'Rover BIN column missing'; exit 1; }
         expected=0006_base_permissions
         [[ "$state" == future ]] && expected=9999_future
         actual=$(psql -X -At -d "$db" -c 'SELECT version_num FROM alembic_version')

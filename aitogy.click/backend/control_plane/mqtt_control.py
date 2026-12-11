@@ -1,3 +1,4 @@
+from io import BytesIO
 import asyncio
 import json
 import logging
@@ -82,7 +83,7 @@ class MqttControl:
             return False
         try:
             transfer = bytes.fromhex(transfer_id)
-            firmware = await asyncio.to_thread(open, firmware_path, "rb")
+            firmware = BytesIO(firmware_path) if isinstance(firmware_path, bytes) else await asyncio.to_thread(open, firmware_path, "rb")
             try:
                 for index in range(chunk_count):
                     data = await asyncio.to_thread(firmware.read, chunk_size)

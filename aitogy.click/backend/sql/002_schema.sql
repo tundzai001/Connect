@@ -211,3 +211,15 @@ CREATE TABLE IF NOT EXISTS base_firmware_releases (
     source_url TEXT,
     deleted_at TIMESTAMPTZ
 );
+
+-- Versioned Rover application binaries; deleted rows prevent GitHub sync resurrection.
+CREATE TABLE IF NOT EXISTS rover_firmware_releases (
+    version VARCHAR(32) PRIMARY KEY,
+    content BYTEA,
+    size BIGINT NOT NULL,
+    sha256 VARCHAR(64) NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL,
+    uploaded_by VARCHAR(160) NOT NULL,
+    source_url TEXT,
+    deleted_at TIMESTAMPTZ
+);

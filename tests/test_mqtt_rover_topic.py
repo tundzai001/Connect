@@ -177,3 +177,19 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
         control = MqttControl(Settings(_env_file=None), on_event=AsyncMock())
         control._connected = True
         self.assertFalse(await control.publish_rover_firmware("rover-42", "/tmp/image", "not-hex", 8, 1))
+
+    async def test_database_bin_bytes_are_sent_without_opening_a_file(self):
+        control = MqttControl(Settings(_env_file=None), on_event=AsyncMock())
+        control._connected = True
+        info = SimpleNamespace(rc=mqtt.MQTT_ERR_SUCCESS, wait_for_publish=Mock(), is_published=Mock(return_value=True))
+        control._client = MagicMock()
+        control._client.publish.return_value = info
+        image = b'\xe9' + bytes(range(255))
+        from unittest.mock import patch
+        with patch('builtins.open', side_effect=AssertionError('OTA must not open a firmware file')):
+            result = await control.publish_rover_firmware('rover-42', image, '0011223344556677', 100, 3)
+        self.assertTrue(result)
+        packets = [call.args[1] for call in control._client.publish.call_args_list]
+        self.assertEqual(len(packets), 3)
+        self.assertEqual(b''.join(packet[18:] for packet in packets), image)
+        self.assertEqual([int.from_bytes(packet[12:14], 'big') for packet in packets], [0, 1, 2])

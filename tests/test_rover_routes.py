@@ -16,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aitogy.click"))
 from fastapi import HTTPException, UploadFile
 
 from backend.control_plane.config import Settings
-from backend.control_plane.entities import Command, Device
+from backend.control_plane.entities import Command, Device, RoverFirmwareRelease
+from backend.control_plane.base_firmware_store import save_release
+from test_base_firmware_database import SqlDatabase
+from sqlalchemy import delete
 from backend.control_plane.rover_config_routes import build_rover_config_router
 from backend.control_plane.rover_firmware_routes import build_rover_firmware_router
 from backend.control_plane.schemas import RoverNtripRequest, RoverResetFinalizeRequest
@@ -61,6 +64,8 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         self.session.commit = AsyncMock(side_effect=self.commit)
         self.session.add = MagicMock(side_effect=self.add)
         self.database = SimpleNamespace(sessions=lambda: SessionContext(self.session))
+        self.release_db = SqlDatabase(self.session)
+        self.addCleanup(self.release_db.engine.dispose)
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -100,7 +105,7 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
             current_user=lambda: self.user,
             require_admin=MagicMock(),
             add_audit=audit,
-            database=self.database,
+            database=self.release_db,
             mqtt_control=mqtt,
         )
         return self.endpoints(router)
@@ -178,7 +183,7 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         releases = await endpoints["list_rover_firmware_releases"](self.user)
         self.assertEqual(releases["releases"][0]["sha256"], hashlib.sha256(content).hexdigest())
         response = await endpoints["download_rover_firmware"]("v1.2.3", "firmware.bin")
-        self.assertEqual(Path(response.path).read_bytes(), content)
+        self.assertEqual(response.body, content)
         for version, data, expected in (
             ("bad/version", content, 400),
             ("v2", b"", 400),
@@ -212,8 +217,7 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         (releases / "v0.2").mkdir()
         (releases / "v0.2" / "firmware.bin").write_bytes(b"old image")
         result = await endpoints["list_rover_firmware_releases"](self.user)
-        self.assertEqual([release["version"] for release in result["releases"]], ["v0.2"])
-        self.assertFalse(result["releases"][0]["is_latest"])
+        self.assertEqual(result["releases"], [])  # No filesystem fallback after DB migration.
 
         content = b"\xe9" + b"\x00" * 7
         upload = await endpoints["upload_rover_firmware"](
@@ -224,15 +228,13 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
 
     def write_release(self, content=None, metadata=None):
         content = content or (b"\xe9" + b"\x22" * 31)
-        version = "v3.1.0"
-        release_dir = self.root / "firmware" / "releases" / version
-        release_dir.mkdir(parents=True, exist_ok=True)
-        (release_dir / "firmware.bin").write_bytes(content)
-        if metadata is None:
-            metadata = {"version": version, "files": {"firmware.bin": {
-                "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
-            }}}
-        (self.root / "firmware" / "latest.json").write_text(json.dumps(metadata))
+        info = metadata['files']['firmware.bin'] if metadata else {
+            'size': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
+        with self.release_db.factory() as session:
+            session.execute(delete(RoverFirmwareRelease))
+            session.add(RoverFirmwareRelease(version='v3.1.0', content=content,
+                size=info['size'], sha256=info['sha256'], uploaded_by='test'))
+            session.commit()
 
     async def test_firmware_update_rejects_missing_or_tampered_release_and_transport(self):
         endpoints = self.firmware_router(SimpleNamespace(connected=True))
@@ -277,13 +279,7 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_signed_ota_update_publishes_command_and_image_over_mqtt(self):
         content = b"\xe9" + b"\x11" * 31
-        release_dir = self.root / "firmware" / "releases" / "v3.0.0"
-        release_dir.mkdir(parents=True)
-        (release_dir / "firmware.bin").write_bytes(content)
-        (self.root / "firmware" / "latest.json").write_text(json.dumps({
-            "version": "v3.0.0",
-            "files": {"firmware.bin": {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}},
-        }))
+        self.write_release(content)
         mqtt = SimpleNamespace(
             connected=True,
             publish_rover_command=AsyncMock(return_value=True),
@@ -295,11 +291,11 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(envelope["command_type"], "rover.ota.install")
         self.assertTrue(envelope["payload"]["ota_signature"])
         mqtt.publish_rover_firmware.assert_awaited_once()
+        self.assertEqual(mqtt.publish_rover_firmware.await_args.args[1], content)
         self.assertEqual(self.command.status, "sent")
 
 
     async def test_delete_rover_release_reselects_latest_and_blocks_sync(self):
-        from backend.control_plane.rover_firmware_sync import _import_verified_release
         endpoints = self.firmware_router(audit=MagicMock())
         image = b"\xe9" + bytes(31)
         for version in ('v1.0.0', 'v2.0.0'):
@@ -314,7 +310,7 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as missing:
             await endpoints['download_rover_firmware']('v2.0.0', 'firmware.bin')
         self.assertEqual(missing.exception.status_code, 404)
-        self.assertFalse(_import_verified_release(self.settings, {}, 'v2.0.0', image, hashlib.sha256(image).hexdigest()))
+        self.assertFalse(await save_release(self.release_db, 'v2.0.0', image, 'GitHub', importing=True, model=RoverFirmwareRelease, max_bytes=128))
         with self.assertRaises(HTTPException): await endpoints['delete_rover_firmware']('../outside', self.user)
         with self.assertRaises(HTTPException): await endpoints['delete_rover_firmware']('missing', self.user)
         await endpoints['delete_rover_firmware']('v1.0.0', self.user)

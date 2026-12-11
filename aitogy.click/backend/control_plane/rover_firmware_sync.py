@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
 import hashlib
 import json
 import logging
@@ -16,7 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import Settings
-from .rover_firmware_routes import ROVER_FIRMWARE_BIN, ROVER_FIRMWARE_TARGET, _load_latest
+from .rover_firmware_routes import ROVER_FIRMWARE_BIN, ROVER_FIRMWARE_TARGET
 
 logger = logging.getLogger("backend.control_plane.rover_firmware_sync")
 
@@ -122,89 +121,18 @@ def _atomic_write(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _import_verified_release(settings: Settings, release: dict, version: str, content: bytes, digest: str) -> bool:
-    firmware_dir = Path(settings.rover_firmware_dir)
-    deleted = firmware_dir / "releases"
-    if deleted.is_dir() and any(
-        (directory / ".deleted").exists() and _version_key(directory.name) == _version_key(version)
-        for directory in deleted.iterdir() if directory.is_dir()
-    ):
-        return False
-    latest = _load_latest(firmware_dir)
-    release_key = _version_key(version)
-    current_version = str(latest.get("version") or "")
-    current_key = _version_key(current_version)
-    if current_key and release_key and release_key < current_key:
-        logger.info(
-            "Skipping older GitHub Rover firmware %s; server already has %s",
-            _safe_log_value(version),
-            _safe_log_value(current_version),
-        )
-        return False
-
-    current_info = (latest.get("files") or {}).get(ROVER_FIRMWARE_BIN) or {}
-    if current_key == release_key and current_version and str(current_info.get("sha256", "")).lower() != digest:
-        raise FirmwareReleaseSyncError("GitHub release reuses the current firmware version with a different SHA-256")
-
-    storage_version = current_version if current_key == release_key and current_version else version
-    releases_dir = firmware_dir / "releases"
-    if current_key == release_key and current_version and str(current_info.get("sha256", "")).lower() == digest:
-        current_binary = releases_dir / current_version / ROVER_FIRMWARE_BIN
-        if current_binary.is_file() and hashlib.sha256(current_binary.read_bytes()).hexdigest() == digest:
-            return False
-
-    release_dir = releases_dir / storage_version
-    binary_path = release_dir / ROVER_FIRMWARE_BIN
-    releases_dir.mkdir(parents=True, exist_ok=True)
-    release_dir.mkdir(parents=True, exist_ok=True)
-
-    created_binary = False
-    if binary_path.exists():
-        existing_digest = hashlib.sha256(binary_path.read_bytes()).hexdigest()
-        if existing_digest != digest:
-            raise FirmwareReleaseSyncError("A stored Rover firmware release has different contents for this version")
-    else:
-        _atomic_write(binary_path, content)
-        created_binary = True
-
-    metadata = {
-        "target": _TARGET,
-        "version": storage_version,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-        "uploaded_by": "GitHub Actions",
-        "source": "github_release",
-        "source_url": str(release.get("html_url") or ""),
-        "published_at": release.get("published_at"),
-        "files": {ROVER_FIRMWARE_BIN: {"size": len(content), "sha256": digest}},
-        "is_default": False,
-    }
-    try:
-        _atomic_write(firmware_dir / "latest.json", json.dumps(metadata, indent=2).encode("utf-8"))
-    except OSError:
-        if created_binary:
-            binary_path.unlink(missing_ok=True)
-            try:
-                release_dir.rmdir()
-            except OSError:
-                pass
-        raise
-
-    logger.info("Imported Rover firmware %s from GitHub Release", _safe_log_value(storage_version))
-    return True
-
-
-def sync_latest_rover_firmware_release(settings: Settings, fetch_bytes: FetchBytes | None = None) -> bool:
-    """Fetch and atomically install the latest stable release; return whether it changed."""
+def fetch_rover_firmware_release(settings: Settings, fetch_bytes: FetchBytes | None = None):
+    """Fetch and verify the latest stable release without writing firmware files."""
     releases_url = settings.rover_firmware_releases_url.strip()
     if not releases_url:
-        return False
+        return None
     repository, api_url = _release_source(releases_url)
     fetch = fetch_bytes or _github_get
     try:
         release_content = fetch(api_url, _API_ACCEPT, _JSON_LIMIT)
     except HTTPError as error:
         if error.code == 404:
-            return False
+            return None
         raise
 
     try:
@@ -212,7 +140,7 @@ def sync_latest_rover_firmware_release(settings: Settings, fetch_bytes: FetchByt
     except (TypeError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise FirmwareReleaseSyncError("GitHub latest-release response is not valid JSON") from error
     if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
-        return False
+        return None
 
     version = str(release.get("tag_name") or "")
     if not _version_key(version):
@@ -257,13 +185,25 @@ def sync_latest_rover_firmware_release(settings: Settings, fetch_bytes: FetchByt
     if digest != expected_digest.lower():
         raise FirmwareReleaseSyncError("GitHub firmware SHA-256 does not match the manifest")
 
-    return _import_verified_release(settings, release, version, image, digest)
+    return release, version, image
 
 
-async def rover_firmware_release_sync_loop(settings: Settings) -> None:
+async def sync_latest_rover_firmware_release(settings, database, fetch_bytes=None):
+    from .base_firmware_store import save_release
+    from .entities import RoverFirmwareRelease
+    fetched = await asyncio.to_thread(fetch_rover_firmware_release, settings, fetch_bytes)
+    if fetched is None:
+        return False
+    release, version, image = fetched
+    return await save_release(database, version, image, 'GitHub Releases',
+        release.get('html_url'), importing=True, model=RoverFirmwareRelease,
+        max_bytes=settings.rover_firmware_max_bytes)
+
+
+async def rover_firmware_release_sync_loop(settings: Settings, database) -> None:
     while True:
         try:
-            await asyncio.to_thread(sync_latest_rover_firmware_release, settings)
+            await sync_latest_rover_firmware_release(settings, database)
         except asyncio.CancelledError:
             raise
         except Exception:

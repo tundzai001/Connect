@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from pathlib import Path
@@ -10,6 +11,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aitogy.click"))
 
+from fastapi import HTTPException
+from backend.control_plane.base_firmware_store import save_release, read_release, list_releases
+from backend.control_plane.entities import RoverFirmwareRelease
+from test_base_firmware_database import SqlDatabase
+
 from backend.control_plane.config import Settings
 from backend.control_plane.rover_firmware_sync import (
     FirmwareReleaseSyncError,
@@ -18,7 +24,7 @@ from backend.control_plane.rover_firmware_sync import (
 import backend.control_plane.rover_firmware_sync as firmware_sync
 
 
-class RoverFirmwareReleaseSyncTests(unittest.TestCase):
+class RoverFirmwareReleaseSyncTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.firmware_dir = Path(self.temp_dir.name)
@@ -28,6 +34,8 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
             rover_firmware_releases_url="https://github.com/example/rover/releases",
             rover_firmware_max_bytes=1024,
         )
+        self.db = SqlDatabase()
+        self.addCleanup(self.db.engine.dispose)
         self.image = b"\xe9" + b"\x00" * 31
         self.tag = "v1.2.3"
         manifest = {
@@ -83,55 +91,44 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
 
         return fetch
 
-    def test_imports_release_and_is_idempotent(self):
-        self.assertTrue(sync_latest_rover_firmware_release(self.settings, self.fetcher))
-        image_path = self.firmware_dir / "releases" / self.tag / "firmware.bin"
-        self.assertEqual(image_path.read_bytes(), self.image)
-        metadata = json.loads((self.firmware_dir / "latest.json").read_text(encoding="utf-8"))
-        self.assertEqual(metadata["version"], self.tag)
-        self.assertEqual(metadata["source"], "github_release")
-        self.assertEqual(metadata["files"]["firmware.bin"]["sha256"], hashlib.sha256(self.image).hexdigest())
-        self.assertFalse(sync_latest_rover_firmware_release(self.settings, self.fetcher))
+    async def test_imports_release_and_is_idempotent(self):
+        self.assertTrue(await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher))
+        self.assertEqual(await read_release(self.db, self.tag, RoverFirmwareRelease), self.image)
+        rows = await list_releases(self.db, RoverFirmwareRelease)
+        self.assertEqual(rows[0]['version'], self.tag)
+        self.assertEqual(rows[0]['sha256'], hashlib.sha256(self.image).hexdigest())
+        self.assertEqual(list(self.firmware_dir.iterdir()), [])
+        self.assertFalse(await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher))
 
-    def test_rejects_bad_hash_without_persisting_release(self):
+    async def test_rejects_bad_hash_without_persisting_release(self):
         manifest = json.loads(self.assets["manifest.json"])
         manifest["sha256"] = "0" * 64
         self.assets["manifest.json"] = json.dumps(manifest).encode("utf-8")
         self.release["assets"][0]["size"] = len(self.assets["manifest.json"])
 
         with self.assertRaises(FirmwareReleaseSyncError):
-            sync_latest_rover_firmware_release(self.settings, self.fetcher)
+            await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher)
         self.assertFalse((self.firmware_dir / "releases").exists())
         self.assertFalse((self.firmware_dir / "latest.json").exists())
 
-    def test_rejects_asset_download_outside_configured_repository(self):
+    async def test_rejects_asset_download_outside_configured_repository(self):
         self.release["assets"][1]["browser_download_url"] = "https://attacker.example/firmware.bin"
         with self.assertRaises(FirmwareReleaseSyncError):
-            sync_latest_rover_firmware_release(self.settings, self.fetcher)
+            await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher)
         self.assertFalse((self.firmware_dir / "releases").exists())
 
-    def test_does_not_replace_a_newer_unprefixed_semver_release(self):
+    async def test_does_not_replace_a_newer_unprefixed_semver_release(self):
         current_version = "2.0.0"
         current_image = b"\xe9" + b"\x01" * 31
-        current_digest = hashlib.sha256(current_image).hexdigest()
-        current_dir = self.firmware_dir / "releases" / current_version
-        current_dir.mkdir(parents=True)
-        (current_dir / "firmware.bin").write_bytes(current_image)
-        (self.firmware_dir / "latest.json").write_text(
-            json.dumps({
-                "version": current_version,
-                "files": {"firmware.bin": {"sha256": current_digest}},
-            }),
-            encoding="utf-8",
-        )
+        await save_release(self.db, current_version, current_image, 'test', model=RoverFirmwareRelease, max_bytes=1024)
+        self.assertTrue(await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher))
+        rows = await list_releases(self.db, RoverFirmwareRelease)
+        self.assertEqual(rows[0]['version'], current_version)
+        self.assertEqual(await read_release(self.db, current_version, RoverFirmwareRelease), current_image)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(list(self.firmware_dir.iterdir()), [])
 
-        self.assertFalse(sync_latest_rover_firmware_release(self.settings, self.fetcher))
-        metadata = json.loads((self.firmware_dir / "latest.json").read_text(encoding="utf-8"))
-        self.assertEqual(metadata["version"], current_version)
-        self.assertEqual((current_dir / "firmware.bin").read_bytes(), current_image)
-        self.assertFalse((self.firmware_dir / "releases" / self.tag).exists())
-
-    def test_rejects_invalid_release_urls_and_tags(self):
+    async def test_rejects_invalid_release_urls_and_tags(self):
         for url in (
             "http://github.com/example/rover/releases",
             "https://github.com.evil/example/rover/releases",
@@ -140,16 +137,16 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
         ):
             with self.subTest(url=url), self.assertRaises(FirmwareReleaseSyncError):
                 settings = self.settings.model_copy(update={"rover_firmware_releases_url": url})
-                sync_latest_rover_firmware_release(settings, self.fetcher)
+                await sync_latest_rover_firmware_release(settings, self.db, self.fetcher)
 
         for tag in ("latest", "v1.2", "v01.2.3"):
             with self.subTest(tag=tag):
                 self.release["tag_name"] = tag
                 with self.assertRaises(FirmwareReleaseSyncError):
-                    sync_latest_rover_firmware_release(self.settings, self.fetcher)
+                    await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher)
                 self.release["tag_name"] = self.tag
 
-    def test_handles_missing_draft_prerelease_and_invalid_json_responses(self):
+    async def test_handles_missing_draft_prerelease_and_invalid_json_responses(self):
         api_url = "https://api.github.com/repos/example/rover/releases/latest"
 
         def missing(_url, _accept, _max_bytes):
@@ -157,19 +154,19 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
             error.close()
             raise error
 
-        self.assertFalse(sync_latest_rover_firmware_release(self.settings, missing))
+        self.assertFalse(await sync_latest_rover_firmware_release(self.settings, self.db, missing))
         for field in ("draft", "prerelease"):
             release = deepcopy(self.release)
             release[field] = True
-            self.assertFalse(sync_latest_rover_firmware_release(self.settings, self.fetcher_for(release, self.assets)))
+            self.assertFalse(await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher_for(release, self.assets)))
 
         def invalid_json(url, _accept, _max_bytes):
             return b"{" if url == api_url else self.assets[url.rsplit("/", 1)[-1]]
 
         with self.assertRaises(FirmwareReleaseSyncError):
-            sync_latest_rover_firmware_release(self.settings, invalid_json)
+            await sync_latest_rover_firmware_release(self.settings, self.db, invalid_json)
 
-    def test_rejects_invalid_assets_manifests_and_firmware_images(self):
+    async def test_rejects_invalid_assets_manifests_and_firmware_images(self):
         def set_manifest(release, assets, **updates):
             manifest = json.loads(assets["manifest.json"])
             manifest.update(updates)
@@ -219,30 +216,31 @@ class RoverFirmwareReleaseSyncTests(unittest.TestCase):
 
         for label, release, assets in scenarios:
             with self.subTest(case=label), self.assertRaises(FirmwareReleaseSyncError):
-                sync_latest_rover_firmware_release(self.settings, self.fetcher_for(release, assets))
+                await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher_for(release, assets))
 
-    def test_rejects_same_version_with_different_digest_and_rolls_back_write_failure(self):
-        current_digest = "0" * 64
-        (self.firmware_dir / "latest.json").write_text(json.dumps({
-            "version": self.tag,
-            "files": {"firmware.bin": {"sha256": current_digest}},
-        }), encoding="utf-8")
-        with self.assertRaises(FirmwareReleaseSyncError):
-            sync_latest_rover_firmware_release(self.settings, self.fetcher)
-        (self.firmware_dir / "latest.json").unlink()
+    async def test_rejects_same_version_with_different_digest_and_rolls_back_db_failure(self):
+        await save_release(self.db, self.tag, b'\xe9' + bytes(33), 'test', model=RoverFirmwareRelease, max_bytes=1024)
+        with self.assertRaises(HTTPException) as conflict:
+            await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher)
+        self.assertEqual(conflict.exception.status_code, 409)
+        self.assertEqual(await read_release(self.db, self.tag, RoverFirmwareRelease), b'\xe9' + bytes(33))
+        fresh = SqlDatabase()
+        self.addCleanup(fresh.engine.dispose)
+        with patch('sqlalchemy.orm.Session.commit', side_effect=RuntimeError('DB unavailable')):
+            with self.assertRaises(RuntimeError):
+                await sync_latest_rover_firmware_release(self.settings, fresh, self.fetcher)
+        self.assertEqual(await list_releases(fresh, RoverFirmwareRelease), [])
+        self.assertEqual(list(self.firmware_dir.iterdir()), [])
 
-        original_atomic_write = firmware_sync._atomic_write
-
-        def fail_metadata_write(path, content):
-            if Path(path).name == "latest.json":
-                raise OSError("disk full")
-            original_atomic_write(path, content)
-
-        with patch.object(firmware_sync, "_atomic_write", side_effect=fail_metadata_write):
-            with self.assertRaises(OSError):
-                sync_latest_rover_firmware_release(self.settings, self.fetcher)
-        self.assertFalse((self.firmware_dir / "releases" / self.tag / "firmware.bin").exists())
-        self.assertFalse((self.firmware_dir / "latest.json").exists())
+    async def test_sync_loop_retries_errors_and_propagates_cancellation(self):
+        for error in (None, RuntimeError('offline'), asyncio.CancelledError()):
+            with patch.object(firmware_sync, 'sync_latest_rover_firmware_release', side_effect=error) as worker, \
+                 patch.object(firmware_sync.asyncio, 'sleep', side_effect=asyncio.CancelledError()) as sleep:
+                with self.assertRaises(asyncio.CancelledError):
+                    await firmware_sync.rover_firmware_release_sync_loop(self.settings, self.db)
+                worker.assert_awaited_once_with(self.settings, self.db)
+                if isinstance(error, asyncio.CancelledError): sleep.assert_not_awaited()
+                else: sleep.assert_awaited_once_with(self.settings.rover_firmware_sync_interval_seconds)
 
 
 if __name__ == "__main__":

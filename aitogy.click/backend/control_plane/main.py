@@ -477,10 +477,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await ensure_bootstrap_user(session, settings)
         from .base_firmware_store import import_legacy_release
         await import_legacy_release(settings, database)
+        from .rover_firmware_store import import_legacy_rover_releases
+        await import_legacy_rover_releases(settings, database)
         await mqtt_control.start()
         firmware_sync_task = None
         if settings.rover_firmware_releases_url.strip():
-            firmware_sync_task = asyncio.create_task(rover_firmware_release_sync_loop(settings))
+            firmware_sync_task = asyncio.create_task(rover_firmware_release_sync_loop(settings, database))
         else:
             logger.info("Rover firmware GitHub sync is disabled: ROVER_FIRMWARE_RELEASES_URL is empty")
         base_firmware_sync_task = None

@@ -67,6 +67,28 @@ class ProvisionPostgresTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing.exception.status_code, 404)
         self.assertFalse(await save_release(database, version, image, 'GitHub', importing=True))
 
+    async def test_rover_firmware_round_trip_and_migration_in_postgres(self):
+        import tempfile
+        from backend.control_plane.base_firmware_store import save_release, read_release, delete_release, list_releases
+        from backend.control_plane.rover_firmware_store import import_legacy_rover_releases
+        from backend.control_plane.entities import RoverFirmwareRelease
+        version = 'db-' + uuid.uuid4().hex[:24]
+        image = b'\xe9' + bytes(127)
+        database = self.app.state.database
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / 'releases' / version / 'firmware.bin'
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(image)
+            settings = self.settings.model_copy(update={'rover_firmware_dir': directory})
+            self.assertEqual(await import_legacy_rover_releases(settings, database), 1)
+            self.assertFalse(binary.exists())
+        self.assertEqual(await read_release(database, version, RoverFirmwareRelease), image)
+        await delete_release(database, version, RoverFirmwareRelease)
+        with self.assertRaises(HTTPException): await read_release(database, version, RoverFirmwareRelease)
+        self.assertFalse(await save_release(database, version, image, 'GitHub', importing=True,
+                                           model=RoverFirmwareRelease, max_bytes=1024))
+        self.assertNotIn(version, [row['version'] for row in await list_releases(database, RoverFirmwareRelease)])
+
     async def command_rows(self):
         async with self.app.state.database.sessions() as session:
             return list((await session.scalars(select(Command).where(Command.device_id == self.device_id))).all())

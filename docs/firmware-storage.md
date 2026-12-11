@@ -1,30 +1,54 @@
 # Firmware storage
 
-Base 4G application releases are stored in PostgreSQL table `base_firmware_releases`.
-Each version has its own BYTEA payload, SHA-256, size and upload metadata. New
-versions never overwrite existing versions. Downloads read the BIN from the DB;
-list queries omit the binary column. Include this table in database backups.
+Base 4G and Rover application releases are stored in PostgreSQL tables
+`base_firmware_releases` and `rover_firmware_releases`. Each version has a BYTEA
+payload, SHA-256, size and upload metadata. New versions never overwrite existing
+versions. Include both tables in database backups. List queries omit binary data;
+version-specific downloads read the BIN directly from the database.
 
-On startup, Connect imports the existing Base `latest.json` and `firmware.bin`
-from `AITOGY_FIRMWARE_DIR` once. It verifies the old checksum and leaves the old
-files untouched for rollback. Versions overwritten before this migration cannot
-be recovered from that directory. Bootloader and partition assets used for USB
-provisioning retain their existing compatibility download paths.
+Manual uploads and GitHub imports write application BINs directly to the DB.
+`BASE_FIRMWARE_RELEASES_URL` and `ROVER_FIRMWARE_RELEASES_URL` select their sources.
+GitHub Rover imports still require a valid manifest with matching size and SHA-256.
+Rover OTA pins the DB BIN in memory and sends its ordered MQTT chunks without a
+temporary firmware file; command signing and image validation remain unchanged.
 
-New manual uploads and GitHub imports write Base application BINs directly to the
-database. `BASE_FIRMWARE_RELEASES_URL` still controls the GitHub source. The admin
-release list exposes every stored Base version, with version-specific downloads.
+## Existing archives
 
-Both Base and Rover release lists support confirmed admin deletion. Base deletion
-removes the BIN payload and retains only a tombstone; Rover deletion removes its
-versioned BIN file and leaves a tombstone in that release directory. GitHub sync
-skips deleted versions. A deleted version cannot be reused: publish a new version.
-The latest remaining version becomes the default; an empty archive has no update.
-Rover keeps its existing file storage and OTA transport. Active Rover transfers
-in the current server process block deletion of the image being sent.
+At startup, Connect imports the old Base `latest.json` and `firmware.bin` from
+`AITOGY_FIRMWARE_DIR`. These Base files remain available for rollback. Versions
+previously overwritten in that directory cannot be recovered from it. Bootloader
+and partition assets used by USB provisioning retain their compatibility paths.
 
-Schema expansion is available through Alembic revision
-`0008_base_firmware_releases`, `002_schema.sql`, or the existing automatic schema
-creation setting. Roll back application code before removing the new table.
-Keep a DB backup/export of newly uploaded BINs before a schema downgrade: old
-application versions cannot read releases stored only in the new table.
+Rover startup scans every version under `AITOGY_ROVER_FIRMWARE_DIR/releases`,
+imports its BIN, commits the DB transaction, reads the stored bytes back and checks
+SHA-256 before removing that source BIN. The latest version's old checksum and
+size are also checked when available. Old `.deleted` markers become DB tombstones.
+Empty version directories and the obsolete latest metadata are then removed.
+New uploads, downloads, OTA and GitHub sync never use this directory as a fallback.
+
+An interrupted import resumes safely: already committed versions are not rewritten,
+and a BIN that failed DB storage or verification stays on disk for a retry. Invalid
+metadata/checksums stop import instead of discarding the source. Unknown directories
+and symlinks are not followed. Deploy with old backend workers stopped so the old
+file-based writer cannot race migration.
+
+## Deletion and rollback
+
+Both lists support confirmed administrator deletion. Deletion removes the DB BIN
+payload and retains a small tombstone so sync or a stale archive cannot resurrect
+that version. Publish a new version rather than reusing a deleted one. The highest
+remaining semantic version is the default (upload order for non-semantic labels).
+An empty archive has no update. Current-process Rover transfers block deletion of
+the version being sent; a transfer already holding BIN bytes remains independent
+of later archive changes in another worker.
+
+Schema expansion is available through Alembic revisions
+`0008_base_firmware_releases` and `0009_rover_firmware_releases`, `002_schema.sql`,
+or the existing automatic schema creation setting.
+
+Before rolling back to file-based backend code, export each active Rover DB BIN to
+`releases/<version>/firmware.bin`, verify its SHA-256, and recreate `latest.json`
+from the chosen version's metadata. Export the latest Base BIN and metadata too if
+it was uploaded after the Base migration. Stop the backend during export and keep
+a DB backup. Only remove the new tables after rollback and export are verified;
+a schema downgrade drops their stored binaries and deletion markers.

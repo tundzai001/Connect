@@ -45,8 +45,11 @@ class FirmwareHttpDownloadTests(unittest.IsolatedAsyncioTestCase):
                                 rover_firmware_dir=directory + '/rover')
             user = SimpleNamespace(username='admin', role='admin')
             app = FastAPI()
+            from test_base_firmware_database import SqlDatabase
+            database = SqlDatabase()
+            self.addCleanup(database.engine.dispose)
             for builder in (build_firmware_router, build_rover_firmware_router):
-                app.include_router(builder(settings, lambda: user, lambda _: None))
+                app.include_router(builder(settings, lambda: user, lambda _: None, database=database))
             for target, upload_path, latest_path, field in (
                 ('base', '/api/admin/firmware/upload', '/api/firmware/latest', 'files'),
                 ('rover', '/api/admin/rover/firmware/upload', '/api/rover/firmware/latest', 'firmware'),
