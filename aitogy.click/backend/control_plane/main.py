@@ -58,6 +58,7 @@ from .entities import (
 from .firmware_routes import build_firmware_router
 from .rover_firmware_routes import build_rover_firmware_router
 from .rover_firmware_sync import rover_firmware_release_sync_loop
+from .base_firmware_sync import base_firmware_release_sync_loop
 from .mqtt_control import MqttControl
 from .page_routes import _register_health_routes, _register_page_routes
 from .registry import AgentRegistry
@@ -480,13 +481,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             firmware_sync_task = asyncio.create_task(rover_firmware_release_sync_loop(settings))
         else:
             logger.info("Rover firmware GitHub sync is disabled: ROVER_FIRMWARE_RELEASES_URL is empty")
+        base_firmware_sync_task = None
+        if settings.base_firmware_releases_url.strip():
+            base_firmware_sync_task = asyncio.create_task(base_firmware_release_sync_loop(settings))
         try:
             yield
         finally:
             try:
-                if firmware_sync_task is not None:
-                    firmware_sync_task.cancel()
-                    await firmware_sync_task
+                tasks = [task for task in (firmware_sync_task, base_firmware_sync_task) if task is not None]
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
             finally:
                 try:
                     await mqtt_control.stop()
