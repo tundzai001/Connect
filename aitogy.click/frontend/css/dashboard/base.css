@@ -222,8 +222,8 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .device-type-tabs { display: inline-flex; width: fit-content; gap: 4px; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
 .device-type-tab { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); font: 500 12px/1 var(--sans); cursor: pointer; transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
 .device-type-tab:hover { color: var(--dash-ink); }
-.device-type-tab.is-active { background: var(--dash-teal); color: #06231f; box-shadow: 0 2px 8px rgba(45, 212, 191, .18); }
-.device-type-tab:focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 2px; }
+.device-type-tab.is-active { background: var(--dash-action); color: var(--dash-on-action); box-shadow: 0 2px 8px rgba(37, 99, 235, .18); }
+.device-type-tab:focus-visible { outline: 2px solid var(--dash-action); outline-offset: 2px; }
 
 .device-filters { display: flex; align-items: center; gap: 10px; }
 .search-box {

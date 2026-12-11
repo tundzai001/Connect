@@ -73,7 +73,7 @@ function Header() {
 
 function Heading({kicker, title, description, actions = []}) {
     return h('div', {className: 'page-heading'},
-        h('div', null, h('p', {className: 'page-kicker'}, kicker), h('h1', null, title), h('p', {className: 'page-description'}, description)),
+        h('div', null, h('p', {className: 'page-kicker'}, kicker), h('h1', null, title), description && h('p', {className: 'page-description'}, description)),
         h('div', {className: 'page-actions'}, ...actions),
     );
 }
@@ -272,7 +272,6 @@ function DevicesPage({hidden = false}) {
     return h('section', {className: `dashboard-view devices-page${hidden ? '' : ' is-active'}`, 'data-view-panel': 'devices', hidden},
         h(Heading, {
             kicker: 'Quản lý & Điều khiển', title: 'Thiết bị',
-            description: 'Chọn nhóm thiết bị để xem base cố định hoặc Rover Monitoring trên cùng trang.',
             actions: [
                 h('span', {className: 'sync-label', id: 'lastUpdated'}, 'Chưa đồng bộ'),
                 h('button', {className: 'refresh-button', id: 'refreshButton', type: 'button'}, icon('arrow-clockwise'), 'Làm mới'),
