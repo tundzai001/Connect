@@ -8,7 +8,7 @@
 .management-nav { display: grid; gap: 5px; }
 .management-nav-item { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 9px 12px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); text-decoration: none; }
 .management-nav-item:hover { border-color: var(--dash-line); color: var(--dash-ink); }
-.management-nav-item.is-active { border-color: rgba(94, 234, 212, .45); background: rgba(94, 234, 212, .12); color: var(--dash-teal); }
+.management-nav-item.is-active { border-color: var(--dash-action); background: var(--dash-action); color: var(--dash-on-action); }
 .management-nav-item i { width: 17px; text-align: center; font-size: 15px; }
 .management-body { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .management-content { width: min(1500px, calc(100% - clamp(30px, 7vw, 112px))); margin: 0 auto; padding: clamp(28px, 4vw, 56px) 0 80px; }
@@ -28,7 +28,7 @@
 .management-content .cluster-item { min-height: 142px; padding: 16px; border: 1px solid var(--dash-line); border-radius: 10px; background: rgba(6, 16, 16, .42); }
 .management-tabs .nav-button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 7px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); }
 .management-tabs .nav-button:hover { color: var(--dash-ink); }
-.management-tabs .nav-button.is-active { background: rgba(94, 234, 212, .13); color: var(--dash-teal); }
+.management-tabs .nav-button.is-active { background: var(--dash-action); color: var(--dash-on-action); }
 .dashboard-view { display: grid; gap: 20px; }
 .dashboard-view[hidden] { display: none; }
 .admin-grid { display: grid; grid-template-columns: minmax(320px, .8fr) minmax(420px, 1.2fr); gap: 18px; align-items: start; }
@@ -111,8 +111,8 @@
 .firmware-tabs { display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: 100%; padding: 4px; border: 1px solid var(--dash-line-strong); border-radius: 11px; background: var(--dash-surface); }
 .firmware-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: transparent; color: var(--dash-muted); cursor: pointer; font: 500 12px/1 var(--mono); transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease; }
 .firmware-tab:hover { color: var(--dash-ink); }
-.firmware-tab.is-active { background: var(--dash-teal); color: var(--dash-bg); box-shadow: 0 2px 8px rgba(45, 212, 191, .18); }
-.firmware-tab:focus-visible { outline: 2px solid var(--dash-teal); outline-offset: 2px; }
+.firmware-tab.is-active { background: var(--dash-action); color: var(--dash-on-action); box-shadow: 0 2px 8px rgba(37, 99, 235, .18); }
+.firmware-tab:focus-visible { outline: 2px solid var(--dash-action); outline-offset: 2px; }
 .firmware-tab-panel { display: grid; gap: 18px; }
 .firmware-tab-panel[hidden] { display: none; }
 .firmware-upload-form { align-items: end; }
@@ -192,12 +192,12 @@ html[data-theme="light"] .management-sidebar {
 }
 html[data-theme="light"] .management-nav-item:hover {
     border-color: var(--dash-line);
-    background: rgba(15, 118, 110, .04);
+    background: rgba(37, 99, 235, .04);
 }
 html[data-theme="light"] .management-nav-item.is-active {
-    border-color: rgba(15, 118, 110, .35);
-    background: rgba(15, 118, 110, .08);
-    color: var(--dash-teal);
+    border-color: var(--dash-action);
+    background: var(--dash-action);
+    color: var(--dash-on-action);
 }
 html[data-theme="light"] .project-item {
     background: #ffffff;

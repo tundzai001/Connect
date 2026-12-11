@@ -1,5 +1,5 @@
 .mobile-base-page { --base-on-accent: #fff; display: grid; gap: 22px; }
-html[data-theme="dark"] .mobile-base-page { --base-on-accent: #06201d; }
+html[data-theme="dark"] .mobile-base-page { --base-on-accent: var(--dash-on-action); }
 .base-card .primary-button { color: var(--base-on-accent); }
 .base-profile, .base-tag { display: inline-flex; align-items: center; gap: 8px; width: max-content; padding: 7px 11px; border: 1px solid var(--dash-line); border-radius: 8px; color: var(--dash-teal); background: var(--dash-surface-raised); font: 500 11px/1.5 var(--mono); }
 .base-notice { margin: 0; padding: 12px 16px; border: 1px solid var(--dash-line); border-radius: 10px; color: var(--dash-muted); font-size: 13px; }

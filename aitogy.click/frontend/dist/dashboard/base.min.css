@@ -1,6 +1,10 @@
 /* Aitogy Connect - Dashboard Base Stylesheet (Light & Dark Unified) */
 
 body.dashboard-page {
+    --dash-action: #2563eb;
+    --dash-action-hover: #1d4ed8;
+    --dash-on-action: #ffffff;
+    --dash-action-ink: #2563eb;
     --sans: "Plus Jakarta Sans", "Fira Sans", system-ui, sans-serif;
     --mono: "DM Mono", "Fira Code", Consolas, monospace;
     min-width: 320px;
@@ -33,7 +37,7 @@ body.dashboard-page {
     animation: dashboard-spin .8s linear infinite;
 }
 html[data-theme="light"] #auth-loading {
-    background: radial-gradient(circle at 72% 24%, rgba(15, 118, 110, .08), transparent 30rem), #f4f8f7;
+    background: radial-gradient(circle at 72% 24%, rgba(37, 99, 235, .08), transparent 30rem), #f4f8f7;
     color: #0f2a2e;
 }
 html[data-theme="light"] #auth-loading::before {
@@ -70,6 +74,7 @@ html[data-theme="light"] body.dashboard-page,
 
 /* Dark Theme Variables */
 html[data-theme="dark"] body.dashboard-page {
+    --dash-action-ink: #93c5fd;
     --dash-bg: #071a1c;
     --dash-surface: #0d1b20;
     --dash-surface-raised: #14272d;
@@ -141,23 +146,23 @@ html[data-theme="light"] .dashboard-nav {
 }
 .nav-button:hover { color: var(--dash-ink); }
 .dashboard-nav .nav-button:hover:not(.is-active) {
-    background: rgba(94, 224, 194, .08);
+    background: rgba(37, 99, 235, .08);
     color: var(--dash-ink);
 }
 html[data-theme="light"] .dashboard-nav .nav-button:hover:not(.is-active) {
-    background: rgba(15, 118, 110, .08);
+    background: rgba(37, 99, 235, .08);
     color: var(--dash-ink);
 }
 .dashboard-nav .nav-button.is-active,
 .nav-button.is-active {
-    background: var(--dash-teal); color: #05221f;
-    box-shadow: 0 4px 14px rgba(94, 224, 194, .25);
+    background: var(--dash-action); color: var(--dash-on-action);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, .25);
 }
 html[data-theme="light"] .dashboard-nav .nav-button.is-active,
 html[data-theme="light"] .nav-button.is-active {
-    background: var(--dash-teal);
-    color: #ffffff;
-    box-shadow: 0 4px 14px rgba(15, 118, 110, .25);
+    background: var(--dash-action);
+    color: var(--dash-on-action);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, .25);
 }
 
 .header-tools, .account-controls, .header-health { display: flex; align-items: center; }
@@ -188,7 +193,7 @@ html[data-theme="light"] .header-health {
 }
 html[data-theme="light"] .avatar-button {
     border-color: rgba(15, 118, 110, .35);
-    background: rgba(15, 118, 110, .08);
+    background: rgba(37, 99, 235, .08);
 }
 .logout-button {
     min-height: 38px; padding: 8px 6px;
@@ -345,7 +350,7 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .tags-input:focus { border-color: var(--dash-teal); box-shadow: 0 0 0 3px rgba(94, 234, 212, .1); }
 .feature-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 22px; }
 .feature-actions button { min-height: 40px; padding: 8px 13px; border-radius: 8px; cursor: pointer; font: 500 12px/1 var(--mono); }
-.feature-actions .primary-button { border: 0; background: var(--dash-teal); color: #06201d; }
+.feature-actions .primary-button { border: 0; background: var(--dash-action); color: var(--dash-on-action); }
 .feature-actions .secondary-button { border: 1px solid var(--dash-line-strong); background: transparent; color: var(--dash-muted); }
 .compact-button { min-height: 40px; padding: 9px 13px; }
 
@@ -386,11 +391,11 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .badge-pill {
     padding: 4px 10px; border-radius: 999px;
     border: 1px solid var(--dash-line-strong);
-    background: rgba(94, 224, 194, .08); color: var(--dash-teal);
+    background: rgba(37, 99, 235, .08); color: var(--dash-teal);
     font: 500 11px/1 var(--mono);
 }
 html[data-theme="light"] .badge-pill {
-    background: rgba(15, 118, 110, .08);
+    background: rgba(37, 99, 235, .08);
 }
 
 .resource-meter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -425,7 +430,7 @@ html[data-theme="light"] .badge-pill {
     display: grid; place-items: center; width: 36px; height: 36px;
     border-radius: 9px; flex-shrink: 0;
     border: 1px solid var(--dash-line-strong);
-    background: rgba(94, 224, 194, .08); color: var(--dash-teal);
+    background: rgba(37, 99, 235, .08); color: var(--dash-teal);
     font-size: 16px;
 }
 .transport-info { display: grid; gap: 3px; flex: 1; min-width: 0; }
@@ -487,4 +492,31 @@ html[data-theme="light"] .badge-pill {
     .account-email { display: none; }
     .logout-button { font-size: 10px; }
     .page-heading h1 { font-size: 36px; }
+}
+
+/* Shared action colors across dashboard pages and dialogs. */
+.dashboard-page .primary-button {
+    border-color: var(--dash-action);
+    background: var(--dash-action);
+    color: var(--dash-on-action);
+}
+.dashboard-page .primary-button:hover {
+    border-color: var(--dash-action-hover);
+    background: var(--dash-action-hover);
+}
+.dashboard-page .secondary-button:hover,
+.dashboard-page .icon-button:hover {
+    border-color: var(--dash-action);
+    color: var(--dash-action);
+}
+.dashboard-page button:focus-visible,
+.dashboard-page .nav-button:focus-visible {
+    outline: 2px solid var(--dash-action);
+    outline-offset: 3px;
+}
+
+.dashboard-page .secondary-button,
+.dashboard-page .refresh-button {
+    border-color: color-mix(in srgb, var(--dash-action) 40%, transparent);
+    color: var(--dash-action-ink);
 }

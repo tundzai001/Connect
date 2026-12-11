@@ -50,9 +50,9 @@
     gap: 8px;
     min-height: 40px;
     padding: 9px 18px;
-    border: 1px solid #2563eb;
+    border: 1px solid var(--dash-action);
     border-radius: 8px;
-    background: #2563eb;
+    background: var(--dash-action);
     color: #ffffff;
     font-size: 13.5px;
     font-weight: 600;
@@ -63,8 +63,8 @@
     transition: background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
 }
 .user-admin-add-btn:hover {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
+    background: var(--dash-action-hover);
+    border-color: var(--dash-action-hover);
     transform: translateY(-1px);
     box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
 }
@@ -335,7 +335,7 @@ select.role-pill-viewer {
 }
 .user-action-btn.edit-btn:hover {
     color: #ffffff;
-    background: #1d4ed8;
+    background: var(--dash-action-hover);
 }
 .user-action-btn.delete-btn:hover {
     color: #ffffff;
