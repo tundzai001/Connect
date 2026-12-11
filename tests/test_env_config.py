@@ -18,6 +18,20 @@ class EnvironmentConfigTests(unittest.TestCase):
             path.write_text('AGENT_VERSION=" 1.2.3 "\n')
             self.assertEqual(Settings(_env_file=path).expected_agent_version, "1.2.3")
 
+    def test_rover_firmware_release_source_is_loaded_from_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".env"
+            path.write_text(
+                "ROVER_FIRMWARE_RELEASES_URL=https://github.com/example/rover/releases\n"
+                "ROVER_FIRMWARE_SYNC_INTERVAL_SECONDS=600\n"
+            )
+            settings = Settings(_env_file=path)
+            self.assertEqual(
+                settings.rover_firmware_releases_url,
+                "https://github.com/example/rover/releases",
+            )
+            self.assertEqual(settings.rover_firmware_sync_interval_seconds, 600)
+
     def test_empty_agent_version_is_rejected(self):
         with self.assertRaises(ValidationError):
             Settings(_env_file=None, AGENT_VERSION="   ")

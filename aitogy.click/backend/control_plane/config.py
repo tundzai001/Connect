@@ -51,6 +51,10 @@ class Settings(BaseSettings):
         default="aitogy.click/data/rover-firmware", validation_alias="AITOGY_ROVER_FIRMWARE_DIR"
     )
     rover_firmware_max_bytes: int = Field(default=0x140000, ge=1, le=0x400000)
+    rover_firmware_releases_url: str = Field(default="", validation_alias="ROVER_FIRMWARE_RELEASES_URL")
+    rover_firmware_sync_interval_seconds: int = Field(
+        default=300, ge=60, le=86400, validation_alias="ROVER_FIRMWARE_SYNC_INTERVAL_SECONDS"
+    )
 
     stun_urls: str = "stun:aitogy.asia:3478"
     turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"

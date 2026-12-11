@@ -1,6 +1,7 @@
 """FastAPI control plane orchestrator for agent and browser connections."""
 
 from contextlib import asynccontextmanager
+import asyncio
 from datetime import timedelta
 from functools import partial
 import hmac
@@ -56,6 +57,7 @@ from .entities import (
 )
 from .firmware_routes import build_firmware_router
 from .rover_firmware_routes import build_rover_firmware_router
+from .rover_firmware_sync import rover_firmware_release_sync_loop
 from .mqtt_control import MqttControl
 from .page_routes import _register_health_routes, _register_page_routes
 from .registry import AgentRegistry
@@ -473,9 +475,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with database.sessions() as session:
             await ensure_bootstrap_user(session, settings)
         await mqtt_control.start()
+        firmware_sync_task = None
+        if settings.rover_firmware_releases_url.strip():
+            firmware_sync_task = asyncio.create_task(rover_firmware_release_sync_loop(settings))
+        else:
+            logger.info("Rover firmware GitHub sync is disabled: ROVER_FIRMWARE_RELEASES_URL is empty")
         try:
             yield
         finally:
+            if firmware_sync_task is not None:
+                firmware_sync_task.cancel()
+                try:
+                    await firmware_sync_task
+                except asyncio.CancelledError:
+                    pass
             await mqtt_control.stop()
             await database.close()
 
