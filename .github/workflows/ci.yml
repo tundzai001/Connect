@@ -69,11 +69,28 @@ jobs:
         run: |
           python3 -c "
           import urllib.request, json, os, base64
+          from pathlib import Path
           token = os.environ.get('SONAR_TOKEN', '')
           if not token:
               print('No SONAR_TOKEN')
               exit(0)
           auth = 'Basic ' + base64.b64encode((token + ':').encode()).decode()
+          try:
+              report_task = Path('.scannerwork/report-task.txt')
+              properties = dict(line.split('=', 1) for line in report_task.read_text().splitlines() if '=' in line)
+              task_id = properties.get('ceTaskId')
+              if task_id:
+                  server_url = properties.get('serverUrl', 'https://sonarcloud.io').rstrip('/')
+                  task_url = f'{server_url}/api/ce/task?id={task_id}'
+                  req = urllib.request.Request(task_url, headers={'Authorization': auth})
+                  with urllib.request.urlopen(req) as r:
+                      task = json.loads(r.read().decode()).get('task', {})
+                      details = {key: task.get(key) for key in ('id', 'status', 'errorMessage', 'errorStacktrace') if task.get(key)}
+                      print('CE TASK DETAILS:\n', json.dumps(details, indent=2))
+              else:
+                  print('No ceTaskId in Sonar report-task.txt')
+          except Exception as e:
+              print('ERR CE task:', e)
           try:
               req = urllib.request.Request('https://sonarcloud.io/api/qualitygates/project_status?projectKey=tundzai001_Connect', headers={'Authorization': auth})
               with urllib.request.urlopen(req) as r:
