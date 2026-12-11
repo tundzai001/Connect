@@ -483,14 +483,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
-            if firmware_sync_task is not None:
-                firmware_sync_task.cancel()
-                try:
+            try:
+                if firmware_sync_task is not None:
+                    firmware_sync_task.cancel()
                     await firmware_sync_task
-                except asyncio.CancelledError:
-                    pass
-            await mqtt_control.stop()
-            await database.close()
+            finally:
+                try:
+                    await mqtt_control.stop()
+                finally:
+                    await database.close()
 
     app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
     app.add_middleware(

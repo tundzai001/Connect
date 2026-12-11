@@ -320,9 +320,9 @@ export function bindManagement(refresh) {
             button.disabled = false;
         }
     });
-    $('#refreshFirmwarePage')?.addEventListener('click', loadFirmwarePage);
+    $('#refreshFirmwarePage')?.addEventListener('click', () => { void loadFirmwarePage(); });
     document.querySelectorAll('[data-firmware-tab]').forEach((tab) => {
-        tab.addEventListener('click', () => selectFirmwareTab(tab.dataset.firmwareTab, true));
+        tab.addEventListener('click', () => { void selectFirmwareTab(tab.dataset.firmwareTab, true); });
         tab.addEventListener('keydown', (event) => {
             const tabs = [...document.querySelectorAll('[data-firmware-tab]')];
             const current = tabs.indexOf(tab);
@@ -332,7 +332,7 @@ export function bindManagement(refresh) {
             if (next < 0) return;
             event.preventDefault();
             tabs[next].focus();
-            selectFirmwareTab(tabs[next].dataset.firmwareTab, true);
+            void selectFirmwareTab(tabs[next].dataset.firmwareTab, true);
         });
     });
     $('#roverFirmwareForm')?.addEventListener('submit', async (event) => {

@@ -15,6 +15,10 @@ EventHandler = Callable[[str, dict], Awaitable[None]]
 StateHandler = Callable[[bool], Awaitable[None]]
 
 
+def _safe_log_value(value: object) -> str:
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
+
 class MqttControl:
     """MQTT is the primary low-bandwidth control and telemetry transport."""
 
@@ -77,9 +81,10 @@ class MqttControl:
             return False
         try:
             transfer = bytes.fromhex(transfer_id)
-            with open(firmware_path, "rb") as firmware:
+            firmware = await asyncio.to_thread(open, firmware_path, "rb")
+            try:
                 for index in range(chunk_count):
-                    data = firmware.read(chunk_size)
+                    data = await asyncio.to_thread(firmware.read, chunk_size)
                     if not data:
                         return False
                     packet = struct.pack(">4s8sHHH", b"ROTA", transfer, index, chunk_count, len(data)) + data
@@ -91,9 +96,15 @@ class MqttControl:
                     await asyncio.to_thread(info.wait_for_publish, 20)
                     if not info.is_published():
                         return False
-                return not firmware.read(1)
+                return not await asyncio.to_thread(firmware.read, 1)
+            finally:
+                await asyncio.to_thread(firmware.close)
         except (OSError, ValueError, RuntimeError) as error:
-            logger.warning("Rover firmware MQTT transfer failed for %s: %s", device_id, error)
+            logger.warning(
+                "Rover firmware MQTT transfer failed for %s: %s",
+                _safe_log_value(device_id),
+                _safe_log_value(error),
+            )
             return False
 
     async def _publish(self, suffix: str, payload: dict) -> bool:

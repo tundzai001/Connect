@@ -85,6 +85,10 @@ def _version_key(value: str | None) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups()) if match else None
 
 
+def _safe_log_value(value: object) -> str:
+    return str(value).replace("\r", "\\r").replace("\n", "\\n")
+
+
 def _asset_url(asset: dict, repository: str, tag: str, name: str) -> str:
     url = str(asset.get("browser_download_url") or "")
     parsed = urlsplit(url)
@@ -125,7 +129,11 @@ def _import_verified_release(settings: Settings, release: dict, version: str, co
     current_version = str(latest.get("version") or "")
     current_key = _version_key(current_version)
     if current_key and release_key and release_key < current_key:
-        logger.info("Skipping older GitHub Rover firmware %s; server already has %s", version, current_version)
+        logger.info(
+            "Skipping older GitHub Rover firmware %s; server already has %s",
+            _safe_log_value(version),
+            _safe_log_value(current_version),
+        )
         return False
 
     current_info = (latest.get("files") or {}).get(ROVER_FIRMWARE_BIN) or {}
@@ -175,7 +183,7 @@ def _import_verified_release(settings: Settings, release: dict, version: str, co
                 pass
         raise
 
-    logger.info("Imported Rover firmware %s from GitHub Release", storage_version)
+    logger.info("Imported Rover firmware %s from GitHub Release", _safe_log_value(storage_version))
     return True
 
 
