@@ -1,24 +1,23 @@
-# Transport infrastructure
+# Hạ tầng truyền dữ liệu
 
-Deploy this folder on `aitogy.asia` with Docker Compose:
+Triển khai thư mục này lên `aitogy.asia` bằng Docker Compose:
 
-- `turn/`: coturn STUN/TURN relay.
-- `docker-compose.yml`: starts coturn independently from the web server.
+- `turn/`: bộ chuyển tiếp STUN/TURN coturn.
+- `docker-compose.yml`: khởi chạy coturn độc lập với máy chủ web.
 
-The shell tunnel fallback is the authenticated WSS path on `connect.aitogy.com`;
-this host does not need a second relay application.
+Đường hầm shell dự phòng là kết nối WSS đã xác thực trên `connect.aitogy.com`;
+máy này không cần thêm ứng dụng chuyển tiếp thứ hai.
 
-MQTT is already provisioned at `aitogy.asia:1883`; this repository only
-consumes it through the credentials in the control-plane `.env`.
+MQTT đã được thiết lập tại `aitogy.asia:1883`; kho mã này chỉ sử dụng MQTT thông
+qua thông tin xác thực trong `.env` của hệ thống điều khiển.
 
-The sibling `../agent` folder contains the Linux agent source and installer;
-it is not a service that runs inside this Docker Compose project. The control
-plane runs on `connect.aitogy.com` and connects to this server through MQTT.
-Agents also connect to the broker directly; WebSocket fallback and browser
-signaling stay on the HTTPS control-plane host.
+Thư mục bên cạnh `../agent` chứa mã nguồn và trình cài đặt agent Linux; đây không
+phải dịch vụ chạy trong dự án Docker Compose này. Hệ thống điều khiển chạy trên
+`connect.aitogy.com` và kết nối tới máy chủ này qua MQTT. Agent cũng kết nối trực
+tiếp tới broker; WebSocket dự phòng và tín hiệu trình duyệt vẫn đi qua máy chủ
+HTTPS của hệ thống điều khiển.
 
-Replace every `REPLACE_*` value and install real TLS certificates before
-exposing either listener.
+Thay mọi giá trị `REPLACE_*` và cài chứng chỉ TLS thật trước khi mở cổng dịch vụ.
 
 ```bash
 cp turn/coturn.conf.example turn/coturn.conf

@@ -1,51 +1,50 @@
 # Aitogy Connect
 
-Self-hosted Raspberry Pi Connect-style control plane for Linux devices.
+Hệ thống điều khiển tự triển khai cho thiết bị Linux, theo mô hình Raspberry Pi Connect.
 
-## Runtime boundaries
+## Phân chia thành phần khi vận hành
 
 ```text
-Browser ── HTTPS / WebSocket signaling ── connect.aitogy.com
-                                      │
-                                      ├── PostgreSQL: users, devices, commands, events
-                                      ├── MQTT primary control/telemetry ── aitogy.asia
-                                      └── STUN direct candidates + TURN relay fallback ── aitogy.asia
+Trình duyệt ── HTTPS / tín hiệu WebSocket ── connect.aitogy.com
+                                             │
+                                             ├── PostgreSQL: người dùng, thiết bị, lệnh, sự kiện
+                                             ├── MQTT điều khiển/trạng thái chính ── aitogy.asia
+                                             └── STUN kết nối trực tiếp + TURN dự phòng ── aitogy.asia
 
-Linux agent ── MQTT heartbeat/commands
-            └─ WebSocket control + WebRTC shell endpoint
+Agent Linux ── heartbeat/lệnh MQTT
+            └─ điều khiển WebSocket + điểm kết nối shell WebRTC
 ```
 
-`connect.aitogy.com` serves the UI and FastAPI API. `aitogy.asia` hosts the MQTT and
-TURN infrastructure. The agent does not run Flask, a local web server, zrok,
-nginx or a public tunnel.
+`connect.aitogy.com` phục vụ giao diện và API FastAPI. `aitogy.asia` chứa hạ tầng
+MQTT và TURN. Agent không chạy Flask, máy chủ web cục bộ, zrok, nginx hoặc đường
+hầm công khai.
 
-The API binds to `127.0.0.1:8002` in production; point the existing HTTPS
-reverse proxy for `connect.aitogy.com` at that local port. Production runs
-directly from `server.py` on the host. Docker is reserved for transport
-infrastructure on `aitogy.asia`.
+API production lắng nghe tại `127.0.0.1:8002`; cấu hình máy chủ proxy ngược HTTPS
+hiện có của `connect.aitogy.com` trỏ tới cổng cục bộ này. Production chạy trực tiếp
+bằng `server.py` trên máy chủ. Docker chỉ dùng cho hạ tầng truyền dữ liệu tại
+`aitogy.asia`.
 
-MQTT is selected per agent, not only per broker: a command or signaling packet
-uses MQTT only while that agent has a fresh MQTT heartbeat. Otherwise it is
-sent through the agent's authenticated WebSocket. This prevents an online
-broker from hiding an offline device.
+MQTT được chọn theo từng agent, không chỉ theo trạng thái broker: lệnh hoặc gói
+tín hiệu chỉ dùng MQTT khi agent đó còn heartbeat MQTT mới. Nếu không, gói được
+gửi qua WebSocket đã xác thực của agent. Cách này tránh việc broker còn kết nối
+che khuất thiết bị đã mất kết nối.
 
-## Agent enrollment
+## Đăng ký agent
 
-An agent creates and persists its own stable device ID. For unattended
-enrollment, choose **Pair agent** in the dashboard, copy the one-time command
-to the Pi, and restart `agent_connect`. The agent calls
-`POST /api/devices/register`, receives a random device token and a derived
-per-device command key, stores them in separate mode-600 files
-(`/agent_connect/device.token` and `command.key`), and then starts MQTT
-plus authenticated WSS fallback. Human-readable metadata stays in
-`agent.json`; restarting the service reuses these files and does not issue new
-credentials. The pairing token is consumed once and is never stored in
-PostgreSQL in plaintext. For an already-connected unprovisioned agent, **Set up
-agent** performs the same credential exchange over MQTT.
+Agent tự tạo và lưu ID thiết bị ổn định. Để đăng ký không cần thao tác trực tiếp
+trên giao diện thiết bị, chọn **Ghép nối agent** trên bảng điều khiển, chép lệnh
+dùng một lần sang Pi rồi khởi động lại `agent_connect`. Agent gọi
+`POST /api/devices/register`, nhận token thiết bị ngẫu nhiên cùng khóa lệnh suy ra
+riêng cho thiết bị, lưu vào các tệp riêng có quyền 600 (`/agent_connect/device.token`
+và `command.key`), rồi khởi chạy MQTT cùng WSS dự phòng đã xác thực. Metadata dễ
+đọc nằm trong `agent.json`; khởi động lại dịch vụ dùng lại các tệp này, không cấp
+thông tin xác thực mới. Token ghép nối chỉ dùng một lần và không được lưu dưới
+dạng rõ trong PostgreSQL. Với agent đã kết nối nhưng chưa thiết lập, thao tác
+**Thiết lập agent** thực hiện cùng quy trình trao đổi thông tin xác thực qua MQTT.
 
-## Start the Click web runtime
+## Khởi chạy ứng dụng web Click
 
-Python 3.11+ and PostgreSQL are required.
+Cần Python 3.11+ và PostgreSQL.
 
 ```bash
 cd aitogy.click
@@ -57,7 +56,7 @@ alembic -c backend/alembic.ini upgrade head
 python server.py
 ```
 
-On Windows PowerShell:
+Trên Windows PowerShell:
 
 ```powershell
 Set-Location aitogy.click
@@ -68,100 +67,102 @@ alembic -c backend\alembic.ini upgrade head
 python server.py
 ```
 
-`python -m backend` is equivalent. The UI is served at `http://127.0.0.1:8002`.
-Authentication is enabled by default. Set `JWT_SECRET` in production. The
-first startup creates the bootstrap administrator in PostgreSQL when
-`BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` are configured.
-`BOOTSTRAP_ADMIN_EMAIL` remains accepted as a legacy alias. Use a unique
-password and rotate it immediately if it has ever been exposed.
+`python -m backend` có tác dụng tương đương. Giao diện được phục vụ tại
+`http://127.0.0.1:8002`. Xác thực bật mặc định. Cần đặt `JWT_SECRET` ở production.
+Lần khởi động đầu tạo quản trị viên khởi tạo trong PostgreSQL khi đã cấu hình
+`BOOTSTRAP_ADMIN_USERNAME` và `BOOTSTRAP_ADMIN_PASSWORD`. Vẫn chấp nhận
+`BOOTSTRAP_ADMIN_EMAIL` làm tên cấu hình tương thích cũ. Dùng mật khẩu riêng biệt
+và thay ngay nếu mật khẩu từng bị lộ.
 
-## PostgreSQL with pgAdmin
+## PostgreSQL với pgAdmin
 
-Open [`aitogy.click/backend/sql/001_create_database.sql`](aitogy.click/backend/sql/001_create_database.sql)
-while connected to the maintenance database and run it. Then reconnect pgAdmin
-to database `aitogy` and run [`aitogy.click/backend/sql/002_schema.sql`](aitogy.click/backend/sql/002_schema.sql).
-Replace every placeholder password before execution. Put the resulting
-connection string in `.env` as `DATABASE_URL`.
+Mở [`aitogy.click/backend/sql/001_create_database.sql`](aitogy.click/backend/sql/001_create_database.sql)
+khi đang kết nối tới DB quản trị và chạy tệp này. Sau đó kết nối lại pgAdmin tới
+DB `aitogy` và chạy [`aitogy.click/backend/sql/002_schema.sql`](aitogy.click/backend/sql/002_schema.sql).
+Thay mọi mật khẩu mẫu trước khi thực thi. Đưa chuỗi kết nối nhận được vào `.env`
+với tên `DATABASE_URL`.
 
-For production, set `ENVIRONMENT=production`, `AUTO_CREATE_SCHEMA=false`, and
-run the Alembic command once before `python server.py`. If you initialize
-through pgAdmin instead, the SQL script records revision `0006_base_permissions` for
-new databases and known older revisions. It leaves unknown revisions unchanged.
+Ở production, đặt `ENVIRONMENT=production`, `AUTO_CREATE_SCHEMA=false` và chạy lệnh
+Alembic một lần trước `python server.py`. Nếu khởi tạo qua pgAdmin, tệp SQL ghi
+revision `0006_base_permissions` cho DB mới và các revision cũ đã nhận diện; không
+thay đổi revision chưa biết.
 
-The backend disables Windows console Quick Edit at startup so selecting
-text in CMD does not pause the server. It writes rotating logs to
-`logs/server.log`.
+Backend tắt chế độ Quick Edit của bảng điều khiển Windows khi khởi động để việc
+chọn văn bản trong CMD không làm máy chủ tạm dừng. Nhật ký có xoay vòng được ghi
+vào `logs/server.log`.
 
-The complete backend configuration is in `aitogy.click/.env.example`.
-`AGENT_VERSION=1.2.8` is the agent version required for synchronization.
-Successful dashboard polling is quiet by default; failures and control actions
-remain visible. Set `ACCESS_LOG_POLLING_ENABLED=true` to inspect polling traffic,
-or `ACCESS_LOG_ENABLED=false` to disable all HTTP access logs. `LOG_LEVEL=info`
-controls application verbosity, and `LOG_USE_COLORS=false` avoids ANSI escapes
-in Windows CMD. Restart the backend after editing `.env`.
+Toàn bộ cấu hình backend nằm trong `aitogy.click/.env.example`.
+`AGENT_VERSION=1.2.8` là phiên bản agent yêu cầu để đồng bộ. Thăm dò bảng điều
+khiển thành công mặc định không ghi nhật ký; lỗi và thao tác điều khiển vẫn hiển
+thị. Đặt `ACCESS_LOG_POLLING_ENABLED=true` để xem lưu lượng thăm dò, hoặc
+`ACCESS_LOG_ENABLED=false` để tắt toàn bộ nhật ký truy cập HTTP. `LOG_LEVEL=info`
+điều khiển mức chi tiết nhật ký ứng dụng; `LOG_USE_COLORS=false` tránh mã ANSI trong
+Windows CMD. Khởi động lại backend sau khi sửa `.env`.
 
-To keep the direct process running after a Windows login session closes, use
-Task Scheduler with `.venv\Scripts\python.exe`, argument `server.py`, and the
-repository root as `Start in`. The application reads `.env` from that root.
+Để tiến trình tiếp tục chạy sau khi phiên đăng nhập Windows đóng, dùng Task
+Scheduler với `.venv\Scripts\python.exe`, đối số `server.py` và thư mục gốc kho mã
+ở ô `Start in`. Ứng dụng đọc `.env` từ thư mục gốc đó.
 
-## Network ports
+Xem cách lưu BIN theo phiên bản, nhập kho cũ vào DB và khôi phục tại
+[Hướng dẫn lưu trữ firmware](docs/firmware-storage.md).
 
-`connect.aitogy.com` uses [`aitogy.click/nginx/connect.aitogy.com.conf`](aitogy.click/nginx/connect.aitogy.com.conf)
-and proxies both HTTP and WebSocket traffic to `127.0.0.1:8002`.
+## Cổng mạng
 
-- `aitogy.click`: expose TCP `80` and `443`; keep `8002` bound to loopback.
-- `aitogy.click` outbound: allow TCP `1883` to `aitogy.asia` for MQTT.
-- `aitogy.asia`: expose TCP `1883`, TCP/UDP `3478`, TCP `5349`, and the
-  coturn UDP relay range `49152-65535`.
+`connect.aitogy.com` dùng [`aitogy.click/nginx/connect.aitogy.com.conf`](aitogy.click/nginx/connect.aitogy.com.conf)
+và chuyển tiếp cả HTTP lẫn WebSocket tới `127.0.0.1:8002`.
 
-Agents connect to `aitogy.asia:1883` for MQTT and to
-`wss://connect.aitogy.com/ws/agent/...` for fallback and signaling. Browser and
-agent attempt WebRTC directly, then use TURN at `aitogy.asia`; if ICE still
-fails, the shell switches to the authenticated WSS tunnel on Connect.
+- `aitogy.click`: mở TCP `80`, `443`; chỉ cho `8002` lắng nghe trên loopback.
+- Kết nối đi từ `aitogy.click`: cho phép TCP `1883` tới `aitogy.asia` để dùng MQTT.
+- `aitogy.asia`: mở TCP `1883`, TCP/UDP `3478`, TCP `5349` và dải cổng chuyển tiếp
+  UDP của coturn `49152-65535`.
 
-## Start transport infrastructure on aitogy.asia
+Agent kết nối tới `aitogy.asia:1883` để dùng MQTT và tới
+`wss://connect.aitogy.com/ws/agent/...` để dự phòng và trao đổi tín hiệu. Trình duyệt
+và agent thử WebRTC trực tiếp trước, sau đó dùng TURN tại `aitogy.asia`; nếu ICE
+vẫn thất bại, shell chuyển sang đường hầm WSS đã xác thực trên Connect.
 
-The MQTT broker on port `1883` is already provisioned and is intentionally not
-duplicated here. Start only coturn from the infrastructure folder:
+## Khởi chạy hạ tầng truyền dữ liệu trên aitogy.asia
+
+Broker MQTT tại cổng `1883` đã được thiết lập và không được tạo thêm ở đây.
+Chỉ khởi chạy coturn từ thư mục hạ tầng:
 
 ```bash
 cd aitogy.asia/infrastructure
 cp turn/coturn.conf.example turn/coturn.conf
-# Set the TURN secret, public IP and TLS certificates before startup.
+# Đặt bí mật TURN, IP công khai và chứng chỉ TLS trước khi khởi chạy.
 docker compose up -d
 docker compose ps
 ```
 
-The Compose service uses host networking for TURN's UDP relay range and
-`restart: unless-stopped`. It has no dependency on the Click web process, so a
-web-server outage does not stop the Asia container.
+Dịch vụ Compose dùng mạng của máy chủ cho dải UDP chuyển tiếp TURN và cấu hình
+`restart: unless-stopped`. Dịch vụ không phụ thuộc tiến trình web Click nên máy
+chủ web gặp sự cố không làm container Asia dừng.
 
-## Linux agent
+## Agent Linux
 
-The setup script runs code from the directory that contains the cloned agent
-repository, creates the venv there, installs the Python dependencies, and
-creates/starts the simple `agent_connect.service`. Runtime state is separate
-in `/agent_connect`. `credentials.json` is the private atomic credential bundle;
-`agent.json`, `device.token`, and `command.key` remain compatibility mirrors.
-`commands.json` stores bounded command intents and results; `pairing.token`
-is consumed once during registration. On upgrade, it copies an existing
-`/var/lib/agent_connect` state directory into `/agent_connect` once, so the
-device keeps its existing credentials.
+Tập lệnh cài đặt chạy mã từ thư mục chứa kho agent đã sao chép, tạo môi trường ảo
+ở đó, cài thư viện Python và tạo/khởi chạy dịch vụ đơn giản `agent_connect.service`.
+Trạng thái vận hành tách riêng tại `/agent_connect`. `credentials.json` là gói
+thông tin xác thực riêng tư, được cập nhật nguyên tử; `agent.json`, `device.token`
+và `command.key` vẫn là bản sao tương thích. `commands.json` lưu ý định và kết quả
+lệnh với số lượng giới hạn; `pairing.token` được dùng một lần khi đăng ký. Khi
+nâng cấp, tập lệnh chép thư mục trạng thái `/var/lib/agent_connect` hiện có sang
+`/agent_connect` một lần để thiết bị giữ nguyên thông tin xác thực.
 
-The edge release version is declared directly in `agent/agent.py` as
-`AGENT_VERSION = "1.2.8"` and reported in inventory and heartbeat messages.
-Environment variables cannot override this version. Update the source code
-and restart `agent_connect` on each edge device to deploy a new release.
+Phiên bản phát hành tại thiết bị được khai báo trực tiếp trong `agent/agent.py`
+là `AGENT_VERSION = "1.2.8"` và được báo trong dữ liệu kiểm kê cùng heartbeat.
+Biến môi trường không thể ghi đè phiên bản này. Muốn triển khai phiên bản mới,
+cập nhật mã nguồn và khởi động lại `agent_connect` trên từng thiết bị.
 
-Set `AITOGY_MQTT_PASSWORD` in `/etc/agent_connect.env` before starting the
-service. The installer loads that file; keep it outside the repository and
-restrict it with `sudo chmod 600 /etc/agent_connect.env`.
+Đặt `AITOGY_MQTT_PASSWORD` trong `/etc/agent_connect.env` trước khi chạy dịch vụ.
+Trình cài đặt đọc tệp này; giữ tệp ngoài kho mã và giới hạn quyền bằng
+`sudo chmod 600 /etc/agent_connect.env`.
 
-Agent WebSocket connections require WSS for remote hosts. Plain WS remains
-available on loopback for local development. Existing deployments that require
-unencrypted LAN WebSocket can temporarily set `AITOGY_ALLOW_INSECURE_WS=true`
-in the agent environment while migrating to WSS; this exposes the device token
-to the network. Restart the agent after changing its environment.
+Kết nối WebSocket của agent tới máy từ xa bắt buộc dùng WSS. WS không mã hóa vẫn
+được dùng trên loopback để phát triển cục bộ. Hệ thống cũ cần WebSocket LAN không
+mã hóa có thể tạm đặt `AITOGY_ALLOW_INSECURE_WS=true` trong môi trường agent khi
+chuyển sang WSS; cách này làm token thiết bị lộ trên mạng. Khởi động lại agent
+sau khi sửa môi trường.
 
 ```bash
 cd agent
@@ -169,8 +170,8 @@ sudo bash setup-service.sh
 sudo journalctl -u agent_connect -f
 ```
 
-After installation, the two directories have separate purposes. The code path
-is whatever directory was created by `git clone`:
+Sau khi cài đặt, hai thư mục có vai trò riêng. Đường dẫn mã là thư mục được tạo
+bởi `git clone`:
 
 ```bash
 git clone https://github.com/tundzai001/Connect.git
@@ -179,36 +180,34 @@ cd Connect/agent                # agent.py, requirements.txt, venv
 cd /agent_connect                # agent.json, device.token, command.key
 ```
 
-The pairing command writes `/var/lib/agent_connect/pairing.token`, fixes its
-owner and mode, and restarts the service. The agent removes that file after a
-successful enrollment.
+Lệnh ghép nối ghi `/var/lib/agent_connect/pairing.token`, sửa chủ sở hữu và quyền,
+rồi khởi động lại dịch vụ. Agent xóa tệp đó sau khi đăng ký thành công.
 
-The service runs directly from the agent folder. The agent derives a stable
-device ID from Linux machine identity and persists its metadata and credentials
-under `/var/lib/agent_connect`. MQTT carries
-heartbeat, inventory and commands; the WebSocket remains available for
-fallback/signaling; an interactive shell is negotiated over WebRTC and uses
-TURN only when direct connectivity fails.
+Dịch vụ chạy trực tiếp từ thư mục agent. Agent suy ra ID thiết bị ổn định từ danh
+tính máy Linux và lưu metadata cùng thông tin xác thực trong
+`/var/lib/agent_connect`. MQTT truyền heartbeat, dữ liệu kiểm kê và lệnh;
+WebSocket luôn sẵn để dự phòng/trao đổi tín hiệu; shell tương tác được thương
+lượng qua WebRTC và chỉ dùng TURN khi kết nối trực tiếp thất bại.
 
-## Project layout
+## Cấu trúc dự án
 
 ```text
-aitogy.click/server.py                    direct production entrypoint
-aitogy.click/backend/control_plane/       FastAPI, PostgreSQL, MQTT and signaling
-aitogy.click/backend/sql/                 pgAdmin bootstrap SQL
-aitogy.click/frontend/index.html         landing shell (public build source)
-aitogy.click/frontend/app.html           authenticated dashboard shell
-aitogy.click/frontend/login.html         sign-in shell
-  aitogy.click/frontend/css/               UI source styles (dashboard modules are under css/dashboard)
-  aitogy.click/frontend/js/                UI source scripts (dashboard modules are under js/dashboard)
-aitogy.click/frontend/assets/            source vector/media assets
-aitogy.click/frontend/dist/              only public browser assets (/assets)
-aitogy.click/scripts/build_frontend.py   public asset build/copy step
-agent/agent.py                            single-file Linux agent runtime
-agent/requirements.txt                    agent-only Python dependencies
-agent/setup-service.sh                    creates agent_connect.service
-aitogy.click/nginx/                      HTTPS reverse proxy and Certbot hooks
-aitogy.asia/infrastructure/turn/         STUN/TURN config
-aitogy.asia/infrastructure/docker-compose.yml  Asia Docker runtime
-tests/                                    architecture contract tests
+aitogy.click/server.py                    điểm khởi chạy production trực tiếp
+aitogy.click/backend/control_plane/       FastAPI, PostgreSQL, MQTT và tín hiệu kết nối
+aitogy.click/backend/sql/                 SQL khởi tạo qua pgAdmin
+aitogy.click/frontend/index.html         khung trang giới thiệu, nguồn dựng công khai
+aitogy.click/frontend/app.html           khung bảng điều khiển đã xác thực
+aitogy.click/frontend/login.html         khung trang đăng nhập
+  aitogy.click/frontend/css/               mã nguồn kiểu giao diện, bảng điều khiển ở css/dashboard
+  aitogy.click/frontend/js/                mã nguồn giao diện, bảng điều khiển ở js/dashboard
+aitogy.click/frontend/assets/            nguồn hình vector và đa phương tiện
+aitogy.click/frontend/dist/              tài nguyên duy nhất công khai cho trình duyệt (/assets)
+aitogy.click/scripts/build_frontend.py   bước dựng/sao chép tài nguyên công khai
+agent/agent.py                            chương trình agent Linux trong một tệp
+agent/requirements.txt                    thư viện Python riêng cho agent
+agent/setup-service.sh                    tạo agent_connect.service
+aitogy.click/nginx/                      proxy ngược HTTPS và móc triển khai Certbot
+aitogy.asia/infrastructure/turn/         cấu hình STUN/TURN
+aitogy.asia/infrastructure/docker-compose.yml  môi trường Docker Asia
+tests/                                    kiểm tra hợp đồng kiến trúc
 ```

@@ -1,12 +1,12 @@
 # Nhật ký quyết định Sonar
 
-Đối chiếu trạng thái SonarCloud ngày 14/11/2026. Danh sách ghi các quyết định đang có hiệu lực, không gồm issue đã sửa hoặc đã mở lại.
+Đối chiếu trạng thái SonarCloud ngày 14/11/2026. Danh sách ghi các quyết định đang có hiệu lực, không gồm vấn đề đã sửa hoặc đã mở lại.
 
-Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu code hoặc yêu cầu thay đổi. Issue polling có mã mới sau khi chuyển file API; mã cũ là `AaHVdMDfZOqweJPoi9LO`.
+Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu code hoặc yêu cầu thay đổi. Vấn đề thăm dò định kỳ có mã mới sau khi chuyển file API; mã cũ là `AaHVdMDfZOqweJPoi9LO`.
 
-## Accepted (16)
+## Đã chấp nhận (16)
 
-| Issue | Rule | File | Lý do |
+| Vấn đề | Quy tắc | Tệp | Lý do |
 | --- | --- | --- | --- |
 | `AaHVdMF4ZOqweJPoi9Na` | `css:S9423` | `aitogy.click/frontend/css/tokens.css` | Ưu tiên giảm chuyển động cần ghi đè animation, transition hoặc cuộn của component. |
 | `AaHVdMF4ZOqweJPoi9Nb` | `css:S9423` | `aitogy.click/frontend/css/tokens.css` | Ưu tiên giảm chuyển động cần ghi đè animation, transition hoặc cuộn của component. |
@@ -25,9 +25,9 @@ Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu c
 | `AaHVdMGxZOqweJPoi9OH` | `python:S7503` | `aitogy.click/backend/control_plane/mqtt_control.py` | Giữ giao diện async cho vòng đời dịch vụ; Paho tự quản lý vòng lặp của nó. |
 | `AaHVdMGxZOqweJPoi9OI` | `python:S7503` | `aitogy.click/backend/control_plane/mqtt_control.py` | Giữ giao diện async của transport cho các caller gửi lệnh và tín hiệu. |
 
-## False positive (21)
+## Cảnh báo nhận diện sai (21)
 
-| Issue | Rule | File | Lý do |
+| Vấn đề | Quy tắc | Tệp | Lý do |
 | --- | --- | --- | --- |
 | `AaGk3F9dRvGsExkk6slY` | `jssecurity:S8475` | `aitogy.click/frontend/js/dashboard/shell-window.js` | Dữ liệu cache chỉ nhận từ cửa sổ cùng nguồn; nội dung được hiển thị bằng textContent và server kiểm tra quyền. |
 | `AaGk3F9WRvGsExkk6slS` | `jssecurity:S8475` | `aitogy.click/frontend/js/dashboard/shell.js` | ID được mã hóa trong URL; tên được hiển thị bằng textContent và server kiểm tra quyền thiết bị. |
@@ -53,7 +53,7 @@ Dự án: `tundzai001_Connect`. Các quyết định có thể xem lại nếu c
 
 ## Đã mở lại
 
-Sáu issue độ phức tạp đã được mở lại theo yêu cầu tách hàm; chúng không nằm trong danh sách Accepted.
+Sáu vấn đề độ phức tạp đã được mở lại theo yêu cầu tách hàm; chúng không nằm trong danh sách đã chấp nhận.
 
 - `AaHVdMEAZOqweJPoi9LU` — `aitogy.click/frontend/js/dashboard/main.js`
 - `AaHVdMEbZOqweJPoi9Lq` — `aitogy.click/frontend/js/dashboard/admin.js`

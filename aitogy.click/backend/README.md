@@ -1,12 +1,11 @@
-# Aitogy Connect backend
+# Backend Aitogy Connect
 
-This folder contains the FastAPI control plane used by `connect.aitogy.com`.
+Thư mục này chứa hệ thống điều khiển FastAPI phục vụ `connect.aitogy.com`.
 
-- PostgreSQL stores users, devices, commands and agent events.
-- MQTT at `aitogy.asia` is the primary control/telemetry transport.
-- WebSocket is the agent fallback and WebRTC signaling path.
-- Presence is tracked per agent; stale heartbeats are expired before dispatch.
-- STUN/TURN ICE configuration is returned for browser WebRTC sessions; shell
-  data does not pass through the HTTP API.
+- PostgreSQL lưu người dùng, thiết bị, lệnh và sự kiện của agent.
+- MQTT tại `aitogy.asia` là kênh chính để điều khiển và truyền dữ liệu trạng thái.
+- WebSocket là kênh dự phòng của agent và kênh trao đổi tín hiệu WebRTC.
+- Trạng thái hiện diện được theo dõi theo từng agent; heartbeat quá hạn được xử lý trước khi gửi lệnh.
+- Cấu hình ICE cho STUN/TURN được trả về cho phiên WebRTC của trình duyệt; dữ liệu shell không đi qua API HTTP.
 
-Run locally from the `aitogy.click` folder with `python -m backend`.
+Chạy cục bộ từ thư mục `aitogy.click` bằng `python -m backend`.

@@ -1,24 +1,24 @@
-# Nginx for connect.aitogy.com
+# Nginx cho connect.aitogy.com
 
-Nginx runs on the Windows production host `aitogy.click`; it is not part of
-the Linux agent and it is not the tunnel service.
+Nginx chạy trên máy Windows production `aitogy.click`; đây không phải thành phần
+của agent Linux hoặc dịch vụ đường hầm.
 
-It has three jobs:
+Nginx có ba nhiệm vụ:
 
-1. terminate HTTPS using the Certbot certificate;
-2. proxy normal HTTP/API traffic to `127.0.0.1:8002`;
-3. proxy `/ws/` with the HTTP Upgrade headers so browser and agent WebSockets
-   reach the FastAPI control plane.
+1. kết thúc kết nối HTTPS bằng chứng chỉ Certbot;
+2. chuyển tiếp lưu lượng HTTP/API thông thường tới `127.0.0.1:8002`;
+3. chuyển tiếp `/ws/` cùng các header HTTP Upgrade để WebSocket của trình duyệt
+   và agent tới được hệ thống điều khiển FastAPI.
 
-Files:
+Các tệp:
 
-- `connect.aitogy.com.conf`: virtual-host configuration to include in `C:\nginx-1.28.0\conf\nginx.conf`;
-- `apply-connect-config.ps1`: one-time helper that inserts the virtual host and creates a backup;
-- `certbot-deploy-hook.bat`: reloads Nginx after Certbot renews the certificate.
+- `connect.aitogy.com.conf`: cấu hình máy chủ ảo để đưa vào `C:\nginx-1.28.0\conf\nginx.conf`;
+- `apply-connect-config.ps1`: công cụ chạy một lần để thêm máy chủ ảo và tạo bản sao lưu;
+- `certbot-deploy-hook.bat`: tải lại Nginx sau khi Certbot gia hạn chứng chỉ.
 
-The production flow is:
+Luồng kết nối production:
 
 ```text
-browser / agent → HTTPS connect.aitogy.com → Nginx → 127.0.0.1:8002 → FastAPI
+trình duyệt / agent → HTTPS connect.aitogy.com → Nginx → 127.0.0.1:8002 → FastAPI
 agent → MQTT aitogy.asia:1883
 ```

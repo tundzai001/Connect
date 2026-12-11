@@ -1,17 +1,17 @@
-# Move the production environment file out of Git
+# Đưa tệp cấu hình môi trường production ra khỏi Git
 
-`aitogy.click/.env` was tracked and is removed from the repository. Its values
-remain exposed in Git history. Rotate every active credential stored there,
-including database, authentication, MQTT, agent and TURN secrets. Coordinate
-rotation with the affected services and agents.
+`aitogy.click/.env` từng được Git theo dõi và đã được loại khỏi kho mã. Các giá trị
+vẫn còn trong lịch sử Git. Cần thay mọi thông tin xác thực còn hiệu lực từng lưu
+ở đó, gồm bí mật của DB, xác thực, MQTT, agent và TURN. Phối hợp việc thay đổi với
+các dịch vụ và agent liên quan.
 
-Before deploying the commit that removes this file, back up the existing
-production `.env` outside the checkout with restricted permissions. Deploy the
-commit, then restore the file before starting the backend. Verify the backend
-reads the intended configuration and that dependent services can authenticate.
-Keep the backup until the deployment and credential rotation are verified.
+Trước khi triển khai commit loại bỏ tệp này, sao lưu `.env` production ra ngoài
+thư mục làm việc và giới hạn quyền truy cập. Triển khai commit rồi khôi phục tệp
+trước khi chạy backend. Kiểm tra backend đọc đúng cấu hình và các dịch vụ phụ thuộc
+vẫn xác thực được. Giữ bản sao lưu cho tới khi xác minh xong cả triển khai và thay
+thông tin xác thực.
 
-The local working copy is not deleted by the preparation command
-`git rm --cached`; a Git checkout updating to the removal commit may delete its
-tracked copy. Never commit the restored file. New installations can start from
-`aitogy.click/.env.example` and supply secrets through their deployment system.
+Lệnh chuẩn bị `git rm --cached` không xóa bản cục bộ; tuy nhiên, một lần cập nhật
+Git sang commit xóa tệp có thể xóa bản đang được theo dõi. Không commit lại tệp đã
+khôi phục. Khi cài mới, có thể bắt đầu từ `aitogy.click/.env.example` và cung cấp
+bí mật thông qua hệ thống triển khai.
