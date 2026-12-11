@@ -128,7 +128,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         nginx = (CLICK_ROOT / "nginx" / "connect.aitogy.com.conf").read_text(encoding="utf-8")
         compose = (ASIA_ROOT / "infrastructure" / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("python server.py", readme)
-        self.assertIn("Docker is reserved", readme)
+        self.assertIn("Docker chỉ dùng cho hạ tầng truyền dữ liệu tại `aitogy.asia`.", " ".join(readme.split()))
         self.assertIn("backend.control_plane", entrypoint)
         self.assertIn("server_name connect.aitogy.com", nginx)
         self.assertIn("proxy_pass http://127.0.0.1:8002", nginx)
