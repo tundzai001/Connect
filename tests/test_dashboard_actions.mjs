@@ -72,6 +72,80 @@ test('rename failure keeps the form available and reports an inline error', asyn
     assert.equal(nodes['#manageDeviceError'].textContent, 'Agent offline');
 });
 
+test('Rover management loads the complete editable NTRIP and WebSocket settings', async () => {
+    const ids = ['manageRoverSection', 'unbindDevice', 'roverFirmwareStatus', 'manageDeviceTitle', 'manageDeviceName',
+        'roverWebsocketUrl', 'roverNtripHost', 'roverNtripPort', 'roverNtripUsername', 'roverNtripMountpoint',
+        'roverNtripPassword', 'roverNtripPasswordState'];
+    const nodes = Object.fromEntries(ids.map(id => [`#${id}`, element({querySelectorAll: () => []})]));
+    nodes['#manageRoverSection'].querySelectorAll = () => [];
+    nodes['#manageDeviceGroup'] = element({append() {}});
+    nodes['#manageDeviceDialog'] = element({showModal() { this.opened = true; }});
+    const previousDocument = globalThis.document;
+    globalThis.document = {createElement: () => element()};
+    try {
+        const actions = await load(management, {
+            state: {groups: []}, $: selector => nodes[selector],
+            api: async () => assert.fail('Rover API helpers should be used'),
+        });
+        globalThis.actionHarness.backend.device = async () => ({device: {device_type: 'rover_monitoring', name: 'Old name'}});
+        globalThis.actionHarness.backend.roverNtrip = async () => ({
+            name: 'Survey rover', websocket_base_url: 'wss://relay.example:443', host: 'caster.example.com',
+            port: 2102, username: 'field-user', mountpoint: 'RTCM32', password_configured: true,
+        });
+        await actions.openManageDevice('rover-1');
+        assert.equal(nodes['#manageRoverSection'].hidden, false);
+        assert.equal(nodes['#unbindDevice'].hidden, true);
+        assert.equal(nodes['#manageDeviceName'].value, 'Survey rover');
+        assert.equal(nodes['#roverWebsocketUrl'].value, 'wss://relay.example:443');
+        assert.equal(nodes['#roverNtripHost'].value, 'caster.example.com');
+        assert.equal(nodes['#roverNtripPort'].value, 2102);
+        assert.equal(nodes['#roverNtripUsername'].value, 'field-user');
+        assert.equal(nodes['#roverNtripMountpoint'].value, 'RTCM32');
+        assert.equal(nodes['#roverNtripPassword'].value, '');
+        assert.match(nodes['#roverNtripPasswordState'].textContent, /đã được lưu/);
+        assert.equal(nodes['#manageDeviceDialog'].opened, true);
+    } finally {
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+    }
+});
+
+test('Rover management saves all edited connection fields after command acknowledgement', async () => {
+    let saved;
+    let closed = false;
+    const controls = Object.fromEntries([
+        ['#manageDeviceName', element({value: '  Rover One  '})],
+        ['#roverWebsocketUrl', element({value: ' wss://connect.aitogy.com:443 '})],
+        ['#roverNtripHost', element({value: ' caster.example.com '})],
+        ['#roverNtripPort', element({value: '2101'})],
+        ['#roverNtripUsername', element({value: ' operator '})],
+        ['#roverNtripPassword', element({value: 'secret'})],
+        ['#roverNtripMountpoint', element({value: ' RTCM32 '})],
+    ]);
+    const button = element({textContent: 'Lưu cấu hình'});
+    const form = element({querySelector: () => button, querySelectorAll: () => [...Object.values(controls), button], setAttribute() {}, removeAttribute() {}});
+    const error = element();
+    const dialog = element({close() { closed = true; }});
+    const nodes = {...controls, '#manageRoverSection': element({hidden: false}), '#manageDeviceForm': form,
+        '#manageDeviceError': error, '#manageDeviceDialog': dialog};
+    const actions = await load(management, {
+        state: {managingDeviceId: 'rover-1'}, $: selector => nodes[selector],
+        api: async () => assert.fail('backend helper should be called'), waitForCommand: async id => assert.equal(id, 'cfg-1'),
+    });
+    globalThis.actionHarness.backend.saveRoverNtrip = async (deviceId, config) => {
+        assert.equal(deviceId, 'rover-1');
+        saved = config;
+        return {command_id: 'cfg-1'};
+    };
+    await actions.saveDeviceName({preventDefault() {}}, async () => {});
+    assert.deepEqual(saved, {
+        name: 'Rover One', websocket_base_url: 'wss://connect.aitogy.com:443', host: 'caster.example.com',
+        port: 2101, username: 'operator', password: 'secret', mountpoint: 'RTCM32',
+    });
+    assert.equal(closed, true);
+    assert.equal(button.disabled, false);
+});
+
 for (const roleChange of [true, false]) {
     test(`failed ${roleChange ? 'role' : 'shell permission'} change restores the previous value`, async () => {
         const control = element({value: 'viewer', checked: false, defaultChecked: true, dataset: {memberRole: 'user', memberSudo: 'user'}, options: [{value: 'member', defaultSelected: true}], matches: selector => selector === (roleChange ? '[data-member-role]' : '[data-member-sudo]')});
