@@ -16,6 +16,7 @@ test('older refresh responses cannot overwrite a newer filter result', async () 
         api: path => path.startsWith('/api/devices') ? new Promise(resolve => pending.push(resolve)) : Promise.resolve({mqtt: true}),
         renderDevices: () => { rendered++; }, refreshOpenHealth: async () => {},
     };
+    globalThis.location = {pathname: '/dashboard', search: '', href: 'https://connect.test/dashboard', origin: 'https://connect.test'};
     globalThis.refreshHarness.backend = createBackend(globalThis.refreshHarness.api);
     const prefix = 'const {api, backend, state, $, renderDevices, refreshOpenHealth} = globalThis.refreshHarness;';
     const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);
@@ -29,6 +30,7 @@ test('older refresh responses cannot overwrite a newer filter result', async () 
     assert.equal(state.devices[0].id, 'new');
     assert.equal(rendered, 1);
     delete globalThis.refreshHarness;
+    delete globalThis.location;
 });
 
 test('refresh reports device API errors and preserves selected filters', async () => {
@@ -42,12 +44,14 @@ test('refresh reports device API errors and preserves selected filters', async (
         api: async path => { if (path.startsWith('/api/devices')) { requested = path; throw new Error('network down'); } return {mqtt: true}; },
         showDeviceError: error => { shown = error.message; },
     };
+    globalThis.location = {pathname: '/dashboard', search: '', href: 'https://connect.test/dashboard', origin: 'https://connect.test'};
     globalThis.refreshHarness.backend = createBackend(globalThis.refreshHarness.api);
     const prefix = 'const {api, backend, state, $, showDeviceError} = globalThis.refreshHarness;';
     const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);
     await refresh();
-    assert.equal(requested, '/api/devices?q=pi+one&status_filter=online&network_id=net&group_id=grp');
+    assert.equal(requested, '/api/devices?q=pi+one&status_filter=online&network_id=net&group_id=grp&device_type=fixed_base');
     assert.equal(shown, 'network down');
     assert.equal(node.textContent, 'Chưa đồng bộ được');
     delete globalThis.refreshHarness;
+    delete globalThis.location;
 });

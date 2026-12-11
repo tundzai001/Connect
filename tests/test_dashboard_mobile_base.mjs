@@ -3,7 +3,7 @@ import test from 'node:test';
 import { bindMobileBase, cleanVersion } from '../aitogy.click/frontend/js/dashboard/mobile-base.js';
 
 class Element {
-    constructor() { this.listeners = {}; this.classList = {toggle() {}}; this.value = ''; this.textContent = ''; this.hidden = false; }
+    constructor() { this.listeners = {}; this.classList = {toggle() {}}; this.dataset = {}; this.value = ''; this.textContent = ''; this.hidden = false; }
     addEventListener(type, handler) { this.listeners[type] = handler; }
     dispatch(type, event = {}) { return this.listeners[type]?.({preventDefault() {}, target: this, ...event}); }
     setAttribute(name, value) { this[name] = value; }

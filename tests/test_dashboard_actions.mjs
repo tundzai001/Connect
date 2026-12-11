@@ -34,6 +34,7 @@ test('rename keeps the dialog open until ACK and blocks duplicate submissions', 
     const input = element({value: 'New name'});
     const nodes = {
         '#manageDeviceName': input,
+        '#manageRoverSection': element({hidden: true}),
         '#manageDeviceForm': element({querySelector: () => submit, querySelectorAll: () => [input, submit]}),
         '#manageDeviceDialog': element({close: () => { closed = true; }}),
         '#manageDeviceError': element(),
@@ -60,6 +61,7 @@ test('rename failure keeps the form available and reports an inline error', asyn
     const submit = element({textContent: 'Lưu thay đổi'});
     const nodes = {
         '#manageDeviceName': element({value: 'New name'}),
+        '#manageRoverSection': element({hidden: true}),
         '#manageDeviceForm': element({querySelector: () => submit, querySelectorAll: () => [submit]}),
         '#manageDeviceDialog': element({close: () => { closed = true; }}), '#manageDeviceError': element(),
     };

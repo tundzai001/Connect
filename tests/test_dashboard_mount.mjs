@@ -8,6 +8,9 @@ test('dashboard readiness waits for the React commit before form handlers bind',
     globalThis.React = {
         createElement: (type, props, ...children) => ({type, props, children}),
         useLayoutEffect: (effect) => { afterCommit = effect; },
+        useState: (initialValue) => [initialValue, () => {}],
+        useRef: (initialValue) => ({current: initialValue}),
+        useEffect() {},
     };
     globalThis.location = {pathname: '/dashboard'};
     globalThis.document = {getElementById: () => ({id: 'app-root'})};
@@ -36,6 +39,9 @@ test('/dashboard renders overview view and /devices renders devices view with di
     globalThis.React = {
         createElement: (type, props, ...children) => ({type, props, children}),
         useLayoutEffect: (effect) => { effect(); },
+        useState: (initialValue) => [initialValue, () => {}],
+        useRef: (initialValue) => ({current: initialValue}),
+        useEffect() {},
     };
     globalThis.document = {getElementById: () => ({id: 'app-root'})};
     globalThis.window = {
@@ -96,8 +102,10 @@ test('/dashboard renders overview view and /devices renders devices view with di
         globalThis.location = {pathname: '/mobile-base'};
         await mountDevicesView();
         const baseMain = shellNode.children.find((c) => c?.props?.className?.includes('dashboard-main'));
-        assert.equal(baseMain.children[0].type.name, 'MobileBasePage');
-        assert.equal(baseMain.children[1], null, 'mobile base does not mount the Linux device table');
+        const mobileBaseContainer = baseMain.children[2];
+        assert.equal(mobileBaseContainer.props.hidden, false);
+        assert.equal(mobileBaseContainer.children[0].type.name, 'MobileBasePage');
+        assert.equal(baseMain.children[1].props.hidden, true, 'mobile base hides the Linux device table');
     } finally {
         for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
     }
