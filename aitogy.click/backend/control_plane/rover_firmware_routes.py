@@ -72,6 +72,7 @@ def build_rover_firmware_router(
 ) -> APIRouter:
     router = APIRouter(tags=["rover-firmware"])
     firmware_dir = Path(settings.rover_firmware_dir)
+    active_updates: dict[str, int] = {}
 
     @router.get("/api/rover/firmware/latest")
     async def get_latest_rover_firmware() -> dict[str, Any]:
@@ -96,7 +97,7 @@ def build_rover_firmware_router(
         resolved_releases_dir = releases_dir.resolve()
         for release_dir in releases_dir.iterdir():
             version = release_dir.name
-            if not release_dir.is_dir() or not VERSION_PATTERN.fullmatch(version):
+            if not release_dir.is_dir() or not VERSION_PATTERN.fullmatch(version) or (release_dir / ".deleted").exists():
                 continue
             try:
                 resolved_release_dir = release_dir.resolve()
@@ -132,9 +133,44 @@ def build_rover_firmware_router(
             target.relative_to((firmware_dir / "releases").resolve())
         except ValueError as error:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid Rover firmware version") from error
-        if not target.is_file():
+        if not target.is_file() or (target.parent / ".deleted").exists():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rover firmware file not found")
         return FileResponse(path=str(target), media_type="application/octet-stream", filename=ROVER_FIRMWARE_BIN)
+
+    @router.delete("/api/admin/rover/firmware/releases/{version}")
+    async def delete_rover_firmware(version: str, user: User = Depends(current_user)):
+        require_admin(user)
+        version = _safe_version(version)
+        if version in active_updates:
+            raise HTTPException(409, "Rover firmware is currently being sent; retry after OTA completes")
+        release_dir = (firmware_dir / "releases" / version).resolve()
+        try:
+            release_dir.relative_to((firmware_dir / "releases").resolve())
+        except ValueError as error:
+            raise HTTPException(400, "invalid Rover firmware version") from error
+        binary = release_dir / ROVER_FIRMWARE_BIN
+        if not binary.is_file() or (release_dir / ".deleted").exists():
+            raise HTTPException(404, "Rover firmware release not found")
+        # Retain a tombstone so GitHub sync cannot restore an explicitly deleted version.
+        (release_dir / ".deleted").write_text(utc_now().isoformat())
+        binary.unlink()
+        if _load_latest(firmware_dir).get("version") == version:
+            rows = (await list_rover_firmware_releases(user))["releases"]
+            metadata = {"target": ROVER_FIRMWARE_TARGET, "version": None, "files": {}, "is_default": True}
+            if rows:
+                latest = rows[0]
+                content = (firmware_dir / "releases" / latest["version"] / ROVER_FIRMWARE_BIN).read_bytes()
+                metadata = {"target": ROVER_FIRMWARE_TARGET, "version": latest["version"],
+                            "files": {ROVER_FIRMWARE_BIN: {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}},
+                            "updated_at": latest["uploaded_at"], "is_default": False}
+            temporary = firmware_dir / "latest.json.tmp"
+            temporary.write_text(json.dumps(metadata))
+            temporary.replace(firmware_dir / LATEST_META_FILE)
+        if add_audit and database:
+            async with database.sessions() as session:
+                add_audit(session, "rover_firmware.deleted", user, details={"version": version})
+                await session.commit()
+        return {"ok": True, "version": version}
 
     @router.post("/api/admin/rover/firmware/upload", status_code=status.HTTP_200_OK)
     async def upload_rover_firmware(
@@ -215,83 +251,89 @@ def build_rover_firmware_router(
         if mqtt_control is None or not mqtt_control.connected:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="MQTT firmware transport is unavailable")
 
-        now = utc_now()
-        command_id = secrets.token_urlsafe(18)
-        transfer_id = secrets.token_hex(8)
-        chunk_size = 4096
-        chunk_count = (size + chunk_size - 1) // chunk_size
-        expires_at = int((now + timedelta(minutes=30)).timestamp())
-        async with database.sessions() as session:
-            device = await session.get(Device, device_id)
-            if device is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="device not found")
-            await require_device_role(session, device, user, settings.auth_enabled, "admin")
-            if device.device_type != "rover_monitoring":
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTA update is only available for Rover monitoring devices")
-            if not device.provisioned:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Rover must be provisioned before OTA updates")
-            if not device.mqtt_connected:
-                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Rover is not connected to MQTT")
-            command = Command(
-                id=command_id,
-                device_id=device_id,
-                command_type="rover.ota.install",
-                payload={},
-                issued_at=now,
-                expires_at=datetime.fromtimestamp(expires_at, timezone.utc),
-            )
-            session.add(command)
-            await session.commit()
+        active_updates[version] = active_updates.get(version, 0) + 1
+        try:
+            now = utc_now()
+            command_id = secrets.token_urlsafe(18)
+            transfer_id = secrets.token_hex(8)
+            chunk_size = 4096
+            chunk_count = (size + chunk_size - 1) // chunk_size
+            expires_at = int((now + timedelta(minutes=30)).timestamp())
+            async with database.sessions() as session:
+                device = await session.get(Device, device_id)
+                if device is None:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="device not found")
+                await require_device_role(session, device, user, settings.auth_enabled, "admin")
+                if device.device_type != "rover_monitoring":
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTA update is only available for Rover monitoring devices")
+                if not device.provisioned:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Rover must be provisioned before OTA updates")
+                if not device.mqtt_connected:
+                    raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Rover is not connected to MQTT")
+                command = Command(
+                    id=command_id,
+                    device_id=device_id,
+                    command_type="rover.ota.install",
+                    payload={},
+                    issued_at=now,
+                    expires_at=datetime.fromtimestamp(expires_at, timezone.utc),
+                )
+                session.add(command)
+                await session.commit()
 
-        payload = {
-            "target": ROVER_FIRMWARE_TARGET,
-            "version": version,
-            "size": size,
-            "sha256": digest,
-            "transfer_id": transfer_id,
-            "chunk_size": chunk_size,
-            "chunk_count": chunk_count,
-        }
-        payload["ota_signature"] = sign_rover_ota_manifest(
-            derive_device_command_key(settings, device_id), device_id, command_id,
-            expires_at, version, size, digest, transfer_id, chunk_size, chunk_count,
-        )
-        envelope = {
-            "type": "command",
-            "command_id": command_id,
-            "device_id": device_id,
-            "command_type": "rover.ota.install",
-            "payload": payload,
-            "issued_at": int(now.timestamp()),
-            "expires_at": expires_at,
-        }
-        if not await mqtt_control.publish_rover_command(device_id, envelope):
+            payload = {
+                "target": ROVER_FIRMWARE_TARGET,
+                "version": version,
+                "size": size,
+                "sha256": digest,
+                "transfer_id": transfer_id,
+                "chunk_size": chunk_size,
+                "chunk_count": chunk_count,
+            }
+            payload["ota_signature"] = sign_rover_ota_manifest(
+                derive_device_command_key(settings, device_id), device_id, command_id,
+                expires_at, version, size, digest, transfer_id, chunk_size, chunk_count,
+            )
+            envelope = {
+                "type": "command",
+                "command_id": command_id,
+                "device_id": device_id,
+                "command_type": "rover.ota.install",
+                "payload": payload,
+                "issued_at": int(now.timestamp()),
+                "expires_at": expires_at,
+            }
+            if not await mqtt_control.publish_rover_command(device_id, envelope):
+                async with database.sessions() as session:
+                    stored_command = await session.get(Command, command_id)
+                    if stored_command is not None:
+                        stored_command.status = "unavailable"
+                        stored_command.payload = payload
+                        stored_command.result = {"ok": False, "error": "could not deliver Rover OTA command"}
+                        await session.commit()
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="could not deliver Rover OTA command")
+            if not await mqtt_control.publish_rover_firmware(device_id, binary_path, transfer_id, chunk_size, chunk_count):
+                async with database.sessions() as session:
+                    stored_command = await session.get(Command, command_id)
+                    if stored_command is not None and stored_command.status not in {"completed", "failed"}:
+                        stored_command.status = "failed"
+                        stored_command.transport = "mqtt"
+                        stored_command.payload = payload
+                        stored_command.result = {"ok": False, "error": "Rover firmware transfer failed"}
+                        await session.commit()
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Rover firmware transfer failed; device will keep its current firmware")
+
             async with database.sessions() as session:
                 stored_command = await session.get(Command, command_id)
-                if stored_command is not None:
-                    stored_command.status = "unavailable"
-                    stored_command.payload = payload
-                    stored_command.result = {"ok": False, "error": "could not deliver Rover OTA command"}
-                    await session.commit()
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="could not deliver Rover OTA command")
-        if not await mqtt_control.publish_rover_firmware(device_id, binary_path, transfer_id, chunk_size, chunk_count):
-            async with database.sessions() as session:
-                stored_command = await session.get(Command, command_id)
-                if stored_command is not None and stored_command.status not in {"completed", "failed"}:
-                    stored_command.status = "failed"
+                if stored_command is not None and stored_command.status == "queued":
+                    stored_command.status = "sent"
                     stored_command.transport = "mqtt"
                     stored_command.payload = payload
-                    stored_command.result = {"ok": False, "error": "Rover firmware transfer failed"}
                     await session.commit()
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Rover firmware transfer failed; device will keep its current firmware")
-
-        async with database.sessions() as session:
-            stored_command = await session.get(Command, command_id)
-            if stored_command is not None and stored_command.status == "queued":
-                stored_command.status = "sent"
-                stored_command.transport = "mqtt"
-                stored_command.payload = payload
-                await session.commit()
-        return {"ok": True, "command_id": command_id, "target": ROVER_FIRMWARE_TARGET, "version": version, "status": "sent"}
+            return {"ok": True, "command_id": command_id, "target": ROVER_FIRMWARE_TARGET, "version": version, "status": "sent"}
+        finally:
+            active_updates[version] -= 1
+            if active_updates[version] == 0:
+                del active_updates[version]
 
     return router

@@ -19,19 +19,19 @@ from .rover_firmware_sync import (
 logger = logging.getLogger(__name__)
 
 
-def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchBytes | None = None) -> bool:
+def fetch_base_firmware_release(settings: Settings, fetch_bytes: FetchBytes | None = None):
     if not settings.base_firmware_releases_url.strip():
-        return False
+        return None
     repository, api_url = _release_source(settings.base_firmware_releases_url)
     fetch = fetch_bytes or _github_get
     try:
         release = json.loads(fetch(api_url, _API_ACCEPT, _JSON_LIMIT))
     except HTTPError as error:
         if error.code == 404:
-            return False
+            return None
         raise
     if not isinstance(release, dict) or release.get('draft') or release.get('prerelease'):
-        return False
+        return None
     version = str(release.get('tag_name') or '')
     if not _version_key(version):
         raise FirmwareReleaseSyncError('Base 4G release must use a stable version tag')
@@ -39,7 +39,7 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
               if isinstance(asset, dict) and asset.get('name') == FIRMWARE_BIN]
     # A release may be published before its application binary is attached.
     if not assets:
-        return False
+        return None
     if len(assets) != 1:
         raise FirmwareReleaseSyncError('Base 4G release has duplicate firmware.bin assets')
     image = _read_asset({FIRMWARE_BIN: assets[0]}, FIRMWARE_BIN, repository, version,
@@ -51,6 +51,15 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
     declared_digest = assets[0].get('digest')
     if declared_digest and declared_digest != f'sha256:{digest}':
         raise FirmwareReleaseSyncError('Base 4G firmware SHA-256 does not match GitHub')
+    return release, version, image
+
+
+def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchBytes | None = None) -> bool:
+    fetched = fetch_base_firmware_release(settings, fetch_bytes)
+    if fetched is None:
+        return False
+    release, version, image = fetched
+    digest = hashlib.sha256(image).hexdigest()
     directory = Path(settings.firmware_dir)
     previous = _load_firmware_metadata(directory, settings.expected_agent_version)
     previous_key = _version_key(previous.get('version')) if not previous.get('is_default') else None
@@ -73,10 +82,23 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
     return True
 
 
-async def base_firmware_release_sync_loop(settings: Settings) -> None:
+async def sync_base_firmware_database(settings, database, fetch_bytes=None):
+    from .base_firmware_store import save_release
+    fetched = await asyncio.to_thread(fetch_base_firmware_release, settings, fetch_bytes)
+    if fetched is None:
+        return False
+    release, version, image = fetched
+    return await save_release(database, version, image, 'GitHub Releases',
+                              release.get('html_url'), importing=True)
+
+
+async def base_firmware_release_sync_loop(settings: Settings, database=None) -> None:
     while True:
         try:
-            await asyncio.to_thread(sync_latest_base_firmware_release, settings)
+            if database is None:
+                await asyncio.to_thread(sync_latest_base_firmware_release, settings)
+            else:
+                await sync_base_firmware_database(settings, database)
         except asyncio.CancelledError:
             raise
         except Exception:

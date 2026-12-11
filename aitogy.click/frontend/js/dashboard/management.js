@@ -220,7 +220,10 @@ export async function loadRoverFirmwareReleases() {
                     <span>${escapeHtml(formatFirmwareSize(release.size))} · ${escapeHtml(formatFirmwareDate(release.uploaded_at))}</span>
                     ${release.uploaded_by ? `<small>Tải lên bởi ${escapeHtml(release.uploaded_by)}</small>` : ''}
                 </div>
+                <div class="firmware-release-actions">
                 <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+                    <button class="danger-button" type="button" data-delete-rover-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
+                </div>
             </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
     } catch (error) {
         $('#roverFirmwareReleaseCount').textContent = 'Không tải được';
@@ -243,17 +246,20 @@ async function loadBaseFirmwareRelease() {
     }
     list.innerHTML = '<p class="empty-state">Đang tải firmware Base 4G…</p>';
     try {
-        const firmware = await backend.firmwareLatest();
-        const files = Object.entries(firmware.files || {}).filter(([name]) => name === 'firmware.bin');
-        $('#baseFirmwareReleaseCount').textContent = files.length ? `${files.length} phiên bản` : '0 phiên bản';
-        list.innerHTML = files.length ? files.map(([name, info]) => `
-            <article class="firmware-release is-latest">
+        const response = await backend.baseFirmwareReleases();
+        const releases = response.releases || [];
+        $('#baseFirmwareReleaseCount').textContent = `${releases.length} phiên bản`;
+        list.innerHTML = releases.length ? releases.map((release) => `
+            <article class="firmware-release${release.is_latest ? ' is-latest' : ''}">
                 <span class="firmware-release-icon" aria-hidden="true"><i class="bi bi-cpu"></i></span>
                 <div class="firmware-release-main">
-                    <div class="firmware-release-title"><strong>${escapeHtml(firmware.version)}</strong><span class="firmware-latest-badge">Mới nhất</span></div>
-                    <span>${escapeHtml(formatFirmwareSize(info.size))} · ${escapeHtml(formatFirmwareDate(firmware.updated_at))}</span>
+                    <div class="firmware-release-title"><strong>${escapeHtml(release.version)}</strong>${release.is_latest ? '<span class="firmware-latest-badge">Đang phát hành</span>' : ''}</div>
+                    <span>${escapeHtml(formatFirmwareSize(release.size))} · ${escapeHtml(formatFirmwareDate(release.uploaded_at))}</span>
                 </div>
-                <a class="secondary-button firmware-download" href="${escapeHtml(firmware.download_urls?.[name] || backend.firmwareDownloadUrl(name))}" download="${escapeHtml(name)}"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+                <div class="firmware-release-actions">
+                    <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+                    <button class="danger-button" type="button" data-delete-base-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
+                </div>
             </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
     } catch (error) {
         $('#baseFirmwareReleaseCount').textContent = 'Không tải được';
@@ -361,6 +367,32 @@ export function bindManagement(refresh) {
             form.removeAttribute('aria-busy');
         }
     });
+    for (const target of ['base', 'rover']) {
+        $(`#${target}FirmwareReleaseList`)?.addEventListener('click', async (event) => {
+            const button = event.target.closest(`[data-delete-${target}-release]`);
+            if (!button || button.disabled) return;
+            const version = button.getAttribute(`data-delete-${target}-release`);
+            const label = target === 'base' ? 'Base 4G' : 'Rover Monitoring';
+            if (!window.confirm(`Xóa firmware ${label} ${version}? Bạn sẽ không thể tải lại bản này từ Connect.`)) return;
+            button.disabled = true;
+            button.textContent = 'Đang xóa…';
+            try {
+                if (target === 'base') {
+                    await backend.deleteBaseFirmwareRelease(version);
+                    await loadBaseFirmwareRelease();
+                } else {
+                    await backend.deleteRoverFirmwareRelease(version);
+                    await loadRoverFirmwareReleases();
+                }
+            } catch (error) {
+                const status = $(`#${target}FirmwareUploadStatus`);
+                status.textContent = error.message;
+                status.hidden = false;
+                button.disabled = false;
+                button.textContent = 'Xóa';
+            }
+        });
+    }
     $('#baseFirmwareForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = event.currentTarget;

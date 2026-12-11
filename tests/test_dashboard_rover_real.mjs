@@ -175,9 +175,7 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
     globalThis.history = {state: {}, replaceState(state, _title, url) { this.state = state; this.url = url; }};
     const restoreDocument = installDocument(nodes, selector => selector === '[data-firmware-tab]' ? [tab, roverTab] : [panel, roverPanel]);
     const restoreBackend = overrideBackend({
-        firmwareLatest: async () => ({version: 'v2.4.2', files: {
-            'bootloader.bin': {size: 1024}, 'firmware.bin': {size: 2048},
-        }, download_urls: {'bootloader.bin': '/boot.bin'}}),
+        baseFirmwareReleases: async () => ({releases: [{version: 'v2.4.2', size: 2048, is_latest: true, download_url: '/api/download/firmware.bin'}]}),
         firmwareDownloadUrl: name => `/api/download/${name}`,
         roverFirmwareReleases: async () => ({releases: []}),
     });
@@ -248,7 +246,7 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
             return {firmware: {version: data.values.get('version')}, message: 'Base 4G released'};
         },
         roverFirmwareReleases: async () => ({releases: []}),
-        firmwareLatest: async () => ({version: 'v2.4.2', files: {}}),
+        baseFirmwareReleases: async () => ({releases: []}),
     });
     try {
         bindManagement(async () => {});
@@ -337,5 +335,91 @@ test('real management actions create pairings, audit history and move or unbind 
         else globalThis.window = previousWindow;
         restoreBackend();
         restoreDocument();
+    }
+});
+
+test('Base release deletion confirms, refreshes history and restores controls on failure', async () => {
+    let click;
+    const list = element({addEventListener(type, handler) { if (type === 'click') click = handler; }});
+    const status = element();
+    const nodes = {'#baseFirmwareReleaseList': list, '#baseFirmwareReleaseCount': element(), '#baseFirmwareUploadStatus': status};
+    const restoreDocument = installDocument(nodes);
+    const previousWindow = globalThis.window;
+    globalThis.window = {confirm: () => false};
+    let removed;
+    const restoreBackend = overrideBackend({
+        baseFirmwareReleases: async () => ({releases: [
+            {version: 'v1.0.0', size: 128, download_url: '/api/firmware/releases/v1.0.0/firmware.bin'},
+        ]}),
+        deleteBaseFirmwareRelease: async version => { removed = version; },
+    });
+    const button = {getAttribute: () => 'v2.0.0', disabled: false, textContent: 'Xóa'};
+    const event = {target: {closest: () => button}};
+    try {
+        bindManagement(async () => {});
+        await click({target: {closest: () => null}});
+        await click(event);
+        assert.equal(removed, undefined);
+        window.confirm = () => true;
+        await click(event);
+        assert.equal(removed, 'v2.0.0');
+        assert.match(list.innerHTML, /v1\.0\.0/);
+        assert.doesNotMatch(list.innerHTML, /v2\.0\.0/);
+        assert.equal(nodes['#baseFirmwareReleaseCount'].textContent, '1 phiên bản');
+        await click(event); // Busy button cannot submit twice.
+        button.disabled = false;
+        backend.deleteBaseFirmwareRelease = async () => { throw new Error('Không thể xóa'); };
+        await click(event);
+        assert.equal(button.disabled, false);
+        assert.equal(button.textContent, 'Xóa');
+        assert.equal(status.hidden, false);
+        assert.equal(status.textContent, 'Không thể xóa');
+    } finally {
+        restoreBackend(); restoreDocument();
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+    }
+});
+
+test('Rover release deletion confirms, refreshes history and restores controls on failure', async () => {
+    let click;
+    const list = element({addEventListener(type, handler) { if (type === 'click') click = handler; }});
+    const status = element();
+    const nodes = {'#roverFirmwareReleaseList': list, '#roverFirmwareReleaseCount': element(), '#roverFirmwareUploadStatus': status};
+    const restoreDocument = installDocument(nodes);
+    const previousWindow = globalThis.window;
+    globalThis.window = {confirm: () => false};
+    let removed;
+    const restoreBackend = overrideBackend({
+        roverFirmwareReleases: async () => ({releases: [
+            {version: 'v1.0.0', size: 128, download_url: '/api/firmware/releases/v1.0.0/firmware.bin'},
+        ]}),
+        deleteRoverFirmwareRelease: async version => { removed = version; },
+    });
+    const button = {getAttribute: () => 'v2.0.0', disabled: false, textContent: 'Xóa'};
+    const event = {target: {closest: () => button}};
+    try {
+        bindManagement(async () => {});
+        await click({target: {closest: () => null}});
+        await click(event);
+        assert.equal(removed, undefined);
+        window.confirm = () => true;
+        await click(event);
+        assert.equal(removed, 'v2.0.0');
+        assert.match(list.innerHTML, /v1\.0\.0/);
+        assert.doesNotMatch(list.innerHTML, /v2\.0\.0/);
+        assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, '1 phiên bản');
+        await click(event); // Busy button cannot submit twice.
+        button.disabled = false;
+        backend.deleteRoverFirmwareRelease = async () => { throw new Error('Không thể xóa'); };
+        await click(event);
+        assert.equal(button.disabled, false);
+        assert.equal(button.textContent, 'Xóa');
+        assert.equal(status.hidden, false);
+        assert.equal(status.textContent, 'Không thể xóa');
+    } finally {
+        restoreBackend(); restoreDocument();
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
     }
 });

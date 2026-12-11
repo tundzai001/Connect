@@ -124,6 +124,12 @@ def _atomic_write(path: Path, content: bytes) -> None:
 
 def _import_verified_release(settings: Settings, release: dict, version: str, content: bytes, digest: str) -> bool:
     firmware_dir = Path(settings.rover_firmware_dir)
+    deleted = firmware_dir / "releases"
+    if deleted.is_dir() and any(
+        (directory / ".deleted").exists() and _version_key(directory.name) == _version_key(version)
+        for directory in deleted.iterdir() if directory.is_dir()
+    ):
+        return False
     latest = _load_latest(firmware_dir)
     release_key = _version_key(version)
     current_version = str(latest.get("version") or "")

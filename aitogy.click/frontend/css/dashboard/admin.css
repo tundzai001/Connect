@@ -238,3 +238,10 @@ html[data-theme="light"] .admin-card {
 }
 html[data-theme="light"] .firmware-release.is-latest { background: rgba(15, 118, 110, .045); }
 html[data-theme="light"] .firmware-release-icon { border-color: rgba(15, 118, 110, .2); background: rgba(15, 118, 110, .06); color: var(--dash-teal); }
+
+.firmware-release-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.firmware-release-actions .danger-button { min-height: 40px; padding: 8px 12px; border: 1px solid var(--dash-red); border-radius: 9px; background: transparent; color: var(--dash-red); cursor: pointer; }
+.firmware-release-actions .danger-button:hover { background: color-mix(in srgb, var(--dash-red) 10%, transparent); }
+.firmware-release-actions .danger-button:disabled { opacity: .6; cursor: wait; }
+
+@media (max-width: 620px) { .firmware-release-actions { grid-column: 2; } }

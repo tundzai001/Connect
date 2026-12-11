@@ -1,5 +1,6 @@
 """Exercise Rover configuration and signed OTA release APIs without services."""
 
+import asyncio
 import hashlib
 import io
 import json
@@ -295,6 +296,51 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(envelope["payload"]["ota_signature"])
         mqtt.publish_rover_firmware.assert_awaited_once()
         self.assertEqual(self.command.status, "sent")
+
+
+    async def test_delete_rover_release_reselects_latest_and_blocks_sync(self):
+        from backend.control_plane.rover_firmware_sync import _import_verified_release
+        endpoints = self.firmware_router(audit=MagicMock())
+        image = b"\xe9" + bytes(31)
+        for version in ('v1.0.0', 'v2.0.0'):
+            await endpoints['upload_rover_firmware'](version=version,
+                firmware=UploadFile(filename='firmware.bin', file=io.BytesIO(image)), user=self.user)
+        await endpoints['delete_rover_firmware']('v2.0.0', self.user)
+        latest = await endpoints['get_latest_rover_firmware']()
+        self.assertEqual(latest['version'], 'v1.0.0')
+        self.assertEqual(latest['files']['firmware.bin']['sha256'], hashlib.sha256(image).hexdigest())
+        rows = (await endpoints['list_rover_firmware_releases'](self.user))['releases']
+        self.assertEqual([row['version'] for row in rows], ['v1.0.0'])
+        with self.assertRaises(HTTPException) as missing:
+            await endpoints['download_rover_firmware']('v2.0.0', 'firmware.bin')
+        self.assertEqual(missing.exception.status_code, 404)
+        self.assertFalse(_import_verified_release(self.settings, {}, 'v2.0.0', image, hashlib.sha256(image).hexdigest()))
+        with self.assertRaises(HTTPException): await endpoints['delete_rover_firmware']('../outside', self.user)
+        with self.assertRaises(HTTPException): await endpoints['delete_rover_firmware']('missing', self.user)
+        await endpoints['delete_rover_firmware']('v1.0.0', self.user)
+        self.assertTrue((await endpoints['get_latest_rover_firmware']())['is_default'])
+
+    async def test_delete_rover_release_is_blocked_during_ota(self):
+        self.write_release()
+        entered = asyncio.Event()
+        finish = asyncio.Event()
+        async def sending(*_):
+            entered.set()
+            await finish.wait()
+            return True
+        mqtt = SimpleNamespace(connected=True, publish_rover_command=AsyncMock(side_effect=sending),
+                               publish_rover_firmware=AsyncMock(return_value=True))
+        endpoints = self.firmware_router(mqtt)
+        transfer = asyncio.create_task(endpoints['update_rover_firmware']('rover-1', self.user))
+        await entered.wait()
+        try:
+            with self.assertRaises(HTTPException) as busy:
+                await endpoints['delete_rover_firmware']('v3.1.0', self.user)
+            self.assertEqual(busy.exception.status_code, 409)
+        finally:
+            finish.set()
+            await transfer
+        await endpoints['delete_rover_firmware']('v3.1.0', self.user)
 
 
 if __name__ == "__main__":

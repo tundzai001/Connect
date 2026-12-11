@@ -51,6 +51,22 @@ class ProvisionPostgresTests(unittest.IsolatedAsyncioTestCase):
         self.provision = next(route.endpoint for route in self.app.routes if getattr(route, 'name', None) == 'provision_device')
         self.request = ProvisionRequest(name='Test Pi', request_id=uuid.uuid4().hex)
 
+    async def test_base_firmware_binary_round_trip_and_deletion_in_postgres(self):
+        from backend.control_plane.base_firmware_store import save_release, read_release, delete_release
+        version = 'db-' + uuid.uuid4().hex[:24]
+        image = b'\xe9' + bytes(127)
+        database = self.app.state.database
+        self.assertTrue(await save_release(database, version, image, 'admin'))
+        self.assertEqual(await read_release(database, version), image)
+        with self.assertRaises(HTTPException) as conflict:
+            await save_release(database, version, image + b'x', 'admin')
+        self.assertEqual(conflict.exception.status_code, 409)
+        await delete_release(database, version)
+        with self.assertRaises(HTTPException) as missing:
+            await read_release(database, version)
+        self.assertEqual(missing.exception.status_code, 404)
+        self.assertFalse(await save_release(database, version, image, 'GitHub', importing=True))
+
     async def command_rows(self):
         async with self.app.state.database.sessions() as session:
             return list((await session.scalars(select(Command).where(Command.device_id == self.device_id))).all())

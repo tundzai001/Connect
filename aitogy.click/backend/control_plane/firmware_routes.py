@@ -221,6 +221,9 @@ def build_firmware_router(
     add_audit=None,
     database=None,
 ) -> APIRouter:
+    if database is not None:
+        from .base_firmware_db_routes import build_base_firmware_db_router
+        return build_base_firmware_db_router(settings, database, current_user, require_admin, add_audit)
     router = APIRouter(tags=["firmware"])
     firmware_dir = Path(settings.firmware_dir)
     default_version = settings.expected_agent_version or "V2.4.2"
