@@ -21,11 +21,11 @@ def version_key(value: str | None) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups()) if match else None
 
 
-def version_aliases(version: str) -> tuple[str, ...]:
+def version_aliases(version: str) -> list[str]:
     if version_key(version) is None:
-        return (version,)
+        return [version]
     number = version.lstrip('vV')
-    return number, 'v' + number, 'V' + number
+    return [number, 'v' + number, 'V' + number]
 
 
 async def matching_releases(session, model, version, *, for_write=False):
