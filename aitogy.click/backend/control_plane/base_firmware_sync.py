@@ -9,11 +9,12 @@ import logging
 from pathlib import Path
 from urllib.error import HTTPError
 
+from .base_firmware_store import save_release, version_key
 from .config import Settings
 from .firmware_routes import ALLOWED_FIRMWARE_FILES, FIRMWARE_BIN, _load_firmware_metadata, _validate_image_header
 from .rover_firmware_sync import (
     FetchBytes, FirmwareReleaseSyncError, _API_ACCEPT, _JSON_LIMIT, _atomic_write,
-    _github_get, _read_asset, _release_source, _version_key,
+    _github_get, _read_asset, _release_source,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ def fetch_base_firmware_release(settings: Settings, fetch_bytes: FetchBytes | No
     if not isinstance(release, dict) or release.get('draft') or release.get('prerelease'):
         return None
     version = str(release.get('tag_name') or '')
-    if not _version_key(version):
+    if not version_key(version):
         raise FirmwareReleaseSyncError('Base 4G release must use a stable version tag')
     assets = [asset for asset in release.get('assets', [])
               if isinstance(asset, dict) and asset.get('name') == FIRMWARE_BIN]
@@ -62,11 +63,11 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
     digest = hashlib.sha256(image).hexdigest()
     directory = Path(settings.firmware_dir)
     previous = _load_firmware_metadata(directory, settings.expected_agent_version)
-    previous_key = _version_key(previous.get('version')) if not previous.get('is_default') else None
-    if previous_key and _version_key(version) < previous_key:
+    previous_key = version_key(previous.get('version')) if not previous.get('is_default') else None
+    if previous_key and version_key(version) < previous_key:
         return False
     target = directory / FIRMWARE_BIN
-    if previous.get('version') == version and target.is_file():
+    if previous_key == version_key(version) and target.is_file():
         if hashlib.sha256(target.read_bytes()).hexdigest() == digest:
             return False
         raise FirmwareReleaseSyncError('Base 4G release reuses a version with different firmware')
@@ -83,7 +84,6 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
 
 
 async def sync_base_firmware_database(settings, database, fetch_bytes=None):
-    from .base_firmware_store import save_release
     fetched = await asyncio.to_thread(fetch_base_firmware_release, settings, fetch_bytes)
     if fetched is None:
         return False

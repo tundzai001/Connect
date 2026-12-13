@@ -6,12 +6,43 @@ from pathlib import Path
 import re
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import undefer
 
 from .entities import BaseFirmwareRelease, RoverFirmwareRelease, utc_now
 from .firmware_routes import FIRMWARE_BIN, ALLOWED_FIRMWARE_FILES, _load_firmware_metadata, _validate_image_header
+
+_SEMVER_PATTERN = re.compile(r'[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
+
+
+def version_key(value: str | None) -> tuple[int, int, int] | None:
+    match = _SEMVER_PATTERN.fullmatch(value or '')
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def version_aliases(version: str) -> tuple[str, ...]:
+    if version_key(version) is None:
+        return (version,)
+    number = version.lstrip('vV')
+    return number, 'v' + number, 'V' + number
+
+
+async def matching_releases(session, model, version, *, for_write=False):
+    aliases = version_aliases(version)
+    if for_write and len(aliases) > 1 and session.get_bind().dialect.name == 'postgresql':
+        # Lock even the first insert, when there is no row to lock with FOR UPDATE.
+        await session.scalar(select(func.pg_advisory_xact_lock(
+            func.hashtext(model.__tablename__), func.hashtext(aliases[0]))))
+    result = await session.scalars(select(model).where(model.version.in_(aliases)))
+    return result.all()
+
+
+def _check_existing(rows, digest, importing):
+    active = [row for row in rows if row.deleted_at is None]
+    if importing and (not active or any(row.sha256 == digest for row in active)):
+        return
+    raise HTTPException(409, 'Firmware version already exists; publish a new version')
 
 
 def validate_release(version: str, content: bytes) -> str:
@@ -37,11 +68,10 @@ async def save_release(database, version, content, uploaded_by, source_url=None,
             raise HTTPException(400, 'invalid Rover firmware image')
     digest = hashlib.sha256(content).hexdigest()
     async with database.sessions() as session:
-        previous = await session.get(model, version)
-        if previous is not None:
-            if importing and (previous.deleted_at or previous.sha256 == digest):
-                return False
-            raise HTTPException(409, 'Firmware version already exists; publish a new version')
+        previous = await matching_releases(session, model, version, for_write=True)
+        if previous:
+            _check_existing(previous, digest, importing)
+            return False
         session.add(model(version=version, content=content, size=len(content),
                     sha256=digest, uploaded_by=uploaded_by, source_url=source_url,
                     uploaded_at=uploaded_at or utc_now()))
@@ -59,9 +89,8 @@ async def list_releases(database, model=BaseFirmwareRelease):
             .where(model.deleted_at.is_(None))
             .order_by(model.uploaded_at.desc(), model.version.desc()))
         rows = result.all()
-        from .rover_firmware_sync import _version_key
-        if rows and all(_version_key(row.version) is not None for row in rows):
-            rows.sort(key=lambda row: _version_key(row.version), reverse=True)
+        if rows and all(version_key(row.version) is not None for row in rows):
+            rows.sort(key=lambda row: version_key(row.version), reverse=True)
         return [{'version': row.version, 'size': row.size, 'sha256': row.sha256,
                  'uploaded_at': row.uploaded_at.isoformat(), 'uploaded_by': row.uploaded_by,
                  'is_latest': index == 0,
@@ -77,6 +106,8 @@ async def read_release(database, version, model=BaseFirmwareRelease):
                                           model.deleted_at.is_(None)))
         if row is None or row.content is None:
             raise HTTPException(404, 'firmware release not found')
+        if len(row.content) != row.size or hashlib.sha256(row.content).hexdigest() != row.sha256:
+            raise HTTPException(409, 'Stored firmware does not match release metadata')
         return row.content
 
 

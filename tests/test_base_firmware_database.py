@@ -35,6 +35,7 @@ class SqlDatabase:
         with self.factory() as session:
             fallback = self.fallback_session
             class AsyncSession:
+                def get_bind(self): return session.get_bind()
                 def add(self, value):
                     if isinstance(value, (BaseFirmwareRelease, RoverFirmwareRelease)):
                         session.add(value)
@@ -158,3 +159,31 @@ class BaseFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.releases(), [])
         release['assets'] = []
         self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
+
+    async def test_github_alias_cannot_replace_or_restore_manual_release(self):
+        asset = {'name': 'firmware.bin', 'size': len(self.image),
+                 'browser_download_url': 'https://github.com/example/base/releases/download/v1.0.0/firmware.bin'}
+        release = {'tag_name': 'v1.0.0', 'assets': [asset]}
+        def fetch(url, *_): return json.dumps(release).encode() if url.endswith('/latest') else self.image
+        original = self.image[:-1] + b'x'
+        self.assertEqual((await self.upload('1.0.0', original))[0], 200)
+        self.assertEqual((await self.upload('V1.0.0'))[0], 409)
+        with self.assertRaises(HTTPException) as conflict:
+            await sync_base_firmware_database(self.settings, self.db, fetch)
+        self.assertEqual(conflict.exception.status_code, 409)
+        rows = await self.releases()
+        self.assertEqual([row['version'] for row in rows], ['1.0.0'])
+        self.assertEqual((await request(self.app, 'GET', rows[0]['download_url']))[2], original)
+        self.assertEqual((await request(self.app, 'DELETE', '/api/admin/firmware/releases/1.0.0'))[0], 200)
+        self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
+        self.assertEqual((await self.upload('V1.0.0'))[0], 409)
+        self.assertEqual(await self.releases(), [])
+
+    async def test_custom_labels_are_distinct_and_corrupted_download_is_blocked(self):
+        for version in ('build', 'vbuild', '1.0.0-rc1', 'v1.0.0-rc1'):
+            self.assertEqual((await self.upload(version))[0], 200)
+        with self.db.factory() as session:
+            session.get(BaseFirmwareRelease, 'build').content = self.image[:-1] + b'x'
+            session.commit()
+        status, _, _ = await request(self.app, 'GET', '/api/firmware/releases/build/firmware.bin')
+        self.assertEqual(status, 409)

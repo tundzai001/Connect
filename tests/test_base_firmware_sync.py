@@ -40,6 +40,9 @@ class BaseFirmwareSyncTests(unittest.TestCase):
         self.assertIn('bootloader.bin', meta['files'])
         self.assertEqual((root / 'firmware.bin').read_bytes(), self.image)
         self.assertFalse(sync_latest_base_firmware_release(self.settings, self.fetch))
+        meta['version'] = '1.1.0'
+        (root / 'latest.json').write_text(json.dumps(meta))
+        self.assertFalse(sync_latest_base_firmware_release(self.settings, self.fetch))
         (root / 'firmware.bin').write_bytes(b'different')
         with self.assertRaises(FirmwareReleaseSyncError):
             sync_latest_base_firmware_release(self.settings, self.fetch)

@@ -4,7 +4,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from .base_firmware_store import save_release, read_release, list_releases
+from .base_firmware_store import list_releases, matching_releases, read_release, save_release, version_aliases
 from .entities import RoverFirmwareRelease, utc_now
 from .rover_firmware_routes import _load_latest, VERSION_PATTERN, ROVER_FIRMWARE_BIN, ROVER_FIRMWARE_TARGET
 
@@ -24,7 +24,10 @@ async def latest_rover_metadata(database):
 
 async def _import_deleted(database, version):
     async with database.sessions() as session:
-        row = await session.get(RoverFirmwareRelease, version)
+        rows = await matching_releases(session, RoverFirmwareRelease, version, for_write=True)
+        row = next((entry for entry in rows if entry.version == version), None)
+        if row is None and any(entry.deleted_at for entry in rows):
+            return
         if row is None:
             row = RoverFirmwareRelease(version=version, size=0, sha256='', uploaded_by='Legacy import')
             session.add(row)
@@ -38,26 +41,35 @@ def _remove_empty(directory):
         directory.rmdir()
 
 
+async def _verify_import(database, version, digest):
+    async with database.sessions() as session:
+        rows = await matching_releases(session, RoverFirmwareRelease, version)
+        active = [row for row in rows if row.deleted_at is None]
+        stored_version = next((row.version for row in active if row.sha256 == digest), None)
+    if not rows or (active and not stored_version):
+        raise ValueError('Rover DB verification failed; legacy BIN retained')
+    if stored_version:
+        stored = await read_release(database, stored_version, RoverFirmwareRelease)
+        if hashlib.sha256(stored).hexdigest() != digest:
+            raise ValueError('Rover DB verification failed; legacy BIN retained')
+
+
 async def _import_binary(settings, database, binary, latest):
     content = binary.read_bytes()
     digest = hashlib.sha256(content).hexdigest()
-    if binary.parent.name == latest.get('version'):
+    version = binary.parent.name
+    is_latest = latest.get('version') in version_aliases(version)
+    if is_latest:
         info = latest.get('files', {}).get(ROVER_FIRMWARE_BIN, {})
         if (info.get('sha256') and info['sha256'].lower() != digest
                 or info.get('size') is not None and info['size'] != len(content)):
             raise ValueError('Legacy Rover firmware does not match release metadata')
-    created = await save_release(database, binary.parent.name, content,
-        (latest.get('uploaded_by') or 'Legacy import') if binary.parent.name == latest.get('version') else 'Legacy import',
+    created = await save_release(database, version, content,
+        (latest.get('uploaded_by') or 'Legacy import') if is_latest else 'Legacy import',
         importing=True,
         model=RoverFirmwareRelease, max_bytes=settings.rover_firmware_max_bytes,
         uploaded_at=datetime.fromtimestamp(binary.stat().st_mtime, timezone.utc))
-    async with database.sessions() as session:
-        row = await session.get(RoverFirmwareRelease, binary.parent.name)
-        deleted = row.deleted_at is not None
-    if not deleted:
-        stored = await read_release(database, binary.parent.name, RoverFirmwareRelease)
-        if hashlib.sha256(stored).hexdigest() != digest:
-            raise ValueError('Rover DB verification failed; legacy BIN retained')
+    await _verify_import(database, version, digest)
     binary.unlink()
     return int(created)
 
@@ -71,6 +83,7 @@ async def import_legacy_rover_releases(settings, database):
         return 0
     latest = _load_latest(root)
     imported = 0
+    binaries = []
     for directory in sorted(releases.iterdir()):
         if directory.is_symlink() or not directory.is_dir() or not VERSION_PATTERN.fullmatch(directory.name):
             logger.warning('Skipping unsafe or unrecognized legacy Rover release directory')
@@ -84,8 +97,13 @@ async def import_legacy_rover_releases(settings, database):
             binary.unlink(missing_ok=True)
             marker.unlink()
         elif binary.is_file():
-            imported += await _import_binary(settings, database, binary, latest)
+            binaries.append(binary)
+            continue
         _remove_empty(directory)
+    # A deletion marker can sort after a BIN using a different version prefix.
+    for binary in binaries:
+        imported += await _import_binary(settings, database, binary, latest)
+        _remove_empty(binary.parent)
     _remove_empty(releases)
     if not releases.exists():
         (root / 'latest.json').unlink(missing_ok=True)

@@ -155,3 +155,74 @@ class RoverFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (self.root / 'releases').symlink_to(external, target_is_directory=True)
             with self.assertRaises(ValueError): await import_legacy_rover_releases(self.settings, self.db)
             self.assertTrue(Path(external).exists())
+
+    async def test_alias_migration_verifies_existing_bin_and_handles_deletion_first(self):
+        self.assertEqual((await self.upload('V1.0.0'))[0], 200)
+        self.assertEqual((await self.upload('1.0.0'))[0], 409)
+        duplicate = self.legacy('v1.0.0')
+        deleted = self.legacy('v2.0.0')
+        deleted.with_name('.deleted').touch()
+        self.legacy('2.0.0')
+        self.assertEqual(await import_legacy_rover_releases(self.settings, self.db), 0)
+        self.assertFalse(duplicate.exists())
+        rows = await list_releases(self.db, RoverFirmwareRelease)
+        self.assertEqual([row['version'] for row in rows], ['V1.0.0'])
+        self.assertEqual(await read_release(self.db, 'V1.0.0', RoverFirmwareRelease), self.image)
+        self.assertEqual((await self.upload('V2.0.0'))[0], 409)
+
+    async def test_migration_retains_conflicting_alias_and_checks_metadata_across_prefixes(self):
+        await self.upload('1.0.0')
+        binary = self.legacy('v1.0.0', self.image + b'x')
+        metadata = self.root / 'latest.json'
+        metadata.write_text(json.dumps({'version': '1.0.0', 'files': {'firmware.bin': {'sha256': '0' * 64}}}))
+        with self.assertRaises(ValueError):
+            await import_legacy_rover_releases(self.settings, self.db)
+        metadata.unlink()
+        with self.assertRaises(HTTPException) as conflict:
+            await import_legacy_rover_releases(self.settings, self.db)
+        self.assertEqual(conflict.exception.status_code, 409)
+        self.assertEqual(binary.read_bytes(), self.image + b'x')
+        self.assertEqual(await read_release(self.db, '1.0.0', RoverFirmwareRelease), self.image)
+
+    async def test_historical_aliases_keep_their_own_download_and_delete_urls(self):
+        with self.db.factory() as session:
+            for version, image in [('1.0.0', self.image), ('v1.0.0', self.image + b'x')]:
+                session.add(RoverFirmwareRelease(version=version, content=image, size=len(image),
+                            sha256=hashlib.sha256(image).hexdigest(), uploaded_by='legacy'))
+            session.commit()
+        self.assertEqual((await self.upload('V1.0.0'))[0], 409)
+        self.assertEqual((await request(self.app, 'DELETE', '/api/admin/rover/firmware/releases/1.0.0'))[0], 200)
+        self.assertEqual((await request(self.app, 'GET', '/api/rover/firmware/download/1.0.0/firmware.bin'))[0], 404)
+        self.assertEqual(await read_release(self.db, 'v1.0.0', RoverFirmwareRelease), self.image + b'x')
+
+    async def test_invalid_legacy_metadata_never_discards_unverified_bin(self):
+        binary = self.legacy('1.0.0')
+        metadata = self.root / 'latest.json'
+        for raw in ('{', '[]', '{"version":"../bad"}'):
+            metadata.write_text(raw)
+            with self.assertRaises(ValueError):
+                await import_legacy_rover_releases(self.settings, self.db)
+            self.assertEqual(binary.read_bytes(), self.image)
+        metadata.unlink()
+        metadata.symlink_to(binary)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            await import_legacy_rover_releases(self.settings, self.db)
+        self.assertEqual(binary.read_bytes(), self.image)
+        self.assertEqual(await list_releases(self.db, RoverFirmwareRelease), [])
+
+    async def test_download_rejects_truncated_rover_bin(self):
+        await self.upload('1.0.0')
+        with self.db.factory() as session:
+            session.get(RoverFirmwareRelease, '1.0.0').content = self.image[:-1]
+            session.commit()
+        status, _, _ = await request(self.app, 'GET', '/api/rover/firmware/download/1.0.0/firmware.bin')
+        self.assertEqual(status, 409)
+
+    async def test_legacy_empty_archive_after_last_deletion_still_imports_markers(self):
+        marker = self.legacy('v1.2.3')
+        marker.rename(marker.with_name('.deleted'))
+        (self.root / 'latest.json').write_text(json.dumps({
+            'target': 'ESP32_ROVER_MONITORING', 'version': None, 'is_default': True, 'files': {}}))
+        self.assertEqual(await import_legacy_rover_releases(self.settings, self.db), 0)
+        self.assertEqual((await self.upload('1.2.3'))[0], 409)
+        self.assertEqual(list(self.root.iterdir()), [])

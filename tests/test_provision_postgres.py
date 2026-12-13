@@ -67,6 +67,22 @@ class ProvisionPostgresTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing.exception.status_code, 404)
         self.assertFalse(await save_release(database, version, image, 'GitHub', importing=True))
 
+    async def test_concurrent_firmware_aliases_create_one_release_per_target(self):
+        from backend.control_plane.base_firmware_store import save_release, list_releases, delete_release
+        from backend.control_plane.entities import BaseFirmwareRelease, RoverFirmwareRelease
+        db = self.app.state.database
+        version = f'{uuid.uuid4().int >> 64}.1.0'
+        aliases = [version, 'v' + version, 'V' + version]
+        image = bytes([0xe9]) + bytes(127)
+        for model in (BaseFirmwareRelease, RoverFirmwareRelease):
+            results = await asyncio.gather(*(save_release(db, name, image, 'GitHub', importing=True, model=model)
+                                             for name in aliases * 3))
+            self.assertEqual(results.count(True), 1)
+            rows = [row for row in await list_releases(db, model) if row['version'] in aliases]
+            self.assertEqual(len(rows), 1)
+            await delete_release(db, rows[0]['version'], model)
+            self.assertFalse(await save_release(db, version, image, 'GitHub', importing=True, model=model))
+
     async def test_rover_firmware_round_trip_and_migration_in_postgres(self):
         import tempfile
         from backend.control_plane.base_firmware_store import save_release, read_release, delete_release, list_releases

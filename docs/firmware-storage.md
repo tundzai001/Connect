@@ -12,6 +12,26 @@ Bản Rover từ GitHub vẫn phải có manifest hợp lệ, kích thước và
 OTA Rover giữ BIN đọc từ DB trong bộ nhớ rồi gửi các khối MQTT theo thứ tự, không
 tạo file firmware tạm. Cơ chế ký lệnh và kiểm tra ảnh firmware được giữ nguyên.
 
+## Phiên bản và tính toàn vẹn của file
+
+Trong từng kho, `1.2.3`, `v1.2.3` và `V1.2.3` là cùng một phiên bản. Connect giữ
+nguyên tên đã lưu và chỉ bỏ qua tiền tố khi so sánh ba thành phần số của bản ổn
+định. Nhãn tùy chỉnh và bản thử nghiệm như `1.2.3-rc1` vẫn được so sánh theo tên
+đầy đủ. Hai kho có thể dùng cùng số phiên bản.
+
+- Khi tải lên thủ công, phiên bản đã có hoặc đã xóa sẽ trả về HTTP 409.
+- Khi đồng bộ, Connect bỏ qua bản đã xóa hoặc có cùng SHA-256. Nếu BIN khác với
+  bản đang lưu, Connect báo xung đột và giữ nguyên bản cũ.
+- PostgreSQL khóa theo kho và số phiên bản trong mỗi giao dịch ghi để các tiến
+  trình đồng bộ và tải lên đồng thời không tạo bản trùng.
+- Nếu DB đã có nhiều tên cho cùng một số phiên bản, Connect giữ từng bản và
+  đường dẫn cũ. Quản trị viên có thể tải và xóa riêng từng bản theo đúng tên.
+- Trước khi trả file, Connect đối chiếu kích thước và SHA-256 với dữ liệu đã lưu.
+  Nếu sai, yêu cầu tải bị từ chối với HTTP 409.
+
+Cập nhật tất cả tiến trình backend cùng lúc để tránh việc bản cũ tiếp tục ghi
+trùng. Thay đổi này không yêu cầu sửa schema hoặc đổi tên dữ liệu hiện có.
+
 ## Chuyển kho cũ sang DB
 
 Khi khởi động, Connect nhập `latest.json` và `firmware.bin` Base cũ từ
@@ -22,7 +42,9 @@ này. Bootloader và bảng phân vùng dùng để nạp USB vẫn có đườn
 Với Rover, backend quét mọi phiên bản trong `AITOGY_ROVER_FIRMWARE_DIR/releases`,
 nhập BIN, commit giao dịch DB, đọc lại dữ liệu đã lưu và kiểm tra SHA-256 trước khi
 xóa BIN nguồn. Checksum và kích thước trong metadata của bản mới nhất cũng được
-kiểm tra nếu có. Các dấu `.deleted` cũ được chuyển thành dấu xóa trong DB.
+kiểm tra nếu có. Connect nhập các dấu `.deleted` trước khi xử lý BIN để bản đã
+xóa không xuất hiện lại dưới tên khác. Nếu BIN cũ trùng phiên bản nhưng khác
+SHA-256 với bản đang lưu, quá trình nhập dừng và giữ file nguồn để đối chiếu.
 Sau đó backend dọn các thư mục phiên bản đã trống và metadata mới nhất đã lỗi thời.
 Upload mới, tải xuống, OTA và đồng bộ GitHub không dùng thư mục làm nguồn dự phòng.
 

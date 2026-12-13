@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aitogy.click"))
 
 from fastapi import HTTPException
-from backend.control_plane.base_firmware_store import save_release, read_release, list_releases
+from backend.control_plane.base_firmware_store import save_release, read_release, list_releases, delete_release
 from backend.control_plane.entities import RoverFirmwareRelease
 from test_base_firmware_database import SqlDatabase
 
@@ -99,6 +99,23 @@ class RoverFirmwareReleaseSyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0]['sha256'], hashlib.sha256(self.image).hexdigest())
         self.assertEqual(list(self.firmware_dir.iterdir()), [])
         self.assertFalse(await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher))
+
+    async def test_github_alias_is_idempotent_and_cannot_replace_or_restore_a_manual_bin(self):
+        for version, image in [('1.2.3', self.image), ('V1.2.3', self.image + b'x')]:
+            with self.subTest(version=version):
+                db = SqlDatabase()
+                self.addCleanup(db.engine.dispose)
+                await save_release(db, version, image, 'admin', model=RoverFirmwareRelease)
+                if image == self.image:
+                    self.assertFalse(await sync_latest_rover_firmware_release(self.settings, db, self.fetcher))
+                else:
+                    with self.assertRaises(HTTPException) as conflict:
+                        await sync_latest_rover_firmware_release(self.settings, db, self.fetcher)
+                    self.assertEqual(conflict.exception.status_code, 409)
+                self.assertEqual(await read_release(db, version, RoverFirmwareRelease), image)
+                await delete_release(db, version, RoverFirmwareRelease)
+                self.assertFalse(await sync_latest_rover_firmware_release(self.settings, db, self.fetcher))
+                self.assertEqual(await list_releases(db, RoverFirmwareRelease), [])
 
     async def test_rejects_bad_hash_without_persisting_release(self):
         manifest = json.loads(self.assets["manifest.json"])

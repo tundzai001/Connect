@@ -14,12 +14,12 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .base_firmware_store import save_release, version_key
 from .config import Settings
 from .rover_firmware_routes import ROVER_FIRMWARE_BIN, ROVER_FIRMWARE_TARGET
 
 logger = logging.getLogger("backend.control_plane.rover_firmware_sync")
 
-_SEMVER_PATTERN = re.compile(r"^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 _SHA256_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
 _REPO_PART_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
 _MANIFEST_NAME = "manifest.json"
@@ -77,11 +77,6 @@ def _release_source(value: str) -> tuple[str, str]:
         )
     repository = f"{segments[0]}/{segments[1]}"
     return repository, f"https://api.github.com/repos/{repository}/releases/latest"
-
-
-def _version_key(value: str | None) -> tuple[int, int, int] | None:
-    match = _SEMVER_PATTERN.fullmatch(value or "")
-    return tuple(int(part) for part in match.groups()) if match else None
 
 
 def _safe_log_value(value: object) -> str:
@@ -143,7 +138,7 @@ def fetch_rover_firmware_release(settings: Settings, fetch_bytes: FetchBytes | N
         return None
 
     version = str(release.get("tag_name") or "")
-    if not _version_key(version):
+    if not version_key(version):
         raise FirmwareReleaseSyncError("GitHub Rover releases must use stable vMAJOR.MINOR.PATCH tags")
     assets = release.get("assets")
     if not isinstance(assets, list):
@@ -189,7 +184,6 @@ def fetch_rover_firmware_release(settings: Settings, fetch_bytes: FetchBytes | N
 
 
 async def sync_latest_rover_firmware_release(settings, database, fetch_bytes=None):
-    from .base_firmware_store import save_release
     from .entities import RoverFirmwareRelease
     fetched = await asyncio.to_thread(fetch_rover_firmware_release, settings, fetch_bytes)
     if fetched is None:

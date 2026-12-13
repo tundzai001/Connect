@@ -31,14 +31,19 @@ VERSION_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$")
 
 def _load_latest(firmware_dir: Path) -> dict[str, Any]:
     meta_file = firmware_dir / LATEST_META_FILE
-    if meta_file.exists():
-        try:
-            metadata = json.loads(meta_file.read_text(encoding="utf-8"))
-            if isinstance(metadata, dict) and metadata.get("version"):
-                return metadata
-        except (OSError, ValueError):
-            logger.warning("Could not read Rover firmware metadata from %s", meta_file)
-    return {"target": ROVER_FIRMWARE_TARGET, "version": None, "files": {}, "is_default": True}
+    if meta_file.is_symlink():
+        raise ValueError("Legacy Rover firmware metadata cannot be a symlink")
+    if not meta_file.exists():
+        return {}
+    metadata = json.loads(meta_file.read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict):
+        raise ValueError("Invalid legacy Rover firmware metadata")
+    version = metadata.get("version")
+    if version is None and metadata.get("is_default") is True and metadata.get("files") == {}:
+        return {}
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+        raise ValueError("Invalid legacy Rover firmware metadata")
+    return metadata
 
 
 def _safe_version(version: str) -> str:
