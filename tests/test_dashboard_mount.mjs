@@ -110,3 +110,66 @@ test('/dashboard renders overview view and /devices renders devices view with di
         for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
     }
 });
+
+test('management renders firmware tabs and Rover dialogs use one MQTT topic', async () => {
+    const nodes = [];
+    const port = {value: '1883'};
+    function render(node) {
+        if (Array.isArray(node)) {
+            node.forEach(render);
+        } else if (node && typeof node === 'object') {
+            if (typeof node.type === 'function') {
+                render(node.type(node.props ?? {}));
+            } else {
+                nodes.push(node);
+                render(node.children);
+            }
+        }
+    }
+
+    globalThis.React = {
+        Fragment: Symbol('Fragment'),
+        createElement: (type, props, ...children) => ({type, props, children}),
+        useLayoutEffect: (effect) => effect(),
+        useState: (initialValue) => [initialValue, () => {}],
+        useRef: (initialValue) => ({current: initialValue}),
+        useEffect() {},
+    };
+    globalThis.location = {pathname: '/management'};
+    globalThis.document = {getElementById: (id) => id === 'roverCreateDataPort' ? port : {id}};
+    globalThis.window = {ReactDOM: {createRoot: () => ({render})}};
+    try {
+        const {mountDashboard} = await import('../aitogy.click/frontend/js/dashboard/view.js');
+        await mountDashboard();
+
+        function get(id) {
+            const node = nodes.find((entry) => entry.props?.id === id);
+            assert.ok(node, `Expected element #${id}`);
+            return node;
+        }
+
+        for (const variant of ['Rover', 'Base4G']) {
+            const {props} = get(`firmwareTab${variant}`);
+            assert.equal(get(props['aria-controls']).props['aria-labelledby'], props.id);
+        }
+
+        for (const prefix of ['roverCreate', 'roverNtrip']) {
+            const host = get(prefix + 'DataHost');
+            const connectorPort = get(prefix + 'DataPort');
+            assert.ok(nodes.indexOf(host) < nodes.indexOf(connectorPort));
+            assert.equal(get(prefix + 'DataTopic').type, 'input');
+            assert.equal(nodes.some((node) => node.props?.id === prefix + 'RtcmTopic'), false);
+        }
+
+        const {onChange} = get('roverCreateDataTls').props;
+        onChange({target: {value: 'tls'}});
+        assert.equal(port.value, '8883');
+        onChange({target: {value: 'tcp'}});
+        assert.equal(port.value, '1883');
+        port.value = '9443';
+        onChange({target: {value: 'tls'}});
+        assert.equal(port.value, '9443');
+    } finally {
+        for (const key of ['React', 'location', 'document', 'window']) delete globalThis[key];
+    }
+});
