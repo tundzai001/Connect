@@ -192,6 +192,39 @@ class BaseFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
         release['assets'] = []
         self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
 
+    async def test_github_usb_bundle_serves_versioned_assets_and_honors_deletion(self):
+        version = 'v1.1.1'
+        binaries = {'firmware.bin': self.image, 'bootloader.bin': self.image + b'boot',
+                    'partitions.bin': b'\xaa\x50' + bytes(30)}
+        release = {'tag_name': version, 'assets': [
+            {'name': name, 'size': len(data), 'digest': f'sha256:{hashlib.sha256(data).hexdigest()}',
+             'browser_download_url': f'https://github.com/example/base/releases/download/{version}/{name}'}
+            for name, data in binaries.items()
+        ]}
+
+        def fetch(url, *_):
+            return json.dumps(release).encode() if url.endswith('/latest') else binaries[url.rsplit('/', 1)[-1]]
+
+        self.assertTrue(await sync_base_firmware_database(self.settings, self.db, fetch))
+        self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
+        latest = json.loads((await request(self.app, 'GET', '/api/firmware/latest'))[2])
+        self.assertEqual(set(latest['files']), set(binaries))
+        for name, expected in binaries.items():
+            status, _, content = await request(self.app, 'GET', latest['download_urls'][name])
+            self.assertEqual(status, 200)
+            self.assertEqual(content, expected)
+        url = latest['download_urls']['bootloader.bin']
+        self.assertIn(f'/releases/{version}/usb/', url)
+        status, _, legacy_bytes = await request(self.app, 'GET', '/api/firmware/download/bootloader.bin')
+        self.assertEqual((status, legacy_bytes), (200, binaries['bootloader.bin']))
+        self.assertEqual((await self.upload('v1.2.0'))[0], 200)
+        latest = json.loads((await request(self.app, 'GET', '/api/firmware/latest'))[2])
+        self.assertEqual(set(latest['files']), {'firmware.bin'})
+        self.assertEqual((await request(self.app, 'GET', url))[0], 200)
+        await request(self.app, 'DELETE', f'/api/admin/firmware/releases/{version}')
+        self.assertEqual((await request(self.app, 'GET', url))[0], 404)
+        self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
+
     async def test_github_alias_cannot_replace_or_restore_manual_release(self):
         asset = {'name': 'firmware.bin', 'size': len(self.image),
                  'browser_download_url': 'https://github.com/example/base/releases/download/v1.0.0/firmware.bin'}

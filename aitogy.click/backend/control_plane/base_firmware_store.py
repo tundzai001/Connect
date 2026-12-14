@@ -13,7 +13,10 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import undefer
 
 from .entities import BaseFirmwareRelease, RoverFirmwareRelease, utc_now
-from .firmware_routes import FIRMWARE_BIN, ALLOWED_FIRMWARE_FILES, _load_firmware_metadata, _validate_image_header
+from .firmware_routes import (
+    ALLOWED_FIRMWARE_FILES, BOOTLOADER_BIN, FIRMWARE_BIN, PARTITIONS_BIN,
+    _load_firmware_metadata, _validate_image_header,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +33,8 @@ async def _firmware_session(database):
         raise HTTPException(503, 'Kho firmware chưa sẵn sàng. Cần cập nhật cơ sở dữ liệu.') from error
 
 
+USB_SUPPORT_FILES = (BOOTLOADER_BIN, PARTITIONS_BIN)
+
 _SEMVER_PATTERN = re.compile(r'[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 
 
@@ -43,6 +48,13 @@ def version_aliases(version: str) -> list[str]:
         return [version]
     number = version.lstrip('vV')
     return [number, 'v' + number, 'V' + number]
+
+
+def usb_bundle_path(firmware_dir, version, digest):
+    number = version_key(version)
+    if number is None or not re.fullmatch(r'[a-f0-9]{64}', digest):
+        return None
+    return Path(firmware_dir) / 'usb' / '.'.join(map(str, number)) / digest
 
 
 async def matching_releases(session, model, version, *, for_write=False):

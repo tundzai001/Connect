@@ -9,9 +9,9 @@ import logging
 from pathlib import Path
 from urllib.error import HTTPError
 
-from .base_firmware_store import save_release, version_key
+from .base_firmware_store import USB_SUPPORT_FILES, list_releases, save_release, usb_bundle_path, version_aliases, version_key
 from .config import Settings
-from .firmware_routes import ALLOWED_FIRMWARE_FILES, FIRMWARE_BIN, _load_firmware_metadata, _validate_image_header
+from .firmware_routes import ALLOWED_FIRMWARE_FILES, FIRMWARE_BIN, PARTITIONS_BIN, _load_firmware_metadata, _validate_image_header
 from .rover_firmware_sync import (
     FetchBytes, FirmwareReleaseSyncError, _API_ACCEPT, _JSON_LIMIT, _atomic_write,
     _github_get, _read_asset, _release_source,
@@ -83,13 +83,48 @@ def sync_latest_base_firmware_release(settings: Settings, fetch_bytes: FetchByte
     return True
 
 
+def _cache_usb_assets(settings, release, version, digest, fetch_bytes):
+    matching = [asset for asset in release.get('assets', [])
+                if isinstance(asset, dict) and asset.get('name') in USB_SUPPORT_FILES]
+    by_name = {asset['name']: asset for asset in matching}
+    if by_name.keys() != set(USB_SUPPORT_FILES):
+        return False
+    if len(matching) != len(by_name):
+        raise FirmwareReleaseSyncError('Base 4G release contains duplicate USB assets')
+    directory = usb_bundle_path(settings.firmware_dir, version, digest)
+    if all((directory / name).is_file() for name in USB_SUPPORT_FILES):
+        return False
+    repository, _ = _release_source(settings.base_firmware_releases_url)
+    files = {}
+    for name in USB_SUPPORT_FILES:
+        content = _read_asset(by_name, name, repository, version, fetch_bytes or _github_get, ALLOWED_FIRMWARE_FILES[name])
+        if name != PARTITIONS_BIN and len(content) < 24:
+            raise FirmwareReleaseSyncError(f'Base 4G asset {name} is truncated')
+        _validate_image_header(name, content)
+        declared_digest = by_name[name].get('digest')
+        if declared_digest and declared_digest != f'sha256:{hashlib.sha256(content).hexdigest()}':
+            raise FirmwareReleaseSyncError(f'Base 4G asset {name} SHA-256 does not match GitHub')
+        files[name] = content
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        _atomic_write(directory / name, content)
+    return True
+
+
 async def sync_base_firmware_database(settings, database, fetch_bytes=None):
     fetched = await asyncio.to_thread(fetch_base_firmware_release, settings, fetch_bytes)
     if fetched is None:
         return False
     release, version, image = fetched
-    return await save_release(database, version, image, 'GitHub Releases',
-                              release.get('html_url'), importing=True)
+    imported = await save_release(database, version, image, 'GitHub Releases',
+                                  release.get('html_url'), importing=True)
+    digest = hashlib.sha256(image).hexdigest()
+    aliases = version_aliases(version)
+    active = any(row['version'] in aliases and row['sha256'] == digest for row in await list_releases(database))
+    if not active:
+        return imported
+    cached = await asyncio.to_thread(_cache_usb_assets, settings, release, version, digest, fetch_bytes)
+    return imported or cached
 
 
 async def base_firmware_release_sync_loop(settings: Settings, database=None) -> None:
