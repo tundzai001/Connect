@@ -41,14 +41,16 @@ jobs:
       - run: >-
           python -m pip install --only-binary :all: coverage==7.10.6
           -r aitogy.click/backend/requirements.txt -r agent/requirements.txt
-      - run: python -m coverage run --source=agent,aitogy.click/backend,aitogy.click/scripts -m unittest discover -s tests
-      - run: node --test tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_auth.mjs tests/test_control_health.mjs tests/firmware.test.mjs
+      - run: python -m coverage run --source=agent,aitogy.click -m unittest discover -s tests
       - run: |
           mkdir -p coverage
-          node --test --experimental-test-coverage --test-reporter=lcov tests/test_dashboard_*.mjs tests/test_auth_loading.mjs tests/test_auth.mjs tests/test_control_health.mjs tests/firmware.test.mjs > coverage/lcov.info
+          node --test --experimental-test-coverage \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
+            tests/*.mjs
       - run: bash tests/test_schema_postgres.sh
       - run: |
-          python -m coverage run --append --source=agent,aitogy.click/backend,aitogy.click/scripts aitogy.click/scripts/build_frontend.py
+          python -m coverage run --append --source=agent,aitogy.click aitogy.click/scripts/build_frontend.py
           cmp aitogy.click/frontend/js/vendor/esptool-js-0.7.1.js aitogy.click/frontend/dist/vendor/esptool-js-0.7.1.js
       - run: python -m coverage xml
       - uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
@@ -58,11 +60,9 @@ jobs:
           args: >
             -Dsonar.projectKey=tundzai001_Connect
             -Dsonar.organization=tundzai001
-            -Dsonar.sources=agent,aitogy.click,aitogy.asia
+            -Dsonar.sources=.
             -Dsonar.tests=tests
-            -Dsonar.inclusions=agent/**,aitogy.click/backend/**,aitogy.click/scripts/**,aitogy.asia/**,aitogy.click/frontend/js/dashboard/main.js,aitogy.click/frontend/js/dashboard/management.js,aitogy.click/frontend/js/dashboard/view.js
-            -Dsonar.exclusions=aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
-            -Dsonar.coverage.exclusions=aitogy.click/scripts/generate_blender_connect.py
+            -Dsonar.exclusions=tests/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
@@ -109,11 +109,11 @@ jobs:
           except Exception as e:
               print('ERR issues:', e)
           try:
-              params = urlencode({'component': 'tundzai001_Connect', 'branch': 'main', 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines'})
+              params = urlencode({'component': 'tundzai001_Connect', 'branch': 'main', 'metricKeys': 'coverage,new_coverage,new_lines_to_cover,new_uncovered_lines'})
               req3 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component?{params}', headers={'Authorization': auth})
               with urllib.request.urlopen(req3) as r:
                   measures = json.loads(r.read().decode()).get('component', {}).get('measures', [])
-                  print('NEW COVERAGE TOTAL:\n', json.dumps(measures, indent=2))
+                  print('COVERAGE TOTAL:\n', json.dumps(measures, indent=2))
           except Exception as e:
               print('ERR coverage total:', e)
           try:
