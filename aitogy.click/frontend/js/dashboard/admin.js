@@ -131,6 +131,8 @@ function openClusterSettings(groupId) {
 }
 
 function switchView(view) {
+    const managementRefresh = $('#managementRefresh');
+    if (managementRefresh) managementRefresh.hidden = view === 'firmware';
     const managementView = ['projects', 'users', 'firmware', 'audit'].includes(view);
     const panelScope = managementView ? '.management-main' : '.dashboard-main:not(.management-main)';
     document.querySelectorAll(`${panelScope} [data-view-panel]`).forEach((panel) => {

@@ -518,3 +518,14 @@ html[data-theme="light"] .table-action:hover {
     .devices-page *, .devices-page .refresh-button[aria-busy="true"] i { transition: none; animation: none; }
     .devices-page button:active:not(:disabled) { transform: none; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes device-row-enter {
+        from { opacity: 0; translate: -12px 0; }
+        to { opacity: 1; translate: 0 0; }
+    }
+
+    .devices-page .device-row-enter:not(:focus-within) {
+        animation: device-row-enter 280ms cubic-bezier(.22, 1, .36, 1) var(--device-row-delay) backwards;
+    }
+}

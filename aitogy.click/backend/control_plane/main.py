@@ -56,6 +56,7 @@ from .entities import (
     utc_now,
 )
 from .firmware_routes import build_firmware_router
+from .firmware_sync_routes import build_firmware_sync_router
 from .rover_firmware_routes import build_rover_firmware_router
 from .rover_firmware_sync import rover_firmware_release_sync_loop
 from .base_firmware_sync import base_firmware_release_sync_loop
@@ -552,6 +553,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             database=database,
         )
     )
+
+    app.include_router(build_firmware_sync_router(settings, database, current_user, require_admin))
 
     app.include_router(
         build_rover_firmware_router(

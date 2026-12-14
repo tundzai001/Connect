@@ -116,7 +116,7 @@ test('real Rover firmware views render releases and handle empty and offline res
 
         backend.roverFirmwareReleases = async () => ({releases: []});
         await loadRoverFirmwareReleases();
-        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /Chưa có phiên bản firmware/);
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /Hãy đồng bộ GitHub/);
         backend.roverFirmwareReleases = async () => { throw new Error('release service offline'); };
         await loadRoverFirmwareReleases();
         assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, 'Không tải được');
@@ -421,5 +421,49 @@ test('Rover release deletion confirms, refreshes history and restores controls o
         restoreBackend(); restoreDocument();
         if (previousWindow === undefined) delete globalThis.window;
         else globalThis.window = previousWindow;
+    }
+});
+
+test('manual firmware sync checks GitHub for the active tab before refreshing its releases', async () => {
+    const handlers = {};
+    const button = element({addEventListener: (name, listener) => { handlers[name] = listener; }});
+    const nodes = {
+        '#refreshFirmwarePage': button,
+        '#firmwareSyncStatus': element(),
+        '#baseFirmwareReleaseList': element(),
+        '#baseFirmwareReleaseCount': element(),
+        '#roverFirmwareReleaseList': element(),
+        '#roverFirmwareReleaseCount': element(),
+    };
+    const restoreDocument = installDocument(nodes);
+    const oldLocation = globalThis.location;
+    const calls = [];
+    const restoreBackend = overrideBackend({
+        syncFirmware: async target => {
+            calls.push(target);
+            assert.equal(button.disabled, true);
+            if (target === 'rover') throw new Error('GitHub đang bận');
+            return {updated: true};
+        },
+        baseFirmwareReleases: async () => { calls.push('base releases'); return {releases: []}; },
+        roverFirmwareReleases: async () => { calls.push('rover releases'); return {releases: []}; },
+    });
+    try {
+        bindManagement(async () => {});
+        globalThis.location = new URL('https://connect.example/management?firmware_target=base4g#firmware');
+        await handlers.click({currentTarget: button});
+        assert.deepEqual(calls, ['base4g', 'base releases']);
+        assert.match(nodes['#firmwareSyncStatus'].textContent, /Base 4G · Đã đồng bộ/);
+        assert.equal(button.disabled, false);
+
+        globalThis.location = new URL('https://connect.example/management#firmware');
+        await handlers.click({currentTarget: button});
+        assert.deepEqual(calls, ['base4g', 'base releases', 'rover']);
+        assert.match(nodes['#firmwareSyncStatus'].textContent, /Rover Monitoring · GitHub đang bận/);
+        assert.equal(button.disabled, false);
+    } finally {
+        globalThis.location = oldLocation;
+        restoreBackend();
+        restoreDocument();
     }
 });

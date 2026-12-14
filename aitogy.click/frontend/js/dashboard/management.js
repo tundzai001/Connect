@@ -223,11 +223,6 @@ function formatFirmwareDate(value) {
 export async function loadRoverFirmwareReleases() {
     const list = $('#roverFirmwareReleaseList');
     if (!list) return;
-    const refreshButton = $('#refreshFirmwarePage');
-    if (refreshButton) {
-        refreshButton.disabled = true;
-        refreshButton.setAttribute('aria-busy', 'true');
-    }
     list.innerHTML = '<p class="empty-state">Đang tải danh sách firmware…</p>';
     try {
         const response = await backend.roverFirmwareReleases();
@@ -245,26 +240,16 @@ export async function loadRoverFirmwareReleases() {
                 <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
                     <button class="danger-button" type="button" data-delete-rover-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
                 </div>
-            </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
+            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ GitHub hoặc tải tệp lên.</p>';
     } catch (error) {
         $('#roverFirmwareReleaseCount').textContent = 'Không tải được';
         list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
-    } finally {
-        if (refreshButton) {
-            refreshButton.disabled = false;
-            refreshButton.removeAttribute('aria-busy');
-        }
     }
 }
 
 async function loadBaseFirmwareRelease() {
     const list = $('#baseFirmwareReleaseList');
     if (!list) return;
-    const refreshButton = $('#refreshFirmwarePage');
-    if (refreshButton) {
-        refreshButton.disabled = true;
-        refreshButton.setAttribute('aria-busy', 'true');
-    }
     list.innerHTML = '<p class="empty-state">Đang tải firmware Base 4G…</p>';
     try {
         const response = await backend.baseFirmwareReleases();
@@ -281,15 +266,10 @@ async function loadBaseFirmwareRelease() {
                     <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
                     <button class="danger-button" type="button" data-delete-base-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
                 </div>
-            </article>`).join('') : '<p class="empty-state">Chưa có phiên bản firmware nào. Tải bản đầu tiên lên ở phía trên.</p>';
+            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ GitHub hoặc tải tệp lên.</p>';
     } catch (error) {
         $('#baseFirmwareReleaseCount').textContent = 'Không tải được';
         list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
-    } finally {
-        if (refreshButton) {
-            refreshButton.disabled = false;
-            refreshButton.removeAttribute('aria-busy');
-        }
     }
 }
 
@@ -347,7 +327,28 @@ export function bindManagement(refresh) {
             button.disabled = false;
         }
     });
-    $('#refreshFirmwarePage')?.addEventListener('click', () => { void loadFirmwarePage(); });
+    $('#refreshFirmwarePage')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (button.disabled) return;
+        const target = new URL(location.href).searchParams.get('firmware_target') === 'base4g' ? 'base4g' : 'rover';
+        const label = target === 'base4g' ? 'Base 4G' : 'Rover Monitoring';
+        const status = $('#firmwareSyncStatus');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        status.hidden = false;
+        status.textContent = `${label} · Đang kiểm tra GitHub…`;
+        try {
+            const {updated} = await backend.syncFirmware(target);
+            if (target === 'base4g') await loadBaseFirmwareRelease();
+            else await loadRoverFirmwareReleases();
+            status.textContent = `${label} · ${updated ? 'Đã đồng bộ bản phát hành.' : 'Đã kiểm tra GitHub. Chưa có bản mới.'}`;
+        } catch (error) {
+            status.textContent = `${label} · ${error.message}`;
+        } finally {
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+        }
+    });
     document.querySelectorAll('[data-firmware-tab]').forEach((tab) => {
         tab.addEventListener('click', () => { void selectFirmwareTab(tab.dataset.firmwareTab, true); });
         tab.addEventListener('keydown', (event) => {

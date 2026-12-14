@@ -103,7 +103,9 @@ function supportsShell(device) {
     return device.capabilities?.shell ?? !isEsp(device);
 }
 
-function deviceRow(device) {
+const renderedDeviceRows = new WeakMap();
+
+function deviceRow(device, enterIndex = null) {
     const online = deviceOnline(device);
     const provisioned = Boolean(device.provisioned);
     const name = device.name || device.hostname || device.id;
@@ -131,7 +133,8 @@ function deviceRow(device) {
             ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : ''}
         </div>`
         : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="${rover ? 'setup-rover' : 'provision'}" data-device-id="${id}"${provisionTitle}${rover && !provisionReady ? ' disabled' : ''}>Thiết lập ${rover ? 'Rover' : 'Base'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
-    return `<tr>
+    const entrance = enterIndex === null ? '' : ` class="device-row-enter" style="--device-row-delay:${Math.min(enterIndex, 9) * 42}ms"`;
+    return `<tr${entrance}>
         <td data-label="Thiết bị">
             <div class="device-identity">
                 <span class="device-icon" aria-hidden="true"><i class="bi bi-${rover ? 'crosshair' : 'broadcast-pin'}"></i></span>
@@ -254,11 +257,12 @@ export function renderDevices() {
     const start = (state.page - 1) * state.pageSize;
     const visible = state.devices.slice(start, start + state.pageSize);
     if (list) {
-        if (!visible.length) {
-            list.innerHTML = emptyRow();
-        } else {
-            list.innerHTML = visible.map(deviceRow).join('');
-        }
+        const signature = JSON.stringify([globalThis.location?.pathname, ...visible.map(({id}) => id)]);
+        const animate = renderedDeviceRows.get(list) !== signature;
+        renderedDeviceRows.set(list, signature);
+        list.innerHTML = visible.length
+            ? visible.map((device, index) => deviceRow(device, animate ? index : null)).join('')
+            : emptyRow();
     }
     const end = Math.min(start + visible.length, total);
     const pageSummary = $('#pageSummary');

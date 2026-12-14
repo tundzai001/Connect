@@ -112,6 +112,7 @@ export function createBackend(request = api) {
         removeMember: (id, userId) => request(`${network(id)}/members/${encoded(userId)}`, {method: 'DELETE'}),
         cancelInvitation: (id, inviteId) => request(`${network(id)}/invitations/${encoded(inviteId)}`, {method: 'DELETE'}),
         updateMember: (id, userId, shell, roleChange, value, extra = {}) => request(`${network(id)}/members/${encoded(userId)}${shell ? '/sudo' : ''}`, payload(roleChange ? 'PATCH' : 'PUT', roleChange ? {role: value, ...extra} : {allowed: value})),
+        syncFirmware: (target) => request(`/api/admin/firmware/sync/${encoded(target)}`, {method: 'POST'}),
         baseFirmwareReleases: () => request('/api/admin/firmware/releases'),
         deleteBaseFirmwareRelease: (version) => request(`/api/admin/firmware/releases/${encoded(version)}`, {method: 'DELETE'}),
         firmwareLatest: () => request('/api/firmware/latest', {publicRequest: true}),

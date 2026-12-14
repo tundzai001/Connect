@@ -200,3 +200,25 @@ test('Rover inventory shows the GNSS broker and hides redacted NVS values', asyn
         Object.assign(state, previous);
     }
 });
+
+test('device rows enter in sequence and stay still during a heartbeat refresh', async () => {
+    const get = documentWith(['deviceList']);
+    const {renderDevices} = await import('../aitogy.click/frontend/js/dashboard/devices.js');
+    const previous = {...state};
+    const oldLocation = globalThis.location;
+    try {
+        globalThis.location = {pathname: '/devices', search: ''};
+        Object.assign(state, {page: 1, pageSize: 2, devices: [{id: 'a'}, {id: 'b'}, {id: 'c'}]});
+        renderDevices();
+        assert.match(get('deviceList').innerHTML, /--device-row-delay:0ms[^]*--device-row-delay:42ms/);
+        state.devices[0].status = 'online';
+        renderDevices();
+        assert.doesNotMatch(get('deviceList').innerHTML, /device-row-enter/);
+        state.page = 2;
+        renderDevices();
+        assert.match(get('deviceList').innerHTML, /device-row-enter/);
+    } finally {
+        Object.assign(state, previous);
+        globalThis.location = oldLocation;
+    }
+});
