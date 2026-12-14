@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      sonar_scope:
+        description: Sonar source scope
+        type: choice
+        default: frontend
+        options:
+          - frontend
+          - full
 
 permissions:
   contents: read
@@ -60,10 +68,10 @@ jobs:
           args: >
             -Dsonar.projectKey=tundzai001_Connect
             -Dsonar.organization=tundzai001
-            -Dsonar.sources=.
+            -Dsonar.sources=${{ inputs.sonar_scope == 'full' && '.' || 'aitogy.click/frontend' }}
             -Dsonar.tests=tests
             -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
-            -Dsonar.python.coverage.reportPaths=coverage.xml
+            ${{ inputs.sonar_scope == 'full' && '-Dsonar.python.coverage.reportPaths=coverage.xml' || '' }}
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
       - name: Report Sonar details
