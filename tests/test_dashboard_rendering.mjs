@@ -152,3 +152,51 @@ test('Linux health renders alert thresholds, heartbeat timing and missing teleme
         Object.assign(state, previous);
     }
 });
+
+test('Rover inventory shows the GNSS broker and hides redacted NVS values', async () => {
+    const get = documentWith(['inventoryTitle', 'inventoryContent']);
+    const {openInventory} = await import('../aitogy.click/frontend/js/dashboard/features.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
+    const previous = {...state};
+    const original = backend.deviceInventory;
+    try {
+        state.devices = [{id: 'r1', name: 'Rover 01', device_type: 'rover_monitoring'}];
+        backend.deviceInventory = async () => ({
+            inventory: {
+                serial: 'RV-01',
+                transport_status: {mqtt_broker: 'aitogy.click'},
+                system_info: {
+                    ntrip: {version: '2.0', connected: true, correction_bytes: 0},
+                    data_mqtt: {host: 'gnss.example', port: 8883, tls: true, connected: true},
+                    nvs: {
+                        inventory_supported: true,
+                        entries: [
+                            {namespace: 'mqtt', key: 'password', redacted: true, value_bytes: 9, value: 'secret123'},
+                            {namespace: 'gps', key: 'binary', value_bytes: 3},
+                            {namespace: 'gps', key: 'label', value: '<Rover>'},
+                            {namespace: 'gps', key: 'state', read_error: 'unavailable'},
+                        ],
+                    },
+                },
+            },
+        });
+        await openInventory('r1');
+        const html = get('inventoryContent').innerHTML;
+        assert.match(html, /aitogy\.click/);
+        assert.match(html, /TLS · gnss\.example:8883 · Đã kết nối/);
+        assert.match(html, /Phiên bản NTRIP[^]*2\.0/);
+        assert.match(html, /RTCM đã nhận[^]*0 byte/);
+        assert.match(html, /Đã ẩn · 9 byte/);
+        assert.match(html, /Dữ liệu nhị phân · 3 byte/);
+        assert.match(html, /&lt;Rover&gt;/);
+        assert.match(html, /Không đọc được: unavailable/);
+        assert.doesNotMatch(html, /secret123/);
+
+        backend.deviceInventory = async () => { throw new Error('<offline>'); };
+        await openInventory('r1');
+        assert.match(get('inventoryContent').innerHTML, /&lt;offline&gt;/);
+    } finally {
+        backend.deviceInventory = original;
+        Object.assign(state, previous);
+    }
+});
