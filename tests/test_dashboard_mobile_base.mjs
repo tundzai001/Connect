@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { backend } from '../aitogy.click/frontend/js/api.js';
 import { bindMobileBase, cleanVersion } from '../aitogy.click/frontend/js/dashboard/mobile-base.js';
 
 class Element {
@@ -213,4 +214,37 @@ test('cleanVersion trims and normalizes version prefixes', () => {
     assert.equal(cleanVersion('  2.4.2-beta  '), '2.4.2-BETA');
     assert.equal(cleanVersion(''), '');
     assert.equal(cleanVersion(null), '');
+});
+
+test('server firmware populates all three rows and waits for a USB connection', async () => {
+    const files = validFiles();
+    const originalLatest = backend.firmwareLatest;
+    const originalFetch = globalThis.fetch;
+    backend.firmwareLatest = async () => ({
+        version: 'v1.1.1',
+        files: Object.fromEntries(files.map(file => [file.name, {size: file.size}])),
+        download_urls: Object.fromEntries(files.map(file => [file.name, `/api/firmware/download/${file.name}`])),
+    });
+    globalThis.fetch = async url => ({ok: true, arrayBuffer: files.find(file => url.endsWith(file.name)).arrayBuffer});
+    const {get} = setup();
+    try {
+        await get('btnFetchServerFirmware').dispatch('click');
+        assert.deepEqual(get('baseFileList').children.map(row => row.children[1].textContent), files.map(file => file.name));
+        assert.ok(get('baseFileList').children.every(row => row.children[2].textContent.includes('Đã tải từ máy chủ')));
+        assert.match(get('baseFlashStatus').textContent, /v1\.1\.1.*Kết nối ESP32 qua USB/);
+        assert.equal(get('baseFlash').disabled, true);
+        await get('baseConnect').dispatch('click');
+        assert.equal(get('baseFlash').disabled, false);
+        assert.match(get('baseFlashStatus').textContent, /Sẵn sàng nạp/);
+
+        globalThis.fetch = async () => ({ok: false, status: 404});
+        await get('btnFetchServerFirmware').dispatch('click');
+        assert.equal(get('baseFlash').disabled, true);
+        assert.ok(get('baseFileList').children.every(row => row.children[2].textContent === 'Chưa có tệp'));
+        assert.match(get('baseError').textContent, /HTTP 404/);
+        await get('baseDisconnect').dispatch('click');
+    } finally {
+        backend.firmwareLatest = originalLatest;
+        globalThis.fetch = originalFetch;
+    }
 });

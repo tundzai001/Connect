@@ -54,7 +54,7 @@ export function MobileBasePage() {
                     h('input', {type: 'file', id: 'baseFiles', accept: '.bin', multiple: true, 'aria-label': 'Chọn ba tệp firmware PlatformIO'}),
                     icon('cloud-arrow-up'), h('strong', null, 'Chọn hoặc kéo thả 3 tệp .bin'), h('span', null, 'ESP32 Dev Module · tdm240x_dev_general'),
                 ),
-                h('ul', {className: 'base-file-list', id: 'baseFileList'}, ...['bootloader.bin', 'partitions.bin', 'firmware.bin'].map((name) => h('li', {key: name}, icon('file-earmark-binary'), h('span', null, name), h('small', null, 'Chưa chọn')))),
+                h('ul', {className: 'base-file-list', id: 'baseFileList'}, ...['bootloader.bin', 'partitions.bin', 'firmware.bin'].map((name) => h('li', {key: name}, icon('file-earmark-binary'), h('span', null, name), h('small', null, 'Chưa có tệp')))),
                 h('p', {className: 'base-error', id: 'baseError', role: 'alert', hidden: true}),
                 h('div', {className: 'base-progress-heading'}, h('span', {id: 'baseFlashStatus', role: 'status'}, 'Chọn firmware và kết nối USB để bắt đầu.'), h('strong', {id: 'basePercent'}, '0%')),
                 h('progress', {id: 'baseProgress', max: 100, value: 0, 'aria-label': 'Tiến trình nạp firmware'}),

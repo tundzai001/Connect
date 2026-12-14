@@ -27,6 +27,8 @@ export function bindMobileBase() {
     let sending = false;
     let fileSequence = 0;
     let firmware = null;
+    let readyMessage = '';
+    let downloadingFirmware = false;
     let log = '';
     let terminal = null;
     let serverFirmware = null;
@@ -105,12 +107,16 @@ export function bindMobileBase() {
         $('basePortDot').classList.toggle('online', monitoring);
         let portStatus = monitoring ? 'USB đã kết nối' : 'Chưa kết nối';
         if (changingPort) portStatus = 'Đang chuyển cổng…';
-        if (busy) portStatus = 'Đang nạp firmware…';
+        if (busy && !downloadingFirmware) portStatus = 'Đang nạp firmware…';
         $('basePortStatus').textContent = portStatus;
         const monitorStatus = monitoring ? `${$('baseBaud').value} baud · Trực tiếp` : 'Đang chờ USB';
-        $('baseMonitorState').textContent = busy ? 'Log nạp firmware' : monitorStatus;
+        $('baseMonitorState').textContent = busy && !downloadingFirmware ? 'Log nạp firmware' : monitorStatus;
         $('baseConnectLabel').textContent = port ? 'Kết nối lại USB' : 'Kết nối USB';
         $('baseFlash').setAttribute('aria-busy', String(busy));
+        if ($('btnFetchServerFirmware')) $('btnFetchServerFirmware').disabled = locked;
+        if (readyMessage) {
+            $('baseFlashStatus').textContent = `${readyMessage} ${port ? 'Sẵn sàng nạp.' : 'Kết nối ESP32 qua USB để nạp.'}`;
+        }
         if ($('btnCheckEspVersion')) $('btnCheckEspVersion').disabled = locked || !port || !monitoring;
         updateVersionMatch();
     }
@@ -183,24 +189,41 @@ export function bindMobileBase() {
         catch (cause) { error(cause.message); }
         finally { changingPort = false; update(); }
     });
+    function renderFirmwareFiles(source = '', data = new Map()) {
+        $('baseFileList').replaceChildren(...images.map(({name}) => {
+            const row = document.createElement('li');
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-file-earmark-binary';
+            icon.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = name;
+            const detail = document.createElement('small');
+            const bytes = data.get(name);
+            detail.textContent = bytes ? `${source} · ${(bytes.length / 1024).toFixed(1)} KB` : 'Chưa có tệp';
+            row.classList.toggle('is-ready', Boolean(bytes));
+            row.append(icon, label, detail);
+            return row;
+        }));
+    }
+
+    function stageFirmware(data, validated, source, message) {
+        firmware = validated;
+        readyMessage = message;
+        renderFirmwareFiles(source, data);
+        $('baseProgress').value = 0;
+        $('basePercent').textContent = '0%';
+    }
+
     async function selectFiles(selected) {
         if (busy) return;
         const sequence = ++fileSequence;
         firmware = null;
+        readyMessage = '';
+        $('baseFlashStatus').textContent = 'Đang kiểm tra tệp firmware…';
+        renderFirmwareFiles();
         error();
         update();
         const files = new Map([...selected].map((file) => [file.name.toLowerCase(), file]));
-        const list = $('baseFileList');
-        list.replaceChildren(...images.map(({name}) => {
-            const row = document.createElement('li');
-            const label = document.createElement('span');
-            label.textContent = name;
-            const size = document.createElement('small');
-            size.textContent = files.has(name) ? `${(files.get(name).size / 1024).toFixed(1)} KB` : 'Chưa chọn';
-            row.classList.toggle('is-ready', files.has(name));
-            row.append(label, size);
-            return row;
-        }));
         try {
             const missing = images.filter(({name}) => !files.has(name));
             if (missing.length) throw new Error(`Còn thiếu: ${missing.map(({name}) => name).join(', ')}. Chọn cả 3 tệp trong cùng một lần.`);
@@ -210,12 +233,13 @@ export function bindMobileBase() {
             })));
             const validated = validateImages(data);
             if (sequence !== fileSequence) return;
-            firmware = validated;
-            $('baseFlashStatus').textContent = 'Bộ firmware hợp lệ. Sẵn sàng nạp vào ESP32.';
-            $('baseProgress').value = 0;
-            $('basePercent').textContent = '0%';
+            stageFirmware(data, validated, 'Đã chọn từ máy', 'Bộ firmware hợp lệ.');
             note('Đã kiểm tra firmware ESP32 và partition TDM240x.');
-        } catch (cause) { if (sequence === fileSequence) error(cause.message); }
+        } catch (cause) {
+            if (sequence !== fileSequence) return;
+            $('baseFlashStatus').textContent = 'Chưa có bộ firmware hợp lệ.';
+            error(cause.message);
+        }
         update();
     }
     $('baseFiles').addEventListener('change', (event) => selectFiles(event.target.files));
@@ -226,6 +250,7 @@ export function bindMobileBase() {
     });
     $('baseFlash').addEventListener('click', async () => {
         if (busy || changingPort || sending || !port || !firmware) return;
+        readyMessage = '';
         busy = true;
         update();
         error();
@@ -311,8 +336,14 @@ export function bindMobileBase() {
     });
 
     $('btnFetchServerFirmware')?.addEventListener('click', async () => {
-        if (busy) return;
+        if (busy || changingPort || sending) return;
+        ++fileSequence;
+        downloadingFirmware = true;
         busy = true;
+        firmware = null;
+        readyMessage = '';
+        $('baseFiles').value = '';
+        renderFirmwareFiles();
         update();
         error();
         $('baseFlashStatus').textContent = 'Đang tải firmware từ máy chủ…';
@@ -325,16 +356,15 @@ export function bindMobileBase() {
                 if (!response.ok) throw new Error(`Không tải được ${name} (HTTP ${response.status}).`);
                 return [name, new Uint8Array(await response.arrayBuffer())];
             }));
-            firmware = validateImages(new Map(downloads));
+            const data = new Map(downloads);
             const serverVer = manifest.version;
-            $('baseFlashStatus').textContent = `Đã tải firmware ${serverVer} từ máy chủ. Sẵn sàng nạp.`;
-            $('baseProgress').value = 0;
-            $('basePercent').textContent = '0%';
+            stageFirmware(data, validateImages(data), 'Đã tải từ máy chủ', `Đã tải firmware ${serverVer} từ máy chủ.`);
             note(`Đã tải và kiểm tra bộ firmware máy chủ (${serverVer}).`);
         } catch (cause) {
             $('baseFlashStatus').textContent = 'Không tải được bộ nạp USB.';
             error(`Không tải được firmware từ máy chủ: ${cause.message}`);
         } finally {
+            downloadingFirmware = false;
             busy = false;
             update();
         }
