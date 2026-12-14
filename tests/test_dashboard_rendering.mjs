@@ -112,3 +112,43 @@ test('ESP health shows firmware measurements only and handles missing and zero v
         Object.assign(state, previous);
     }
 });
+
+test('Linux health renders alert thresholds, heartbeat timing and missing telemetry', async () => {
+    const get = documentWith(['healthTitle', 'healthContent']);
+    const {openHealth, stopHealthPoll} = await import('../aitogy.click/frontend/js/dashboard/features.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
+    const previous = {...state};
+    const original = backend.deviceHealth;
+    try {
+        state.devices = [{id: 'base', name: 'Base 01', device_type: 'base_station'}];
+        backend.deviceHealth = async () => ({
+            online: false,
+            heartbeat_interval_seconds: 15,
+            stale_after_seconds: 45,
+            system_info: {
+                cpu: {usage_percent: 96, frequency_mhz: 1500},
+                memory: {percent: 82},
+                disk: {percent: 70, used_gb: 7, total_gb: 10},
+                temperature: {celsius: 0},
+            },
+        });
+        await openHealth('base');
+        const html = get('healthContent').innerHTML;
+        assert.match(html, /is-offline/);
+        assert.match(html, /is-danger[^]*96\.0%/);
+        assert.match(html, /is-warning[^]*82\.0%/);
+        assert.match(html, /7 \/ 10 GB/);
+        assert.match(html, /1500 MHz/);
+        assert.match(html, /0\.0°C/);
+        assert.match(html, /sau 3 heartbeat/);
+
+        backend.deviceHealth = async () => ({online: true, system_info: {}});
+        await openHealth('base');
+        assert.match(get('healthContent').innerHTML, /Agent chưa gửi telemetry/);
+        assert.match(get('healthContent').innerHTML, /health-meter is-unknown/);
+    } finally {
+        stopHealthPoll();
+        backend.deviceHealth = original;
+        Object.assign(state, previous);
+    }
+});
