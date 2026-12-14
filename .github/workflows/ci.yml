@@ -12,6 +12,7 @@ on:
         options:
           - frontend
           - frontend-css
+          - backend-agent
           - full
 
 permissions:
@@ -69,12 +70,12 @@ jobs:
           args: >
             -Dsonar.projectKey=tundzai001_Connect
             -Dsonar.organization=tundzai001
-            -Dsonar.sources=${{ inputs.sonar_scope == 'full' && '.' || 'aitogy.click/frontend' }}
+            -Dsonar.sources=${{ (inputs.sonar_scope == 'full' || inputs.sonar_scope == 'backend-agent') && '.' || 'aitogy.click/frontend' }}
             -Dsonar.tests=tests
-            -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**${{ inputs.sonar_scope != 'full' && inputs.sonar_scope != 'frontend-css' && ',**/*.css' || '' }}
+            -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**${{ inputs.sonar_scope == 'backend-agent' && ',aitogy.click/frontend/**' || inputs.sonar_scope != 'full' && inputs.sonar_scope != 'frontend-css' && ',**/*.css' || '' }}
             ${{ inputs.sonar_scope == 'frontend-css' && '-Dsonar.inclusions=**/*.css' || '' }}
-            ${{ inputs.sonar_scope == 'full' && '-Dsonar.python.coverage.reportPaths=coverage.xml' || '' }}
-            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            ${{ (inputs.sonar_scope == 'full' || inputs.sonar_scope == 'backend-agent') && '-Dsonar.python.coverage.reportPaths=coverage.xml' || '' }}
+            ${{ inputs.sonar_scope != 'backend-agent' && '-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info' || '' }}
             -Dsonar.qualitygate.wait=true
       - name: Report Sonar details
         if: always()
