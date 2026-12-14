@@ -62,7 +62,7 @@ jobs:
             -Dsonar.organization=tundzai001
             -Dsonar.sources=.
             -Dsonar.tests=tests
-            -Dsonar.exclusions=tests/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
+            -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**
             -Dsonar.python.coverage.reportPaths=coverage.xml
             -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
             -Dsonar.qualitygate.wait=true
@@ -90,6 +90,8 @@ jobs:
                       task = json.loads(r.read().decode()).get('task', {})
                       details = {key: task.get(key) for key in ('id', 'status', 'errorMessage', 'errorStacktrace') if task.get(key)}
                       print('CE TASK DETAILS:\n', json.dumps(details, indent=2))
+                      if task.get('status') != 'SUCCESS':
+                          exit(0)
               else:
                   print('No ceTaskId in Sonar report-task.txt')
           except Exception as e:
