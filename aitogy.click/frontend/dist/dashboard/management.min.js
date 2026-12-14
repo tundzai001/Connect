@@ -263,7 +263,9 @@ async function loadBaseFirmwareRelease() {
                     <span>${escapeHtml(formatFirmwareSize(release.size))} · ${escapeHtml(formatFirmwareDate(release.uploaded_at))}</span>
                 </div>
                 <div class="firmware-release-actions">
-                    <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
+                    <a class="secondary-button firmware-download" href="${escapeHtml(release.usb_bundle_url || release.download_url)}" download="${release.usb_bundle_url ? `base-4g-${escapeHtml(release.version)}-usb.zip` : 'firmware.bin'}">
+                        <i class="bi bi-download" aria-hidden="true"></i><span>${release.usb_bundle_url ? 'Tải bộ nạp USB (.zip)' : 'Tải firmware.bin'}</span>
+                    </a>
                     <button class="danger-button" type="button" data-delete-base-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
                 </div>
             </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ kho firmware hoặc tải tệp lên.</p>';

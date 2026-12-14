@@ -1,5 +1,7 @@
 """Base firmware upload, history, downloads and deletion backed by database BINs."""
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -19,15 +21,37 @@ def build_base_firmware_db_router(settings, database, current_user, require_admi
 
     def usb_paths(row):
         directory = usb_bundle_path(settings.firmware_dir, row['version'], row['sha256'])
-        if directory is None:
+        if directory is not None:
+            paths = {name: _safe_bin_path(directory, name) for name in USB_SUPPORT_FILES}
+            if all(path.is_file() for path in paths.values()):
+                return paths
+
+        root = Path(settings.firmware_dir)
+        legacy = _load_firmware_metadata(root, settings.expected_agent_version)
+        if legacy.get('version') not in version_aliases(row['version']):
             return {}
-        paths = {name: _safe_bin_path(directory, name) for name in USB_SUPPORT_FILES}
+        files = legacy.get('files') or {}
+        if not all(name in files for name in USB_SUPPORT_FILES):
+            return {}
+        digest = files.get(FIRMWARE_BIN, {}).get('sha256')
+        if digest and digest != row['sha256']:
+            return {}
+        paths = {name: _safe_bin_path(root, name) for name in USB_SUPPORT_FILES}
         return paths if all(path.is_file() for path in paths.values()) else {}
+
+    async def release_usb_paths(version):
+        rows = await list_releases(database)
+        row = next((item for item in rows if item['version'] == version), None)
+        return usb_paths(row) if row else {}
 
     @router.get('/api/admin/firmware/releases')
     async def releases(user=Depends(current_user)):
         require_admin(user)
-        return {'releases': await list_releases(database)}
+        rows = await list_releases(database)
+        for row in rows:
+            if usb_paths(row):
+                row['usb_bundle_url'] = f'/api/firmware/releases/{row["version"]}/usb.zip'
+        return {'releases': rows}
 
     @router.get('/api/firmware/latest')
     async def latest():
@@ -59,13 +83,25 @@ def build_base_firmware_db_router(settings, database, current_user, require_admi
         return Response(content=content, media_type='application/octet-stream',
                         headers={'Content-Disposition': 'attachment; filename="firmware.bin"'})
 
+    @router.get('/api/firmware/releases/{version}/usb.zip')
+    async def download_usb_bundle(version: str):
+        paths = await release_usb_paths(version)
+        if not paths:
+            raise HTTPException(404, 'Bản phát hành chưa có đủ tệp nạp USB.')
+        content = await read_release(database, version)
+        buffer = BytesIO()
+        with ZipFile(buffer, mode='w') as archive:
+            for name, path in paths.items():
+                archive.write(path, arcname=name)
+            archive.writestr(FIRMWARE_BIN, content)
+        return Response(content=buffer.getvalue(), media_type='application/zip',
+                        headers={'Content-Disposition': f'attachment; filename="base-4g-{version}-usb.zip"'})
+
     @router.get('/api/firmware/releases/{version}/usb/{filename}')
     async def download_usb_asset(version: str, filename: str):
         if filename not in USB_SUPPORT_FILES:
             raise HTTPException(404, 'firmware file not found')
-        rows = await list_releases(database)
-        row = next((item for item in rows if item['version'] == version), None)
-        target = usb_paths(row).get(filename) if row else None
+        target = (await release_usb_paths(version)).get(filename)
         if target is None:
             raise HTTPException(404, 'firmware file not found')
         return FileResponse(target, media_type='application/octet-stream', filename=filename)

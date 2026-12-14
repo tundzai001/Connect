@@ -1,6 +1,7 @@
 """Real SQL storage plus HTTP release history, downloads, deletion and migration."""
 from contextlib import asynccontextmanager
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
@@ -8,6 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'aitogy.click'))
 from fastapi import FastAPI, HTTPException
@@ -213,6 +215,17 @@ class BaseFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
             status, _, content = await request(self.app, 'GET', latest['download_urls'][name])
             self.assertEqual(status, 200)
             self.assertEqual(content, expected)
+        releases = await self.releases()
+        bundle_url = releases[0]['usb_bundle_url']
+        self.assertEqual(bundle_url, f'/api/firmware/releases/{version}/usb.zip')
+        status, headers, payload = await request(self.app, 'GET', bundle_url)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers[b'content-type'], b'application/zip')
+        self.assertIn(b'base-4g-v1.1.1-usb.zip', headers[b'content-disposition'])
+        with ZipFile(BytesIO(payload)) as archive:
+            self.assertEqual(set(archive.namelist()), set(binaries))
+            self.assertEqual({name: archive.read(name) for name in archive.namelist()}, binaries)
+
         url = latest['download_urls']['bootloader.bin']
         self.assertIn(f'/releases/{version}/usb/', url)
         status, _, legacy_bytes = await request(self.app, 'GET', '/api/firmware/download/bootloader.bin')
@@ -220,8 +233,11 @@ class BaseFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.upload('v1.2.0'))[0], 200)
         latest = json.loads((await request(self.app, 'GET', '/api/firmware/latest'))[2])
         self.assertEqual(set(latest['files']), {'firmware.bin'})
+        self.assertNotIn('usb_bundle_url', (await self.releases())[0])
+        self.assertEqual((await request(self.app, 'GET', '/api/firmware/releases/v1.2.0/usb.zip'))[0], 404)
         self.assertEqual((await request(self.app, 'GET', url))[0], 200)
         await request(self.app, 'DELETE', f'/api/admin/firmware/releases/{version}')
+        self.assertEqual((await request(self.app, 'GET', bundle_url))[0], 404)
         self.assertEqual((await request(self.app, 'GET', url))[0], 404)
         self.assertFalse(await sync_base_firmware_database(self.settings, self.db, fetch))
 

@@ -174,8 +174,9 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
     globalThis.location = {href: 'https://connect.example/management?firmware_target=base4g'};
     globalThis.history = {state: {}, replaceState(state, _title, url) { this.state = state; this.url = url; }};
     const restoreDocument = installDocument(nodes, selector => selector === '[data-firmware-tab]' ? [tab, roverTab] : [panel, roverPanel]);
+    const release = {version: 'v2.4.2', size: 2048, is_latest: true, download_url: '/api/download/firmware.bin'};
     const restoreBackend = overrideBackend({
-        baseFirmwareReleases: async () => ({releases: [{version: 'v2.4.2', size: 2048, is_latest: true, download_url: '/api/download/firmware.bin'}]}),
+        baseFirmwareReleases: async () => ({releases: [release]}),
         firmwareDownloadUrl: name => `/api/download/${name}`,
         roverFirmwareReleases: async () => ({releases: []}),
     });
@@ -188,6 +189,11 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
         assert.equal(nodes['#baseFirmwareReleaseCount'].textContent, '1 phiên bản');
         assert.doesNotMatch(nodes['#baseFirmwareReleaseList'].innerHTML, /bootloader\.bin/);
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/download\/firmware\.bin/);
+        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /Tải firmware\.bin/);
+        release.usb_bundle_url = '/api/firmware/releases/v2.4.2/usb.zip';
+        await loadFirmwarePage();
+        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /Tải bộ nạp USB \(\.zip\)/);
+        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/firmware\/releases\/v2\.4\.2\/usb\.zip/);
 
         bindManagement(async () => {});
         let prevented = false;
