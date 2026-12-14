@@ -4,6 +4,21 @@ export const images = [
     {name: 'firmware.bin', address: 0x10000, maxSize: 0x140000},
 ];
 
+export function serverImageUrls(manifest) {
+    const urls = new Map();
+    const missing = [];
+    for (const {name} of images) {
+        const url = manifest.download_urls?.[name];
+        if (!manifest.files?.[name] || typeof url !== 'string' || !url.startsWith('/api/firmware/')) {
+            missing.push(name);
+        } else {
+            urls.set(name, url);
+        }
+    }
+    if (missing.length) throw new Error(`Bộ nạp USB trên máy chủ thiếu ${missing.join(', ')}. Bạn có thể chọn đủ ba tệp từ cùng một bản build.`);
+    return urls;
+}
+
 // Match cors/geodetic/esp32/partitions.csv before writing any flash sectors.
 const partitions = [[1, 2, 0x9000, 0x5000], [1, 0, 0xe000, 0x2000], [0, 16, 0x10000, 0x140000], [0, 17, 0x150000, 0x140000], [1, 130, 0x290000, 0x140000], [1, 2, 0x3d0000, 0x20000], [1, 3, 0x3f0000, 0x10000]];
 

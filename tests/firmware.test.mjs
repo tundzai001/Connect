@@ -37,3 +37,18 @@ assert.throws(() => validateImages(wrongChip), /ESP32/);
 const wrongTable = fixture(); wrongTable.get('partitions.bin')[4] = 1;
 assert.throws(() => validateImages(wrongTable), /Partition/);
 });
+
+test('server firmware requires a complete USB bundle before any downloads', async () => {
+    const {serverImageUrls} = await import('../aitogy.click/frontend/js/dashboard/firmware.js');
+    const firmwareUrl = '/api/firmware/releases/v1.2.3/firmware.bin';
+    const partial = {files: {'firmware.bin': {}}, download_urls: {'firmware.bin': firmwareUrl}};
+    assert.throws(() => serverImageUrls(partial), /bootloader\.bin, partitions\.bin/);
+
+    for (const name of ['bootloader.bin', 'partitions.bin']) {
+        partial.files[name] = {};
+        partial.download_urls[name] = `/api/firmware/download/${name}`;
+    }
+    assert.equal(serverImageUrls(partial).get('firmware.bin'), firmwareUrl);
+    partial.download_urls['bootloader.bin'] = '//example.org/bootloader.bin';
+    assert.throws(() => serverImageUrls(partial), /thiếu bootloader\.bin/);
+});

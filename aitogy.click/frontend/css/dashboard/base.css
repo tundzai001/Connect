@@ -530,3 +530,42 @@ html[data-theme="light"] .badge-pill {
 
 .rover-control-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 9px; background: var(--dash-bg); color: var(--dash-muted); font-size: 13px; }
 .rover-control-info strong { margin-left: auto; color: var(--dash-ink); overflow-wrap: anywhere; }
+
+/* Replay when a route or tab becomes visible, without replaying on data refresh. */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes connect-section-enter {
+        from { opacity: 0; translate: 0 10px; }
+        to { opacity: 1; translate: 0 0; }
+    }
+
+    :is(.overview-page > .page-heading,
+        .fleet-metrics > *, .overview-grid > *, .quick-actions-banner > *,
+        .devices-page > *, .mobile-base-page > :not(.base-workspace),
+        .base-workspace > *, .management-page > .management-sidebar,
+        .management-content > .operations-strip,
+        .management-content > [data-view-panel] > :not(.firmware-tab-panel),
+        .firmware-tab-panel > *) {
+        animation: connect-section-enter 360ms cubic-bezier(.22, 1, .36, 1) var(--section-enter-delay, 0ms) backwards;
+    }
+
+    :is(.fleet-metrics, .overview-grid, .quick-actions-banner, .base-workspace,
+        .devices-page, .mobile-base-page, .management-content > [data-view-panel],
+        .firmware-tab-panel) > :nth-child(2) { --section-enter-delay: 55ms; }
+    :is(.fleet-metrics, .overview-grid, .quick-actions-banner, .base-workspace,
+        .devices-page, .mobile-base-page, .management-content > [data-view-panel],
+        .firmware-tab-panel) > :nth-child(n+3) { --section-enter-delay: 110ms; }
+    .fleet-metrics > :nth-child(4) { --section-enter-delay: 165ms; }
+    .overview-grid > :first-child { --section-enter-delay: 110ms; }
+    .overview-grid > :nth-child(2) { --section-enter-delay: 165ms; }
+    .quick-actions-banner > :first-child { --section-enter-delay: 165ms; }
+    .quick-actions-banner > :nth-child(2) { --section-enter-delay: 205ms; }
+    .quick-actions-banner > :nth-child(n+3) { --section-enter-delay: 245ms; }
+    .base-workspace > :first-child { --section-enter-delay: 95ms; }
+    .base-workspace > :nth-child(2) { --section-enter-delay: 145ms; }
+    .base-workspace > :nth-child(n+3) { --section-enter-delay: 195ms; }
+
+    :is(.dashboard-view, .mobile-base-page, .management-page) :focus-within {
+        animation-duration: 0ms;
+        animation-delay: 0ms;
+    }
+}

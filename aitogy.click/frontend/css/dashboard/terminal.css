@@ -137,3 +137,15 @@
     .provision-card > .dialog-head { padding-inline: 20px; }
     .terminal-overlay-card { padding: 22px 24px; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes terminal-section-enter {
+        from { opacity: 0; translate: 0 6px; }
+        to { opacity: 1; translate: 0 0; }
+    }
+    .shell-window-page .terminal-dialog[open] > :is(.dialog-head, .terminal-meta, .terminal-stage) {
+        animation: terminal-section-enter 280ms ease-out backwards;
+    }
+    .shell-window-page .terminal-dialog[open] > .terminal-meta { animation-delay: 50ms; }
+    .shell-window-page .terminal-dialog[open] > .terminal-stage { animation-delay: 100ms; }
+}

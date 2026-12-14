@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from .base_firmware_store import delete_release, list_releases, read_release, save_release
+from .base_firmware_store import delete_release, list_releases, read_release, save_release, version_aliases
 from .firmware_routes import ALLOWED_FIRMWARE_FILES, FIRMWARE_BIN, _load_firmware_metadata, _safe_bin_path
 
 
@@ -30,8 +30,13 @@ def build_base_firmware_db_router(settings, database, current_user, require_admi
                     'download_urls': {}, 'is_default': True}
         row = rows[0]
         # USB provisioning still reads the supporting bootloader/partition assets.
-        legacy = _load_firmware_metadata(Path(settings.firmware_dir), settings.expected_agent_version)
-        files = {name: info for name, info in (legacy.get('files') or {}).items() if name != FIRMWARE_BIN}
+        firmware_dir = Path(settings.firmware_dir)
+        legacy = _load_firmware_metadata(firmware_dir, settings.expected_agent_version)
+        files = {}
+        if legacy.get('version') in version_aliases(row['version']):
+            files = {name: info for name, info in (legacy.get('files') or {}).items()
+                     if name != FIRMWARE_BIN and name in ALLOWED_FIRMWARE_FILES
+                     and _safe_bin_path(firmware_dir, name).is_file()}
         files[FIRMWARE_BIN] = {'size': row['size'], 'sha256': row['sha256']}
         urls = {name: f'/api/firmware/download/{name}' for name in files}
         urls[FIRMWARE_BIN] = row['download_url']

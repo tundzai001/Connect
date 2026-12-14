@@ -2216,3 +2216,14 @@ html.landing-reveal-ready .scroll-reveal.is-revealed .footer-inner > :nth-child(
         scroll-behavior: auto !important;
     }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    .about-page-hero > *,
+    .about-page-hero ~ section > * {
+        animation: landing-enter 480ms cubic-bezier(.22, 1, .36, 1) backwards;
+    }
+    .about-page-hero > :nth-child(2),
+    .about-page-hero ~ section > :nth-child(2) { animation-delay: 70ms; }
+    .about-page-hero > :nth-child(n+3),
+    .about-page-hero ~ section > :nth-child(n+3) { animation-delay: 140ms; }
+}

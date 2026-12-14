@@ -1,17 +1,34 @@
 """Immutable firmware BIN releases with shared database operations for Base and Rover."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import hashlib
+import logging
 from pathlib import Path
 import re
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import undefer
 
 from .entities import BaseFirmwareRelease, RoverFirmwareRelease, utc_now
 from .firmware_routes import FIRMWARE_BIN, ALLOWED_FIRMWARE_FILES, _load_firmware_metadata, _validate_image_header
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _firmware_session(database):
+    try:
+        async with database.sessions() as session:
+            yield session
+    except ProgrammingError as error:
+        if getattr(error.orig, 'sqlstate', None) not in {'42P01', '42703'}:
+            raise
+        logger.error('Firmware database schema is outdated. Run Alembic upgrade head before serving firmware.')
+        raise HTTPException(503, 'Kho firmware chưa sẵn sàng. Cần cập nhật cơ sở dữ liệu.') from error
+
 
 _SEMVER_PATTERN = re.compile(r'[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 
@@ -67,7 +84,7 @@ async def save_release(database, version, content, uploaded_by, source_url=None,
         if not content or len(content) > limit or content[0] != 0xE9:
             raise HTTPException(400, 'invalid Rover firmware image')
     digest = hashlib.sha256(content).hexdigest()
-    async with database.sessions() as session:
+    async with _firmware_session(database) as session:
         previous = await matching_releases(session, model, version, for_write=True)
         if previous:
             _check_existing(previous, digest, importing)
@@ -84,7 +101,7 @@ async def save_release(database, version, content, uploaded_by, source_url=None,
 
 
 async def list_releases(database, model=BaseFirmwareRelease):
-    async with database.sessions() as session:
+    async with _firmware_session(database) as session:
         result = await session.scalars(select(model)
             .where(model.deleted_at.is_(None))
             .order_by(model.uploaded_at.desc(), model.version.desc()))
@@ -100,7 +117,7 @@ async def list_releases(database, model=BaseFirmwareRelease):
 
 
 async def read_release(database, version, model=BaseFirmwareRelease):
-    async with database.sessions() as session:
+    async with _firmware_session(database) as session:
         row = await session.scalar(select(model).options(undefer(model.content))
                                    .where(model.version == version,
                                           model.deleted_at.is_(None)))
@@ -112,7 +129,7 @@ async def read_release(database, version, model=BaseFirmwareRelease):
 
 
 async def delete_release(database, version, model=BaseFirmwareRelease):
-    async with database.sessions() as session:
+    async with _firmware_session(database) as session:
         row = await session.get(model, version)
         if row is None or row.deleted_at:
             raise HTTPException(404, 'firmware release not found')

@@ -9,7 +9,7 @@ depends_on = None
 
 
 def upgrade():
-    op.create_table('rover_firmware_releases',
+    op.execute(sa.schema.CreateTable(sa.Table('rover_firmware_releases', sa.MetaData(),
         sa.Column('version', sa.String(32), primary_key=True),
         sa.Column('content', sa.LargeBinary(), nullable=True),
         sa.Column('size', sa.BigInteger(), nullable=False),
@@ -17,7 +17,7 @@ def upgrade():
         sa.Column('uploaded_at', sa.DateTime(timezone=True), nullable=False),
         sa.Column('uploaded_by', sa.String(160), nullable=False),
         sa.Column('source_url', sa.Text(), nullable=True),
-        sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True))
+        sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True)), if_not_exists=True))
 
 
 def downgrade():

@@ -87,6 +87,12 @@ Alembic một lần trước `python server.py`. Nếu khởi tạo qua pgAdmin,
 revision `0006_base_permissions` cho DB mới và các revision cũ đã nhận diện; không
 thay đổi revision chưa biết.
 
+Sau khi cập nhật backend, chạy `python -m alembic -c backend/alembic.ini upgrade head`
+từ thư mục `aitogy.click` với cùng `DATABASE_URL` của dịch vụ. Các revision
+`0008_base_firmware_releases` và `0009_rover_firmware_releases` tạo kho firmware
+cho Base và Rover. Có thể kiểm tra revision bằng
+`python -m alembic -c backend/alembic.ini current`.
+
 Backend tắt chế độ Quick Edit của bảng điều khiển Windows khi khởi động để việc
 chọn văn bản trong CMD không làm máy chủ tạm dừng. Nhật ký có xoay vòng được ghi
 vào `logs/server.log`.

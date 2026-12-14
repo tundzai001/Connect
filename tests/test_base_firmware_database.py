@@ -12,6 +12,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'aitogy.click'))
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import sessionmaker, undefer
 
 from backend.control_plane.config import Settings
@@ -128,6 +129,37 @@ class BaseFirmwareDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.upload('v1'))[0], 403)
         self.assertEqual((await request(self.app, 'GET', '/api/admin/firmware/releases'))[0], 403)
         self.assertEqual((await request(self.app, 'DELETE', '/api/admin/firmware/releases/v1'))[0], 403)
+
+    async def test_missing_postgres_firmware_schema_reports_unavailable(self):
+        class MissingRelation(Exception):
+            sqlstate = '42P01'
+
+        @asynccontextmanager
+        async def unavailable_session():
+            async def scalars(*args):
+                raise ProgrammingError('SELECT', {}, MissingRelation())
+
+            yield SimpleNamespace(scalars=scalars)
+
+        self.db.sessions = unavailable_session
+        for url in ('/api/firmware/latest', '/api/admin/firmware/releases', '/api/firmware/download/firmware.bin'):
+            status, _, content = await request(self.app, 'GET', url)
+            self.assertEqual(status, 503)
+            self.assertIn('cập nhật cơ sở dữ liệu', json.loads(content)['detail'])
+
+    async def test_usb_metadata_omits_missing_or_other_release_files(self):
+        root = Path(self.directory.name)
+        (root / 'bootloader.bin').write_bytes(bytes(32))
+        (root / 'latest.json').write_text(json.dumps({
+            'version': 'v1.0.0',
+            'files': {'bootloader.bin': {'size': 32}, 'partitions.bin': {'size': 32}},
+        }))
+        self.assertEqual((await self.upload('v1.0.0'))[0], 200)
+        latest = json.loads((await request(self.app, 'GET', '/api/firmware/latest'))[2])
+        self.assertEqual(set(latest['files']), {'bootloader.bin', 'firmware.bin'})
+        self.assertEqual((await self.upload('v1.1.0'))[0], 200)
+        latest = json.loads((await request(self.app, 'GET', '/api/firmware/latest'))[2])
+        self.assertEqual(set(latest['files']), {'firmware.bin'})
 
     async def test_legacy_import_is_idempotent_and_preserves_disk_for_rollback(self):
         root = Path(self.directory.name)

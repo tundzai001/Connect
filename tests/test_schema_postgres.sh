@@ -33,5 +33,19 @@ for state in empty old current future; do
             [[ "$username" == sample@example.com ]] || { echo 'Username migration failed'; exit 1; }
         fi
     done
+    if [[ "$state" == empty || "$state" == current ]]; then
+        if [[ "$state" == current ]]; then
+            # Simulate a 0006 deployment predating the firmware tables.
+            psql -X -v ON_ERROR_STOP=1 -d "$db" -c 'DROP TABLE base_firmware_releases, rover_firmware_releases' >/dev/null
+        else
+            psql -X -v ON_ERROR_STOP=1 -d "$db" -c "INSERT INTO base_firmware_releases VALUES ('v1.0.0', decode('e901', 'hex'), 2, repeat('a',64), now(), 'CI', NULL, NULL)" >/dev/null
+        fi
+        (cd aitogy.click && DATABASE_URL="postgresql+asyncpg://postgres:connect_test@127.0.0.1:5432/$db" python -m alembic -c backend/alembic.ini upgrade head)
+        [[ "$(psql -X -At -d "$db" -c 'SELECT version_num FROM alembic_version')" == 0009_rover_firmware_releases ]]
+        [[ "$(psql -X -At -d "$db" -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_name IN ('base_firmware_releases', 'rover_firmware_releases')")" == 2 ]]
+        if [[ "$state" == empty ]]; then
+            [[ "$(psql -X -At -d "$db" -c "SELECT encode(content, 'hex') FROM base_firmware_releases WHERE version = 'v1.0.0'")" == e901 ]]
+        fi
+    fi
     dropdb "$db"
 done
