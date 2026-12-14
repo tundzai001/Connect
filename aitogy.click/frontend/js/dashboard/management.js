@@ -240,7 +240,7 @@ export async function loadRoverFirmwareReleases() {
                 <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
                     <button class="danger-button" type="button" data-delete-rover-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
                 </div>
-            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ GitHub hoặc tải tệp lên.</p>';
+            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ kho firmware hoặc tải tệp lên.</p>';
     } catch (error) {
         $('#roverFirmwareReleaseCount').textContent = 'Không tải được';
         list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
@@ -266,7 +266,7 @@ async function loadBaseFirmwareRelease() {
                     <a class="secondary-button firmware-download" href="${escapeHtml(release.download_url)}" download="firmware-${escapeHtml(release.version)}.bin"><i class="bi bi-download" aria-hidden="true"></i><span>Tải xuống</span></a>
                     <button class="danger-button" type="button" data-delete-base-release="${escapeHtml(release.version)}" aria-label="Xóa phiên bản ${escapeHtml(release.version)}">Xóa</button>
                 </div>
-            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ GitHub hoặc tải tệp lên.</p>';
+            </article>`).join('') : '<p class="empty-state">Chưa có bản phát hành. Hãy đồng bộ kho firmware hoặc tải tệp lên.</p>';
     } catch (error) {
         $('#baseFirmwareReleaseCount').textContent = 'Không tải được';
         list.innerHTML = `<p class="empty-state firmware-load-error">${escapeHtml(error.message)}</p>`;
@@ -336,12 +336,12 @@ export function bindManagement(refresh) {
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         status.hidden = false;
-        status.textContent = `${label} · Đang kiểm tra GitHub…`;
+        status.textContent = `${label} · Đang kiểm tra kho firmware…`;
         try {
             const {updated} = await backend.syncFirmware(target);
             if (target === 'base4g') await loadBaseFirmwareRelease();
             else await loadRoverFirmwareReleases();
-            status.textContent = `${label} · ${updated ? 'Đã đồng bộ bản phát hành.' : 'Đã kiểm tra GitHub. Chưa có bản mới.'}`;
+            status.textContent = `${label} · ${updated ? 'Đã đồng bộ bản phát hành.' : 'Đã kiểm tra kho firmware. Chưa có bản mới.'}`;
         } catch (error) {
             status.textContent = `${label} · ${error.message}`;
         } finally {

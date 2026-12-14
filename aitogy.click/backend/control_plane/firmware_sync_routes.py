@@ -25,7 +25,7 @@ def build_firmware_sync_router(settings, database, current_user, require_admin):
         require_admin(user)
         url, sync = sources[target]
         if not url.strip():
-            raise HTTPException(503, 'Chưa cấu hình nguồn firmware GitHub cho thiết bị này.')
+            raise HTTPException(503, 'Chưa cấu hình nguồn đồng bộ cho kho firmware này.')
         lock = locks[target]
         if lock.locked():
             raise HTTPException(409, 'Đang đồng bộ kho firmware này. Vui lòng chờ hoàn tất.')
@@ -34,7 +34,7 @@ def build_firmware_sync_router(settings, database, current_user, require_admin):
                 updated = await sync(settings, database)
             except (URLError, TimeoutError, ValueError) as error:
                 logger.warning('Could not sync firmware from GitHub (%s)', type(error).__name__)
-                raise HTTPException(502, 'Không lấy được bản phát hành hợp lệ từ GitHub. Vui lòng thử lại.') from error
+                raise HTTPException(502, 'Không lấy được bản phát hành từ kho firmware. Vui lòng thử lại.') from error
         return {'updated': updated}
 
     return router

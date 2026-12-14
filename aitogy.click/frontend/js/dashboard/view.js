@@ -355,7 +355,7 @@ function FirmwarePage() {
         h(Heading, {
             kicker: 'Quản lý phát hành', title: 'Firmware',
             description: 'Quản lý các bản phát hành cho Rover Monitoring và Base 4G.',
-            actions: [h('button', {className: 'refresh-button', id: 'refreshFirmwarePage', type: 'button'}, icon('arrow-repeat'), 'Đồng bộ GitHub')],
+            actions: [h('button', {className: 'refresh-button', id: 'refreshFirmwarePage', type: 'button'}, icon('arrow-repeat'), 'Đồng bộ kho firmware')],
         }),
         h('div', {className: 'firmware-tabs', role: 'tablist', 'aria-label': 'Loại firmware'},
             h('button', {className: 'firmware-tab is-active', id: 'firmwareTabRover', type: 'button', role: 'tab', 'aria-selected': true, 'aria-controls': 'firmwarePanelRover', tabIndex: 0, 'data-firmware-tab': 'rover'}, icon('broadcast-pin'), 'Rover Monitoring'),

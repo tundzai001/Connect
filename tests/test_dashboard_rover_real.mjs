@@ -116,7 +116,7 @@ test('real Rover firmware views render releases and handle empty and offline res
 
         backend.roverFirmwareReleases = async () => ({releases: []});
         await loadRoverFirmwareReleases();
-        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /Hãy đồng bộ GitHub/);
+        assert.match(nodes['#roverFirmwareReleaseList'].innerHTML, /Hãy đồng bộ kho firmware/);
         backend.roverFirmwareReleases = async () => { throw new Error('release service offline'); };
         await loadRoverFirmwareReleases();
         assert.equal(nodes['#roverFirmwareReleaseCount'].textContent, 'Không tải được');
