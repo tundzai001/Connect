@@ -1,0 +1,56 @@
+export function finiteNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+export function formatBytes(value) {
+    const bytes = finiteNumber(value);
+    if (bytes === null || bytes < 0) return '—';
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let amount = bytes;
+    let unit = 0;
+    while (amount >= 1024 && unit < units.length - 1) {
+        amount /= 1024;
+        unit += 1;
+    }
+    return `${amount >= 10 || unit === 0 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
+}
+
+export function formatUptime(seconds) {
+    const value = finiteNumber(seconds);
+    if (value === null || value < 0) return '—';
+    if (value < 60) return `${Math.floor(value)} giây`;
+    const days = Math.floor(value / 86400);
+    const hours = Math.floor((value % 86400) / 3600);
+    const minutes = Math.floor((value % 3600) / 60);
+    return [days && `${days} ngày`, hours && `${hours} giờ`, !days && `${minutes} phút`].filter(Boolean).join(' ');
+}
+
+export function isEsp(device, info = device?.inventory?.system_info) {
+    return device?.device_type === 'rover_monitoring' || device?.capabilities?.rover_monitoring === true
+        || /^esp(?:32|8266|-idf|ressif)/i.test(device?.platform || '')
+        || /^esp(?:32|8266)/i.test(device?.inventory?.model || '')
+        || info?.memory?.free_heap_bytes != null || (Boolean(info?.ntrip) && !device?.platform);
+}
+
+// Use only measurements in the ESP status packet, including real zero values.
+export function espFacts(info) {
+    const {ntrip, memory, cellular} = info;
+    const status = ntrip?.state || (ntrip?.configured === false ? 'Chưa cấu hình'
+        : ntrip?.connected === true ? 'Đã kết nối' : ntrip?.connected === false ? 'Chưa kết nối' : '');
+    const signal = finiteNumber(info.rssi_dbm);
+    // The modem reports signal quality, whereas Wi-Fi reports RSSI in dBm.
+    const strength = signal < 0 ? `${signal} dBm`
+        : cellular?.transport === '4G' && signal !== null && signal <= 31 ? `${signal}/31` : '';
+    return [
+        ['NTRIP', status],
+        ['RTCM đã nhận', formatBytes(ntrip?.correction_bytes)],
+        ['Heap trống', formatBytes(memory?.free_heap_bytes)],
+        ['Hoạt động', formatUptime(info.uptime_seconds)],
+        ['Đường truyền', cellular?.transport],
+        ['Tín hiệu', strength],
+        ['Tổng heap', formatBytes(memory?.total_heap_bytes)],
+        ['Firmware', formatBytes(info.disk?.firmware_bytes)],
+    ].filter(([, value]) => value && value !== '—');
+}

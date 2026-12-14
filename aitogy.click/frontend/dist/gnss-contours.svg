@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 160" fill="none">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 32V0H32" stroke="#60b0cb" stroke-opacity=".22"/>
+      <path d="M0 3V0H3" stroke="#7abbd0" stroke-opacity=".6"/>
+    </pattern>
+    <path id="ridge" vector-effect="non-scaling-stroke" d="M-150 20C-170-25-90-50-83-82S-35-119 0-97S51-55 102-55S177-9 122 32S57 51 48 91S-8 135-43 88S-130 65-150 20Z"/>
+    <g id="peak" stroke="#3aadb7" stroke-opacity=".38" stroke-width=".85">
+      <use href="#ridge" transform="scale(.22)"/>
+      <use href="#ridge" transform="scale(.3)"/>
+      <use href="#ridge" transform="scale(.38)"/>
+      <use href="#ridge" transform="scale(.46)"/>
+      <use href="#ridge" transform="scale(.54)"/>
+      <use href="#ridge" transform="scale(.62)"/>
+      <use href="#ridge" transform="scale(.7)"/>
+      <use href="#ridge" transform="scale(.78)"/>
+      <use href="#ridge" transform="scale(.86)"/>
+      <use href="#ridge" transform="scale(.94)"/>
+      <use href="#ridge" transform="scale(1.02)"/>
+      <use href="#ridge" transform="scale(1.1)"/>
+      <use href="#ridge" transform="scale(1.18)"/>
+      <use href="#ridge" transform="scale(1.26)"/>
+      <use href="#ridge" transform="scale(1.34)"/>
+      <use href="#ridge" transform="scale(1.42)"/>
+    </g>
+    <g id="point" fill="#36d6c0" stroke="#27b7af">
+      <circle r="16" fill-opacity=".12" stroke-opacity=".4"/>
+      <circle r="8" fill-opacity=".25"/>
+      <circle r="3.5" stroke="#e1ffff" stroke-width="1.5"/>
+    </g>
+  </defs>
+  <path fill="url(#grid)" d="M0 0h720v160H0z"/>
+  <use href="#peak" transform="translate(161 162) rotate(-22) scale(1.3 1)"/>
+  <use href="#peak" transform="translate(484 -26) rotate(152) scale(1.45 1.12)"/>
+  <use href="#peak" transform="translate(661 226) rotate(-12)"/>
+  <path d="M0 140 185 90 324 118 467 48 750 109M185 90 467 48M324 118 285-10" stroke="#3dcabb" stroke-width="1.2" stroke-dasharray="4 5"/>
+  <use href="#point" x="185" y="90"/>
+  <use href="#point" x="324" y="118"/>
+  <use href="#point" x="467" y="48"/>
+</svg>

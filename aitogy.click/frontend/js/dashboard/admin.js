@@ -38,7 +38,6 @@ function projectOptions() {
     select.innerHTML = '<option value="">Chọn một dự án</option>' + state.networks.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.name)}</option>`).join('');
     const fallback = state.networks.some((item) => item.id === selected) ? selected : (state.networks[0]?.id || '');
     select.value = fallback;
-    if (!state.networkId && fallback) state.networkId = fallback;
 }
 
 function renderProjects() {

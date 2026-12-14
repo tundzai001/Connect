@@ -64,6 +64,10 @@ test('Rover creation offers only connected unprovisioned Rover devices and saves
     ui.$('#roverCreateUsername').value = ' field-user ';
     ui.$('#roverCreatePassword').value = 'secret';
     ui.$('#roverCreateMountpoint').value = ' RTCM32 ';
+    ui.$('#roverCreateVersion').value = '2.0';
+    ui.$('#roverCreateDataHost').value = 'data.example.org';
+    ui.$('#roverCreateDataTopic').value = 'field/gnss';
+    ui.$('#roverCreateDataTls').value = 'tls';
     await ui.submitRoverCreate({preventDefault() {}, currentTarget: ui.form});
 
     assert.deepEqual(calls[0], ['provision', 'rover-mqtt', {
@@ -72,6 +76,8 @@ test('Rover creation offers only connected unprovisioned Rover devices and saves
     assert.deepEqual(calls[2], ['config', 'rover-mqtt', {
         name: 'Rover A', websocket_base_url: 'wss://connect.aitogy.com:443', host: 'caster.example.com',
         port: 2101, username: 'field-user', password: 'secret', mountpoint: 'RTCM32',
+        ntrip_version: '2.0', data_host: 'data.example.org', data_port: 1883,
+        data_username: '', data_password: '', data_topic: 'field/gnss', data_tls: true,
     }]);
     assert.deepEqual(calls.filter(call => call[0] === 'ack'), [['ack', 'provision-1'], ['ack', 'config-1']]);
     assert.match(ui.$('#roverCreateStatus').textContent, /Tạo Rover và lưu cấu hình thành công/);

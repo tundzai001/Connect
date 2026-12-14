@@ -1,18 +1,6 @@
+import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp } from './health.js';
 import { backend } from '../api.js';
 import { $, escapeHtml, relativeTime, state } from './state.js';
-
-function formatBytes(value) {
-    const bytes = Number(value);
-    if (!Number.isFinite(bytes) || bytes <= 0) return '—';
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let amount = bytes;
-    let unit = 0;
-    while (amount >= 1024 && unit < units.length - 1) {
-        amount /= 1024;
-        unit += 1;
-    }
-    return `${amount >= 10 || unit === 0 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
-}
 
 let healthPollTimer = null;
 
@@ -27,12 +15,6 @@ function closeDialog(id) {
     if (id === 'healthDialog') stopHealthPoll();
     const dialog = $(`#${id}`);
     if (dialog?.open) dialog.close();
-}
-
-function finiteNumber(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const number = Number(value);
-    return Number.isFinite(number) ? number : null;
 }
 
 function healthLevel(value, warning, danger) {
@@ -53,32 +35,32 @@ function healthMeter(label, icon, value, unit, warning, danger, maximum = 100) {
     </article>`;
 }
 
-function formatUptime(seconds) {
-    const value = finiteNumber(seconds);
-    if (value === null) return '—';
-    const days = Math.floor(value / 86400);
-    const hours = Math.floor((value % 86400) / 3600);
-    const minutes = Math.floor((value % 3600) / 60);
-    return [days && `${days} ngày`, hours && `${hours} giờ`, !days && `${minutes} phút`].filter(Boolean).join(' ');
-}
-
-function renderHealth(response) {
+function renderHealth(response, device) {
     const info = response.system_info || {};
-    const cpu = finiteNumber(info.cpu?.usage_percent);
-    const memory = finiteNumber(info.memory?.percent) ?? (() => {
-        const free = finiteNumber(info.memory?.free_heap_bytes);
-        const total = finiteNumber(info.memory?.total_heap_bytes);
-        return free !== null && total > 0 ? Math.round((total - free) / total * 100) : null;
-    })();
-    const disk = finiteNumber(info.disk?.percent);
-    const temperature = finiteNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     const statusClass = response.online ? 'is-online' : 'is-offline';
     const statusText = response.online ? 'Heartbeat bình thường' : 'Đã mất heartbeat';
     const interval = finiteNumber(response.heartbeat_interval_seconds) || 30;
     const staleAfter = finiteNumber(response.stale_after_seconds) || 90;
     const content = $('#healthContent');
     if (!content) return;
+    const header = `<div class="health-overview ${statusClass}">
+        <span class="health-live-dot" aria-hidden="true"></span>
+        <div><strong>${escapeHtml(statusText)}</strong><small>Lần nhận gần nhất: ${escapeHtml(relativeTime(response.last_seen_at))}</small></div>
+        <span class="health-state-pill">${response.online ? 'ONLINE' : 'OFFLINE'}</span>
+    </div>`;
+    if (isEsp(device, info)) {
+        const facts = espFacts(info);
+        const values = facts.map(([label, value]) => `<span><small>${label}</small><strong>${escapeHtml(value)}</strong></span>`).join('');
+        content.innerHTML = `${header}
+            ${values ? `<div class="health-facts esp-facts">${values}</div>` : '<p class="health-empty">Đang chờ dữ liệu từ thiết bị.</p>'}
+            <p class="feature-meta health-updated">${response.online ? 'Cập nhật' : 'Dữ liệu lần cuối'} · ${escapeHtml(relativeTime(response.updated_at || response.last_seen_at))}</p>`;
+        return;
+    }
+    const cpu = finiteNumber(info.cpu?.usage_percent);
+    const memory = finiteNumber(info.memory?.percent);
+    const disk = finiteNumber(info.disk?.percent);
+    const temperature = finiteNumber(info.temperature?.celsius);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     const missing = hasTelemetry ? '' : '<p class="health-empty"><strong>Agent chưa gửi telemetry.</strong><span>Hãy cập nhật agent lên phiên bản mới; heartbeat kế tiếp sẽ có CPU, RAM, ổ cứng và nhiệt độ.</span></p>';
     const diskFact = (info.disk?.total_gb !== undefined && info.disk?.total_gb !== null)
         ? `<span><small>Dung lượng ổ</small><strong>${info.disk.used_gb ?? '—'} / ${info.disk.total_gb ?? '—'} GB</strong></span>`
@@ -89,14 +71,7 @@ function renderHealth(response) {
     const voltFact = info.cpu?.core_volts
         ? `<span><small>Điện áp Pi</small><strong>${info.cpu.core_volts}V</strong></span>`
         : '';
-    const roverFacts = info.ntrip
-        ? `<span><small>NTRIP / RTCM</small><strong>${escapeHtml(info.ntrip.state || (info.ntrip.connected ? 'Đã kết nối' : 'Chưa kết nối'))} · ${Number(info.ntrip.correction_bytes || 0)} B</strong></span><span><small>Heap ESP32</small><strong>${escapeHtml(formatBytes(info.memory?.free_heap_bytes))} / ${escapeHtml(formatBytes(info.memory?.total_heap_bytes))}</strong></span><span><small>Tín hiệu mạng</small><strong>${escapeHtml(response.system_info?.rssi_dbm ?? '—')} dBm</strong></span>`
-        : '';
-    content.innerHTML = `<div class="health-overview ${statusClass}">
-        <span class="health-live-dot" aria-hidden="true"></span>
-        <div><strong>${escapeHtml(statusText)}</strong><small>Lần nhận gần nhất: ${escapeHtml(relativeTime(response.last_seen_at))}</small></div>
-        <span class="health-state-pill">${response.online ? 'ONLINE' : 'OFFLINE'}</span>
-    </div>
+    content.innerHTML = `${header}
     ${missing}
     <div class="health-meter-grid">
         ${healthMeter('CPU', 'cpu', cpu, '%', 80, 95)}
@@ -109,7 +84,6 @@ function renderHealth(response) {
         ${diskFact}
         ${freqFact}
         ${voltFact}
-        ${roverFacts}
         <span><small>Nhịp heartbeat</small><strong>${interval} giây</strong></span>
         <span><small>Ngưỡng offline</small><strong>${staleAfter} giây</strong></span>
     </div>
@@ -118,14 +92,14 @@ function renderHealth(response) {
 
 async function loadHealth(deviceId) {
     const response = await backend.deviceHealth(deviceId);
-    if (state.healthDeviceId === deviceId) renderHealth(response);
+    if (state.healthDeviceId === deviceId) renderHealth(response, state.devices.find((item) => item.id === deviceId));
 }
 
 export async function openHealth(deviceId) {
     stopHealthPoll();
     state.healthDeviceId = deviceId;
     const device = state.devices.find((item) => item.id === deviceId);
-    $('#healthTitle').textContent = `Sức khỏe agent · ${device?.name || deviceId}`;
+    $('#healthTitle').textContent = `Sức khỏe thiết bị · ${device?.name || deviceId}`;
     $('#healthContent').innerHTML = '<p class="feature-loading">Đang lấy telemetry mới nhất…</p>';
     const dialog = $('#healthDialog');
     if (dialog && !dialog.dataset.pollBound) {
@@ -201,6 +175,9 @@ function roverInventorySections(inventory) {
     if (!isRover) return '';
 
     const networkFields = [
+        ['MQTT sức khỏe và điều khiển', inventory.transport_status?.mqtt_broker],
+        ['MQTT dữ liệu', system.data_mqtt?.host ? `${system.data_mqtt.tls ? 'TLS · ' : ''}${system.data_mqtt.host}:${system.data_mqtt.port} · ${system.data_mqtt.connected ? 'Đã kết nối' : 'Chưa kết nối'}` : system.data_mqtt?.rtcm_supported ? 'Đã tắt' : 'Theo firmware'],
+        ['Phiên bản NTRIP', ntrip.version || '1.0'],
         ['Nhà mạng SIM', cellular.carrier],
         ['APN đang dùng', cellular.apn],
         ['Đường truyền', cellular.transport],
@@ -249,6 +226,7 @@ export async function openInventory(deviceId) {
     try {
         const response = await backend.deviceInventory(deviceId);
         const inventory = {...response.inventory};
+        inventory.device_type ||= device?.device_type;
         inventory.architecture ||= device?.architecture;
         inventory.os_pretty_name ||= device?.platform;
         if (inventory.is_synced === undefined && device?.is_synced !== undefined) inventory.is_synced = device.is_synced;

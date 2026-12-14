@@ -131,6 +131,33 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(config["websocket_base_url"], "wss://connect.aitogy.com:443")
         self.assertTrue(config["password_configured"])
 
+    async def test_separate_data_broker_and_ntrip_protocol(self):
+        send = AsyncMock(return_value={"command_id": "1", "status": "sent", "transport": "mqtt"})
+        routes = self.config_router(send)
+        request = RoverNtripRequest(name="Test", host="caster.example", mountpoint="RTCM", password="caster-secret",
+                                    ntrip_version="2.0", data_host="data.example", data_username="sensor",
+                                    data_password="mqtt-secret", data_topic="test/gnss", data_tls=True, data_port=8883)
+        save = routes["set_ntrip_config"]
+        with self.assertRaises(HTTPException) as old:
+            await save("rover-1", request, self.user)
+        self.assertEqual(old.exception.status_code, 409)
+        self.device.inventory = {"system_info": {"data_mqtt": {"rtcm_supported": True, "tls_supported": True}}}
+        await save("rover-1", request, self.user)
+        saved = await routes["get_ntrip_config"]("rover-1", self.user)
+        self.assertEqual(saved["ntrip_version"], "2.0")
+        self.assertEqual(saved["data_host"], "data.example")
+        self.assertEqual(saved["data_topic"], "test/gnss")
+        self.assertTrue(saved["data_tls"])
+        self.assertNotIn("rtcm_topic", send.call_args.args[2])
+        self.assertNotIn("secret", str(saved))
+        blank = request.model_copy(update={"password": "", "data_password": "", "ntrip_version": "1.0"})
+        await save("rover-1", blank, self.user)
+        self.assertEqual(send.call_args.args[2]["data_password"], "mqtt-secret")
+        self.assertEqual(send.call_args.args[2]["password"], "caster-secret")
+        await save("rover-1", blank.model_copy(update={"data_host": "other.example", "host": "new.example"}), self.user)
+        self.assertEqual(send.call_args.args[2]["data_password"], "")
+        self.assertEqual(send.call_args.args[2]["password"], "")
+
     async def test_ntrip_rejects_bad_host_url_offline_and_non_rover(self):
         endpoints = self.config_router()
         request = RoverNtripRequest(name="R", host="caster.example.com", mountpoint="RTCM")

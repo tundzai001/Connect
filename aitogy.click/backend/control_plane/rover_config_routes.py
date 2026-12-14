@@ -50,6 +50,13 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
             "username": config.get("username", ""),
             "mountpoint": config.get("mountpoint", ""),
             "password_configured": bool(config.get("password")),
+            "ntrip_version": config.get("ntrip_version", "1.0"),
+            "data_host": config.get("data_host", ""),
+            "data_port": config.get("data_port", 1883),
+            "data_username": config.get("data_username", ""),
+            "data_password_configured": bool(config.get("data_password")),
+            "data_topic": config.get("data_topic", ""),
+            "data_tls": config.get("data_tls", False),
             "websocket_base_url": config.get("websocket_base_url", "wss://connect.aitogy.com:443"),
         }
 
@@ -64,6 +71,12 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
                 raise HTTPException(status_code=400, detail=f"invalid {label}")
         if not re.fullmatch(r"[A-Za-z0-9._:\-\[\]]+", request.host):
             raise HTTPException(status_code=400, detail="host must be a hostname or IP address")
+        if request.data_host and not re.fullmatch(r"[A-Za-z0-9._-]+", request.data_host):
+            raise HTTPException(400, "Địa chỉ MQTT chỉ gồm tên miền hoặc IPv4.")
+        if re.search(r"[+#\r\n\x00]", request.data_topic) or re.search(r"[\r\n\x00]", request.data_username + request.data_password):
+            raise HTTPException(400, "Thông tin MQTT không hợp lệ.")
+        if not request.data_host and (request.data_username or request.data_password or request.data_topic or request.data_tls):
+            raise HTTPException(400, "Hãy nhập máy chủ MQTT dữ liệu.")
         mountpoint = request.mountpoint.lstrip("/")
         if not mountpoint:
             raise HTTPException(status_code=400, detail="mountpoint is required")
@@ -82,11 +95,38 @@ def build_rover_config_router(database, settings: Settings, current_user, dispat
                     old_config = json.loads(_cipher(settings).decrypt(device.rover_ntrip_config.encode()).decode())
                 except (InvalidToken, ValueError, UnicodeDecodeError):
                     raise HTTPException(status_code=500, detail="stored Rover configuration cannot be decrypted")
-            password = request.password or old_config.get("password", "")
+            same_caster = (request.host, request.port, request.username) == (
+                old_config.get("host"), old_config.get("port"), old_config.get("username"))
+            password = request.password or (old_config.get("password", "") if same_caster else "")
+            if len((request.username + ":" + password).encode()) >= 425:
+                raise HTTPException(400, "Tài khoản và mật khẩu NTRIP quá dài.")
+            if request.data_host is None:
+                data = {key: value for key, value in old_config.items() if key.startswith("data_")}
+            else:
+                same_broker = (request.data_host, request.data_port, request.data_tls, request.data_username) == (
+                    old_config.get("data_host"), old_config.get("data_port"), old_config.get("data_tls", False), old_config.get("data_username"))
+                data = {
+                    "data_host": request.data_host,
+                    "data_port": request.data_port,
+                    "data_topic": request.data_topic,
+                    "data_tls": request.data_tls,
+                    "data_username": request.data_username,
+                    "data_password": request.data_password or (old_config.get("data_password", "") if same_broker else ""),
+                }
+            version = request.ntrip_version or old_config.get("ntrip_version", "1.0")
+            info = (getattr(device, "inventory", None) or {}).get("system_info") or {}
+            if data.get("data_tls") and not (info.get("data_mqtt") or {}).get("tls_supported"):
+                raise HTTPException(409, "Cập nhật firmware Rover để dùng MQTT qua TLS.")
+            if data.get("data_host") and not (info.get("data_mqtt") or {}).get("rtcm_supported"):
+                raise HTTPException(409, "Cập nhật firmware Rover để gửi RTCM qua MQTT.")
+            if (version == "2.0" or data.get("data_host")) and "data_mqtt" not in info:
+                raise HTTPException(409, "Cập nhật firmware Rover và chờ thiết bị đồng bộ trước khi dùng MQTT riêng hoặc NTRIP 2.0.")
             websocket_base_url = validate_rover_websocket_base_url(
                 request.websocket_base_url or old_config.get("websocket_base_url", "wss://connect.aitogy.com:443")
             )
             config = {
+                **data,
+                "ntrip_version": version,
                 "name": request.name,
                 "host": request.host,
                 "port": request.port,

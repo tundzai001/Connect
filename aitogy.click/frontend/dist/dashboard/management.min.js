@@ -37,7 +37,7 @@ export async function openManageDevice(deviceId) {
     const isRover = item.device_type === 'rover_monitoring';
     $('#manageRoverSection').hidden = !isRover;
     $('#unbindDevice').hidden = isRover;
-    $('#manageRoverSection').querySelectorAll('input').forEach((input) => { input.disabled = !isRover; });
+    $('#manageRoverSection').querySelectorAll('input, select').forEach((input) => { input.disabled = !isRover; });
     $('#roverFirmwareStatus').hidden = true;
     $('#manageDeviceTitle').textContent = `Quản lý · ${item.name || deviceId}`;
     $('#manageDeviceName').value = item.name || '';
@@ -51,6 +51,18 @@ export async function openManageDevice(deviceId) {
         $('#roverNtripUsername').value = config.username || '';
         $('#roverNtripMountpoint').value = config.mountpoint || '';
         $('#roverNtripPassword').value = '';
+        if ($('#roverNtripVersion')) {
+            $('#roverNtripVersion').value = config.ntrip_version || '1.0';
+            $('#roverNtripDataHost').value = config.data_host || '';
+            $('#roverNtripDataTls').value = config.data_tls ? 'tls' : 'tcp';
+            $('#roverNtripDataPort').value = config.data_port || 1883;
+            $('#roverNtripDataUsername').value = config.data_username || '';
+            $('#roverNtripDataTopic').value = config.data_topic || '';
+            $('#roverNtripDataPassword').value = '';
+            $('#roverNtripDataState').textContent = config.data_password_configured ? 'Đã lưu mật khẩu MQTT.' : '';
+            const control = item.inventory?.transport_status?.mqtt_broker;
+            $('#roverNtripControl').textContent = control || 'Theo cấu hình thiết bị';
+        }
         $('#roverNtripPasswordState').textContent = config.password_configured ? 'Mật khẩu đã được lưu.' : 'Chưa có mật khẩu được lưu.';
     }
     let groups = state.groups;
@@ -88,6 +100,15 @@ export async function saveDeviceName(event, refresh) {
                 username: $('#roverNtripUsername').value.trim(),
                 password: $('#roverNtripPassword').value,
                 mountpoint: $('#roverNtripMountpoint').value.trim(),
+                ...($('#roverNtripVersion') ? {
+                    ntrip_version: $('#roverNtripVersion').value,
+                    data_host: $('#roverNtripDataHost').value.trim(),
+                    data_tls: $('#roverNtripDataTls').value === 'tls',
+                    data_port: Number($('#roverNtripDataPort').value || 1883),
+                    data_username: $('#roverNtripDataUsername').value.trim(),
+                    data_password: $('#roverNtripDataPassword').value,
+                    data_topic: $('#roverNtripDataTopic').value.trim(),
+                } : {}),
             })
             : await backend.renameDevice(deviceId, name);
         await waitForCommand(command.command_id);

@@ -1,3 +1,4 @@
+import { espFacts, finiteNumber, formatBytes, isEsp } from './health.js';
 import { $, deviceOnline, escapeHtml, relativeTime, state } from './state.js';
 
 function clientVersion(device) {
@@ -9,23 +10,11 @@ function platformLabel(device) {
     return value.slice(0, 2).toUpperCase();
 }
 
-function formatBytes(value) {
-    const bytes = Number(value);
-    if (!Number.isFinite(bytes) || bytes <= 0) return '';
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let amount = bytes;
-    let unit = 0;
-    while (amount >= 1024 && unit < units.length - 1) {
-        amount /= 1024;
-        unit += 1;
-    }
-    return `${amount >= 10 || unit === 0 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
-}
-
 function hardwareLabel(device) {
     const inventory = device.inventory || {};
+    if (isEsp(device)) return inventory.model || device.platform || 'ESP32';
     const model = inventory.model || device.platform || 'Linux';
-    const ram = formatBytes(inventory.ram_total_bytes);
+    const ram = inventory.ram_total_bytes > 0 ? formatBytes(inventory.ram_total_bytes) : null;
     const cpu = inventory.cpu_model || '';
     return [model, cpu && cpu !== model ? cpu : '', ram && `${ram} RAM`].filter(Boolean).join(' · ');
 }
@@ -38,12 +27,6 @@ function versionMarkup(device) {
     const expected = device.expected_agent_version || 'server';
     const detail = (device.sync_errors || [])[0] || `Lệch phiên bản agent: mới nhất ${expected} · hiện tại ${version}`;
     return `<div class="device-version-info"><span class="device-version is-mismatch">${escapeHtml(version)}</span><span class="version-warning" title="${escapeHtml(detail)}"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Lệch phiên bản agent: mới nhất ${escapeHtml(expected)} · hiện tại ${escapeHtml(version)}</span></div>`;
-}
-
-function healthNumber(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const number = Number(value);
-    return Number.isFinite(number) ? number : null;
 }
 
 function healthLevel(value, warning, danger) {
@@ -61,72 +44,111 @@ function miniHealthMetric(label, value, unit, warning, danger) {
 
 function healthMarkup(device) {
     const info = device.inventory?.system_info || {};
-    const cpu = healthNumber(info.cpu?.usage_percent);
-    const memory = healthNumber(info.memory?.percent);
-    const disk = healthNumber(info.disk?.percent);
-    const temperature = healthNumber(info.temperature?.celsius);
-    const heapFree = healthNumber(info.memory?.free_heap_bytes);
-    const heapTotal = healthNumber(info.memory?.total_heap_bytes);
-    const roverMemory = heapFree !== null && heapTotal > 0 ? (heapTotal - heapFree) / heapTotal * 100 : null;
-    const displayMemory = memory ?? roverMemory;
-    const hasTelemetry = [cpu, displayMemory, disk, temperature].some((value) => value !== null);
+    if (isEsp(device)) {
+        const facts = espFacts(info).slice(0, 3);
+        const metrics = facts.map(([label, value]) => `<span class="health-mini"><span>${label}</span><strong>${escapeHtml(value)}</strong></span>`).join('');
+        const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
+        const note = deviceOnline(device) ? 'Cập nhật' : 'Dữ liệu lần cuối';
+        return `<button class="health-summary-button esp-health${metrics ? '' : ' is-empty'}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}">
+            ${metrics ? `<span class="health-mini-grid">${metrics}</span><small>${note} · ${escapeHtml(age)}</small>` : '<span>Đang chờ dữ liệu</span>'}
+        </button>`;
+    }
+    const cpu = finiteNumber(info.cpu?.usage_percent);
+    const memory = finiteNumber(info.memory?.percent);
+    const disk = finiteNumber(info.disk?.percent);
+    const temperature = finiteNumber(info.temperature?.celsius);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     if (!hasTelemetry) {
-        const rover = info.ntrip ? ` · NTRIP ${escapeHtml(info.ntrip.connected ? 'đã kết nối' : info.ntrip.state || 'đang chờ')}` : '';
-        return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>ESP ${escapeHtml(info.uptime_seconds === undefined ? 'đang chờ telemetry' : `uptime ${Math.floor(info.uptime_seconds)}s`)}</span><small>${escapeHtml(relativeTime(device.inventory_updated_at || device.last_seen_at))}${rover}</small></button>`;
+        return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>${escapeHtml(info.uptime_seconds === undefined ? 'Đang chờ dữ liệu' : `Hoạt động ${Math.floor(info.uptime_seconds)} giây`)}</span><small>${escapeHtml(relativeTime(device.inventory_updated_at || device.last_seen_at))}</small></button>`;
     }
     const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
     const onlineClass = deviceOnline(device) ? ' is-live' : ' is-stale';
     return `<button class="health-summary-button${onlineClass}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}" aria-label="Xem sức khỏe ${escapeHtml(device.name || device.id)}">
         <span class="health-mini-grid">
             ${miniHealthMetric('CPU', cpu, '%', 80, 95)}
-            ${miniHealthMetric(info.ntrip ? 'Heap' : 'RAM', displayMemory, '%', 80, 95)}
+            ${miniHealthMetric('RAM', memory, '%', 80, 95)}
             ${miniHealthMetric('Disk', disk, '%', 85, 95)}
             ${miniHealthMetric('Nhiệt', temperature, '°', 70, 80)}
         </span>
-        <small>${escapeHtml(age)}${info.ntrip ? ` · NTRIP ${escapeHtml(info.ntrip.connected ? 'đã kết nối' : info.ntrip.state || 'chờ')}` : ''} · Xem sức khỏe</small>
+        <small>${escapeHtml(age)} · Xem sức khỏe</small>
     </button>`;
 }
 
-function emptyRow(title, detail, isError = false) {
-    return `<tr><td class="table-message${isError ? ' is-error' : ''}" colspan="6"><strong>${escapeHtml(title)}</strong><br><span>${escapeHtml(detail)}</span></td></tr>`;
+function emptyRow(error) {
+    const filtered = state.query || state.statusFilter || state.networkId || state.groupId;
+    const rover = new URLSearchParams(location.search).get('type') === 'rover_monitoring';
+    let title = rover ? 'Chưa có Rover' : 'Chưa có trạm Base cố định';
+    let detail = rover ? 'Kết nối chip Rover rồi chọn “Tạo Rover” để bắt đầu.' : 'Trạm sẽ xuất hiện tại đây khi kết nối với hệ thống.';
+    let action = '';
+    if (error) {
+        title = 'Không tải được danh sách thiết bị';
+        detail = error.message;
+        action = '<button type="button" class="refresh-button" id="retryDevices">Thử lại</button>';
+    } else if (filtered) {
+        title = 'Không tìm thấy thiết bị phù hợp';
+        detail = 'Thử từ khóa khác hoặc xóa bộ lọc để xem tất cả thiết bị trong nhóm.';
+        action = '<button type="button" class="refresh-button" id="clearDeviceFilters">Xóa bộ lọc</button>';
+    }
+    const illustration = error || filtered
+        ? `<i class="bi bi-${error ? 'cloud-slash' : 'search'}" aria-hidden="true"></i>`
+        : '<img src="/assets/gnss-station.svg" alt="" width="240" height="126">';
+    return `<tr><td class="table-message${error ? ' is-error' : ''}" colspan="6">
+        <div class="device-empty" role="${error ? 'alert' : 'status'}">
+            ${illustration}<strong>${escapeHtml(title)}</strong><span>${escapeHtml(detail)}</span>${action}
+        </div>
+    </td></tr>`;
+}
+
+function supportsShell(device) {
+    return device.capabilities?.shell ?? !isEsp(device);
 }
 
 function deviceRow(device) {
     const online = deviceOnline(device);
     const provisioned = Boolean(device.provisioned);
     const name = device.name || device.hostname || device.id;
-    const devType = device.device_type || 'fixed_base';
-    const devTypeLabel = devType === 'rover_monitoring' ? 'Rover' : devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
-    const offlineText = provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
-    const seenText = online ? 'Đang online' : offlineText;
+    const rover = device.device_type === 'rover_monitoring';
+    const id = escapeHtml(device.id);
+    const seenText = online ? 'Trực tuyến' : 'Ngoại tuyến';
     const tags = Object.entries(device.tags || {}).map(([key, value]) => `${key}=${value}`);
     if (device.capabilities?.screen_sharing) tags.push('chia sẻ màn hình');
     if (!provisioned) tags.push('chưa thiết lập');
     const provisionReady = Boolean(device.mqtt_connected || device.websocket_connected);
     const shellDisabled = online ? '' : ' disabled';
     const provisionClass = provisionReady ? '' : ' is-disconnected';
-    const provisionTitle = provisionReady ? '' : ' title="Agent chưa kết nối kênh điều khiển"';
+    const provisionTitle = provisionReady ? '' : ' title="Thiết bị chưa kết nối kênh điều khiển"';
+    const tool = (action, icon, label) => `
+        <button class="table-action${action === 'reset-rover' ? ' is-danger' : ''}" type="button" data-action="${action}" data-device-id="${id}" title="${label}" aria-label="${label}">
+            <i class="bi bi-${icon}" aria-hidden="true"></i><span>${label}</span>
+        </button>`;
     const action = provisioned
-        ? `<div class="device-actions"><button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button><button class="table-action" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button><button class="table-action" type="button" data-action="tags" data-device-id="${escapeHtml(device.id)}">Nhãn</button><button class="table-action" type="button" data-action="manage" data-device-id="${escapeHtml(device.id)}">Quản lý</button>${devType === 'rover_monitoring' ? `<button class="table-action is-danger" type="button" data-action="reset-rover" data-device-id="${escapeHtml(device.id)}">Reset sạch</button>` : ''}</div>`
-        : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}"${provisionTitle}>Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
+        ? `<div class="device-actions">
+            ${supportsShell(device) ? `<button class="connect-button" type="button" data-action="shell" data-device-id="${id}"${shellDisabled}><i class="bi bi-terminal" aria-hidden="true"></i>Mở shell</button>
+                ${tool('inventory', 'info-circle', 'Chi tiết')}`
+                : `<button class="connect-button" type="button" data-action="inventory" data-device-id="${id}"><i class="bi bi-info-circle" aria-hidden="true"></i>Chi tiết</button>`}
+            ${tool('tags', 'tags', 'Nhãn')}
+            ${tool('manage', 'sliders', 'Quản lý')}
+            ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : ''}
+        </div>`
+        : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="${rover ? 'setup-rover' : 'provision'}" data-device-id="${id}"${provisionTitle}${rover && !provisionReady ? ' disabled' : ''}>Thiết lập ${rover ? 'Rover' : 'Base'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
     return `<tr>
         <td data-label="Thiết bị">
             <div class="device-identity">
-                <span class="device-icon" aria-hidden="true">${escapeHtml(platformLabel(device))}</span>
+                <span class="device-icon" aria-hidden="true"><i class="bi bi-${rover ? 'crosshair' : 'broadcast-pin'}"></i></span>
                 <div>
                     <div class="device-name-row">
                         <span class="device-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-                        <span class="device-type-pill is-${escapeHtml(devType)}">${escapeHtml(devTypeLabel)}</span>
                     </div>
                     <div class="device-id">${escapeHtml(device.id)}</div>
                 </div>
              </div>
              <div class="device-tags">${tags.map((tag) => `<span class="device-tag">${escapeHtml(tag)}</span>`).join('')}</div>
          </td>
-         <td data-label="Phiên bản agent">${versionMarkup(device)}</td>
+         <td data-label="Phiên bản">${versionMarkup(device)}</td>
          <td data-label="Phần cứng"><span class="hardware-summary">${escapeHtml(hardwareLabel(device))}</span></td>
-         <td data-label="Sức khỏe">${healthMarkup(device)}</td>
-         <td data-label="Lần cuối hoạt động"><span class="device-last-seen${online ? ' is-online' : ''}"><i class="status-dot${online ? ' online' : ''}" aria-hidden="true"></i>${escapeHtml(seenText)}</span></td>
+         <td class="health-cell" data-label="Sức khỏe">${healthMarkup(device)}</td>
+         <td data-label="Trạng thái"><span class="device-last-seen${online ? ' is-online' : ''}"><i class="status-dot${online ? ' online' : ''}" aria-hidden="true"></i>${seenText}</span>
+             ${online ? '' : `<small class="last-activity">${escapeHtml(relativeTime(device.last_seen_at))}</small>`}</td>
         <td class="action-column" data-label="Thao tác">${action}</td>
     </tr>`;
 }
@@ -151,11 +173,11 @@ export function renderOverview() {
     const sampleCount = $('#ovFleetSampleCount');
     if (sampleCount) sampleCount.textContent = `${onlineCount} thiết bị online`;
 
-    // Calculate Fleet average resource telemetry
-    const cpuVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.cpu?.usage_percent)).filter((v) => v !== null);
-    const ramVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.memory?.percent)).filter((v) => v !== null);
-    const tempVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.temperature?.celsius)).filter((v) => v !== null);
-    const diskVals = onlineDevices.map((d) => healthNumber(d.inventory?.system_info?.disk?.percent)).filter((v) => v !== null);
+    const linuxDevices = onlineDevices.filter((device) => !isEsp(device));
+    const cpuVals = linuxDevices.map((d) => finiteNumber(d.inventory?.system_info?.cpu?.usage_percent)).filter((v) => v !== null);
+    const ramVals = linuxDevices.map((d) => finiteNumber(d.inventory?.system_info?.memory?.percent)).filter((v) => v !== null);
+    const tempVals = linuxDevices.map((d) => finiteNumber(d.inventory?.system_info?.temperature?.celsius)).filter((v) => v !== null);
+    const diskVals = linuxDevices.map((d) => finiteNumber(d.inventory?.system_info?.disk?.percent)).filter((v) => v !== null);
 
     const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
     const avgCpu = avg(cpuVals);
@@ -194,9 +216,11 @@ export function renderOverview() {
                 const devType = device.device_type || 'fixed_base';
                 const devTypeLabel = devType === 'rover_monitoring' ? 'Rover' : devType === 'mobile_4g' ? 'Base 4G' : 'Base cố định';
                 const offlineText = device.provisioned ? relativeTime(device.last_seen_at) : 'Cần thiết lập';
-                const seenText = online ? 'Đang online' : offlineText;
+                const seenText = online ? 'Trực tuyến' : offlineText;
                 const shellDisabled = online ? '' : ' disabled';
-                const action = device.provisioned
+                const action = !supportsShell(device)
+                    ? `<button class="connect-button" type="button" data-action="inventory" data-device-id="${escapeHtml(device.id)}">Chi tiết</button>`
+                    : device.provisioned
                     ? `<button class="connect-button" type="button" data-action="shell" data-device-id="${escapeHtml(device.id)}"${shellDisabled}>Mở shell <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>`
                     : `<button class="connect-button provision-button" type="button" data-action="provision" data-device-id="${escapeHtml(device.id)}">Thiết lập agent <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
                 return `<tr>
@@ -231,7 +255,7 @@ export function renderDevices() {
     const visible = state.devices.slice(start, start + state.pageSize);
     if (list) {
         if (!visible.length) {
-            list.innerHTML = emptyRow('Chưa có agent nào được đăng ký', 'Cài đặt Aitogy Linux agent trên thiết bị để hiển thị tại đây.');
+            list.innerHTML = emptyRow();
         } else {
             list.innerHTML = visible.map(deviceRow).join('');
         }
@@ -244,7 +268,15 @@ export function renderDevices() {
     const metricOnline = $('#metricOnline');
     const metricMismatch = $('#metricMismatch');
     if (metricTotal) metricTotal.textContent = total;
-    if (metricOnline) metricOnline.textContent = state.devices.filter(deviceOnline).length;
+    const online = state.devices.filter(deviceOnline).length;
+    if (metricOnline) metricOnline.textContent = online;
+    const totals = $('#deviceTotals');
+    if (totals) {
+        totals.hidden = !total;
+        $('#deviceCount').textContent = total;
+        $('#onlineCount').textContent = online;
+        $('#offlineCount').textContent = total - online;
+    }
     if (metricMismatch) metricMismatch.textContent = mismatched;
     document.querySelector('.metric-card-version')?.classList.toggle('is-warning', mismatched > 0);
     renderPagination(totalPages);
@@ -252,8 +284,10 @@ export function renderDevices() {
 }
 
 export function showDeviceError(error) {
+    const totals = $('#deviceTotals');
+    if (totals) totals.hidden = true;
     const list = $('#deviceList');
-    if (list) list.innerHTML = emptyRow('Không tải được danh sách thiết bị', error.message, true);
+    if (list) list.innerHTML = emptyRow(error);
     const pageSummary = $('#pageSummary');
     if (pageSummary) pageSummary.textContent = 'Không thể tải danh sách thiết bị';
 }

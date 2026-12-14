@@ -41,3 +41,74 @@ test('project workspace only offers editing actions to managers', async () => {
     assert.equal(get('projectCount').textContent, '2 dự án');
     assert.equal(get('projectDetailPanel').hidden, true);
 });
+
+test('device list distinguishes an empty Rover fleet, filtered results and a failed refresh', async () => {
+    const savedLocation = globalThis.location;
+    const previous = {...state};
+    const get = documentWith(['deviceList', 'deviceTotals', 'deviceCount', 'onlineCount', 'offlineCount']);
+    const {renderDevices, showDeviceError} = await import('../aitogy.click/frontend/js/dashboard/devices.js');
+    try {
+        globalThis.location = {search: '?type=rover_monitoring'};
+        Object.assign(state, {devices: [], query: '', statusFilter: '', networkId: '', groupId: ''});
+        renderDevices();
+        assert.match(get('deviceList').innerHTML, /Chưa có Rover/);
+        assert.doesNotMatch(get('deviceList').innerHTML, /clearDeviceFilters|Linux agent/);
+        state.networkId = 'project';
+        renderDevices();
+        assert.match(get('deviceList').innerHTML, /clearDeviceFilters/);
+        state.devices = [
+            {id: 'a', status: 'online', device_type: 'rover_monitoring', mqtt_connected: true},
+            {id: 'b', status: 'offline', device_type: 'rover_monitoring'},
+        ];
+        renderDevices();
+        assert.equal(get('deviceTotals').hidden, false);
+        assert.equal(get('deviceCount').textContent, 2);
+        assert.equal(get('onlineCount').textContent, 1);
+        assert.equal(get('offlineCount').textContent, 1);
+        assert.match(get('deviceList').innerHTML, /data-action="setup-rover" data-device-id="a">/);
+        assert.match(get('deviceList').innerHTML, /data-action="setup-rover" data-device-id="b"[^>]* disabled>/);
+        showDeviceError(new Error('<error>'));
+        assert.equal(get('deviceTotals').hidden, true);
+        assert.match(get('deviceList').innerHTML, /&lt;error&gt;.*retryDevices/);
+    } finally {
+        Object.assign(state, previous);
+        globalThis.location = savedLocation;
+    }
+});
+
+test('ESP health shows firmware measurements only and handles missing and zero values', async () => {
+    const get = documentWith(['deviceList', 'healthTitle', 'healthContent']);
+    const {renderDevices} = await import('../aitogy.click/frontend/js/dashboard/devices.js');
+    const {openHealth, stopHealthPoll} = await import('../aitogy.click/frontend/js/dashboard/features.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
+    const previous = {...state};
+    const original = backend.deviceHealth;
+    const info = {
+        memory: {free_heap_bytes: 81920, total_heap_bytes: 262144},
+        ntrip: {connected: true, correction_bytes: 0},
+        cellular: {transport: '4G'}, rssi_dbm: 24, uptime_seconds: 100,
+        cpu: {usage_percent: 22}, temperature: {celsius: 38}, disk: {percent: 48},
+    };
+    try {
+        state.devices = [{id: 'r1', device_type: 'rover_monitoring', status: 'online', provisioned: true, inventory: {system_info: info}}];
+        backend.deviceHealth = async () => ({online: true, system_info: info});
+        renderDevices();
+        await openHealth('r1');
+        for (const html of [get('deviceList').innerHTML, get('healthContent').innerHTML]) {
+            assert.match(html, /Đã kết nối/);
+            assert.match(html, /0 B/);
+            assert.match(html, /80 KiB/);
+            assert.doesNotMatch(html, /CPU|Nhiệt|Disk|Ổ cứng|Mở shell/);
+        }
+        assert.match(get('healthContent').innerHTML, /24\/31/);
+        assert.match(get('healthContent').innerHTML, /1 phút/);
+        backend.deviceHealth = async () => ({system_info: {}});
+        await openHealth('r1');
+        assert.match(get('healthContent').innerHTML, /Đang chờ dữ liệu/);
+        assert.doesNotMatch(get('healthContent').innerHTML, /CPU|Nhiệt|0 B/);
+    } finally {
+        stopHealthPoll();
+        backend.deviceHealth = original;
+        Object.assign(state, previous);
+    }
+});

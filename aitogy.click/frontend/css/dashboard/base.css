@@ -520,3 +520,13 @@ html[data-theme="light"] .badge-pill {
     border-color: color-mix(in srgb, var(--dash-action) 40%, transparent);
     color: var(--dash-action-ink);
 }
+
+.rover-manage-card [hidden] { display: none; }
+.rover-manage-card .field-help { color: var(--dash-muted); }
+.rover-manage-card .field-help:empty { display: none; }
+.rover-manage-card h3, .rover-manage-card h4 { margin: 6px 0 0; font-size: 16px; }
+.rover-manage-card .provision-actions { flex-wrap: wrap; }
+.rover-manage-card .form-field { min-width: 0; }
+
+.rover-control-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 9px; background: var(--dash-bg); color: var(--dash-muted); font-size: 13px; }
+.rover-control-info strong { margin-left: auto; color: var(--dash-ink); overflow-wrap: anywhere; }

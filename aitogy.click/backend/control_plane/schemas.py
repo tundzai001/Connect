@@ -41,6 +41,13 @@ class RoverNtripRequest(BaseModel):
     username: str = Field(default="", max_length=128)
     password: str = Field(default="", max_length=256)
     mountpoint: str = Field(min_length=1, max_length=128)
+    ntrip_version: Literal["1.0", "2.0"] | None = None
+    data_host: str | None = Field(default=None, max_length=253)
+    data_port: int = Field(default=1883, ge=1, le=65535)
+    data_username: str = Field(default="", max_length=128)
+    data_password: str = Field(default="", max_length=256)
+    data_topic: str = Field(default="", max_length=256)
+    data_tls: bool = False
     websocket_base_url: str | None = Field(default=None, max_length=512)
 
 

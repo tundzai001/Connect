@@ -50,6 +50,7 @@ async function waitForCommandCompletion(commandId, deviceId) {
 function openRoverCreate() {
     const select = $('#roverCreateDevice');
     if (!select) return;
+    $('#roverCreateForm')?.reset?.();
     select.replaceChildren(new Option('Chọn chip Rover chưa thiết lập', ''));
     const candidates = state.devices.filter((device) => device.device_type === 'rover_monitoring' && !device.provisioned && (device.mqtt_connected || device.websocket_connected));
     for (const device of candidates) select.add(new Option(`${device.name || 'Rover'} · ${device.id}`, device.id));
@@ -95,6 +96,15 @@ async function submitRoverCreate(event) {
             username: $('#roverCreateUsername').value.trim(),
             password: $('#roverCreatePassword').value,
             mountpoint: $('#roverCreateMountpoint').value.trim(),
+            ...($('#roverCreateVersion') ? {
+                ntrip_version: $('#roverCreateVersion').value,
+                data_host: $('#roverCreateDataHost').value.trim(),
+                data_tls: $('#roverCreateDataTls').value === 'tls',
+                data_port: Number($('#roverCreateDataPort').value || 1883),
+                data_username: $('#roverCreateDataUsername').value.trim(),
+                data_password: $('#roverCreateDataPassword').value,
+                data_topic: $('#roverCreateDataTopic').value.trim(),
+            } : {}),
         });
         await waitForCommand(config.command_id);
         status.textContent = 'Tạo Rover và lưu cấu hình thành công.';
@@ -397,6 +407,7 @@ async function bootDashboard() {
     bindMobileBase();
     document.addEventListener('connect:route-mounted', (event) => {
         if (event.detail?.pathname === '/mobile-base') bindMobileBase();
+        if (['/devices', '/dashboard', '/'].includes(event.detail?.pathname)) refresh().catch(showDeviceError);
     });
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
     $('#overviewPairingBtn')?.addEventListener('click', openPairing);
@@ -426,6 +437,11 @@ async function bootDashboard() {
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
     document.addEventListener('click', (event) => {
+        const setupButton = event.target.closest('[data-action="setup-rover"]');
+        if (setupButton) {
+            openRoverCreate();
+            $('#roverCreateDevice').value = setupButton.dataset.deviceId;
+        }
         const resetButton = event.target.closest('[data-action="reset-rover"]');
         if (resetButton) openRoverReset(resetButton.dataset.deviceId);
     });
@@ -457,14 +473,20 @@ async function bootDashboard() {
         if (type === 'rover_monitoring') url.searchParams.set('type', type);
         else url.searchParams.delete('type');
         history.replaceState({view: 'devices'}, '', url.toString());
-        document.querySelectorAll('[data-device-type]').forEach((tab) => {
-            const active = tab.dataset.deviceType === type;
-            tab.classList.toggle('is-active', active);
-            tab.setAttribute('aria-pressed', String(active));
-        });
         state.page = 1;
-        refresh().catch(showDeviceError);
+        window.dispatchEvent(new Event('connect:navigate'));
     }));
+    $('#deviceList')?.addEventListener('click', (event) => {
+        if (event.target.closest('#retryDevices')) refresh().catch(showDeviceError);
+        if (!event.target.closest('#clearDeviceFilters')) return;
+        window.clearTimeout(state.searchTimer);
+        state.query = $('#deviceSearch').value = '';
+        state.statusFilter = $('#statusFilter').value = '';
+        const network = $('#networkFilter');
+        network.value = '';
+        network.dispatchEvent(new Event('change'));
+        $('#deviceSearch').focus();
+    });
     $('#exportAudit')?.addEventListener('click', async () => {
         const button = $('#exportAudit');
         button.disabled = true;
