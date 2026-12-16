@@ -229,6 +229,13 @@ async def _record_agent_message(database, settings, signal_hub, device_id: str, 
             command.acknowledged_at = utc_now()
             await session.commit()
             return
+        if payload.get("device_type") == "water_level" and device_id.startswith("water_esp32_"):
+            if device.provisioned and device.device_type != "water_level":
+                return
+            device.tags = {**(device.tags or {}), "device_type": "water_level"}
+            device.provisioned = True
+        elif command is None and device.device_type == "water_level":
+            return
         _apply_agent_presence(device, message_type, payload, transport, command, settings)
         if message_type not in {"tunnel_ready", "tunnel_output", "tunnel_exit"}:
             session.add(AgentEvent(device_id=device_id, event_type=message_type, payload=message))

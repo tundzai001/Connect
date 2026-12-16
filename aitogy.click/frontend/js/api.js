@@ -126,7 +126,9 @@ export function createBackend(request = api) {
         roverFirmwareReleases: () => request('/api/admin/rover/firmware/releases'),
         deleteRoverFirmwareRelease: (version) => request(`/api/admin/rover/firmware/releases/${encoded(version)}`, {method: 'DELETE'}),
         uploadRoverFirmware: (formData) => request('/api/admin/rover/firmware/upload', {method: 'POST', body: formData, isFormData: true}),
-        updateRoverFirmware: (id) => request(`${device(id)}/rover/firmware/update`, {method: 'POST'}),
+        updateRoverFirmware: (id) => request(`${device(id)}/rover/firmware/update`, {method: 'POST', timeoutMs: 180000}),
+        updateWaterFirmware: (id, body) => request(`${device(id)}/water-level/firmware/update`, {method: 'POST', body, timeoutMs: 180000}),
+        waterOtaKey: (id) => request(`${device(id)}/water-level/ota-key`),
         command: (id, options) => request(`/api/commands/${encoded(id)}`, options),
         login: (url, username, password, remember = false) => {
             const payload = { username, password };

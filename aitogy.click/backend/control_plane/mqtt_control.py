@@ -142,6 +142,8 @@ class MqttControl:
             topics.append(rover_events)
         topics.extend((
             f"{ROVER_RAW_DATA_TOPIC_PREFIX}/+/raw_data",
+            "water_level/+/telemetry",
+            "water_level/+/monitoring",
         ))
         topics = list(dict.fromkeys(topics))
         for event_topic in topics:
@@ -175,6 +177,34 @@ class MqttControl:
             return
         prefix = f"{self.settings.mqtt_topic_prefix}/"
         rover_raw_prefix = f"{ROVER_RAW_DATA_TOPIC_PREFIX}/"
+        if message.topic.startswith("water_level/") and message.topic.rsplit("/", 1)[-1] in {"telemetry", "monitoring"}:
+            device_id = message.topic.removeprefix("water_level/").rsplit("/", 1)[0]
+            if not device_id.startswith("water_esp32_") or "/" in device_id or len(device_id) > 64:
+                return
+            try:
+                data = json.loads(message.payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return
+            if not isinstance(data, dict) or data.get("device_id") != device_id or data.get("platform") != "esp32":
+                return
+            info = {}
+            for source, key in (("uptime_s", "uptime_seconds"), ("level_m", "level_m"), ("pressure_kpa", "pressure_kpa")):
+                value = data.get(source)
+                if type(value) in (int, float) and -1e12 <= value <= 1e12:
+                    info[key] = value
+            if data.get("transport") in ("WIFI", "4G"):
+                info["cellular"] = {"transport": data["transport"]}
+            heap = data.get("free_heap_bytes")
+            if type(heap) is int and 0 <= heap <= 2**32:
+                info["memory"] = {"free_heap_bytes": heap}
+            payload = {"type": "heartbeat", "payload": {
+                "device_type": "water_level", "platform": "esp32",
+                "agent_version": str(data.get("firmware_version") or "")[:32],
+                "capabilities": {"shell": False, "water_ota": data.get("water_ota") is True},
+                "system_info": info,
+            }}
+            self._dispatch_event(device_id, payload)
+            return
         if message.topic.startswith(rover_raw_prefix) and message.topic.endswith("/raw_data"):
             matched_prefix = rover_raw_prefix
         elif message.topic.startswith(prefix):
@@ -205,6 +235,9 @@ class MqttControl:
         if not device_id or "/" in device_id or not isinstance(payload, dict) or not isinstance(payload.get("payload", {}), dict):
             logger.warning("Ignoring MQTT event with invalid envelope from %s", device_id)
             return
+        self._dispatch_event(device_id, payload)
+
+    def _dispatch_event(self, device_id: str, payload: dict) -> None:
         if self._event_count == 0:
             logger.info("MQTT event stream active for %s", device_id)
         self._event_count += 1

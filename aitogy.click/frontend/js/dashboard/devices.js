@@ -249,7 +249,67 @@ export function renderOverview() {
     }
 }
 
+function renderMonitoring(panel) {
+    const projects = new Map(state.networks.map(project => [project.id, {...project, devices: []}]));
+    for (const device of state.devices) {
+        const id = device.network_id || 'unassigned';
+        if (!projects.has(id)) projects.set(id, {
+            id, name: device.network_name || 'Chưa phân dự án', devices: [],
+        });
+        projects.get(id).devices.push(device);
+    }
+    const active = projects.get(state.monitorProject);
+    const focused = document.activeElement;
+    if (panel.contains(focused) && focused.matches('button')) {
+        const {monitorProject, action, deviceId} = focused.dataset;
+        queueMicrotask(() => [...panel.querySelectorAll('button')].find(button =>
+            button.dataset.monitorProject === monitorProject && button.dataset.action === action
+            && button.dataset.deviceId === deviceId)?.focus());
+    }
+    if (!active) {
+        panel.innerHTML = `<div class="monitoring-heading"><div><h2 id="monitoringHeading" tabindex="-1">Dự án</h2><p>${projects.size - Number(projects.has('unassigned'))} dự án · ${state.devices.length} ESP32</p></div></div>
+            <div class="monitoring-grid">${[...projects.values()].map(project => {
+                const online = project.devices.filter(device => device.mqtt_connected || device.websocket_connected).length;
+                return `<button type="button" class="monitoring-project" data-monitor-project="${escapeHtml(project.id)}">
+                    <i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(project.name)}</strong>
+                    <span>${project.devices.length} ESP32 · ${online} đang kết nối</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>`;
+            }).join('') || '<p>Chưa có dự án. Tạo dự án trong mục Quản trị.</p>'}</div>`;
+        return;
+    }
+    panel.innerHTML = `<div class="monitoring-heading"><div><button type="button" class="secondary-button" data-monitor-project=""><i class="bi bi-arrow-left" aria-hidden="true"></i> Dự án</button>
+        <h2 id="monitoringHeading" tabindex="-1">${escapeHtml(active.name)}</h2></div><span>${active.devices.length} ESP32</span></div>
+        <div class="monitoring-grid">${active.devices.map(device => {
+            const rover = device.device_type === 'rover_monitoring';
+            const water = device.device_type === 'water_level';
+            const online = device.mqtt_connected || device.websocket_connected;
+            const admin = ['admin', 'owner'].includes(state.user?.role) || ['admin', 'owner'].includes(active.role);
+            const ota = rover ? device.provisioned : water && device.capabilities?.water_ota === true;
+            const id = escapeHtml(device.id);
+            const action = (key, label) => `<button type="button" class="secondary-button" data-action="${key}" data-device-id="${id}">${label}</button>`;
+            return `<article class="monitoring-device">
+                <div class="monitoring-heading"><span>${rover ? 'Rover Monitoring' : water ? 'Water Level' : 'Base 4G'}</span>
+                <span class="device-last-seen${online ? ' is-online' : ''}"><i class="status-dot${online ? ' online' : ''}" aria-hidden="true"></i>${online ? 'Đang kết nối' : 'Ngoại tuyến'}</span></div>
+                <h3>${escapeHtml(device.name || device.id)}</h3><p class="device-id">${id} · Firmware ${escapeHtml(clientVersion(device))}</p>
+                ${healthMarkup(device)}
+                <div class="device-actions">
+                    ${action('inventory', 'Chi tiết')}
+                    ${admin && rover ? action(device.provisioned ? 'manage' : 'setup-rover', device.provisioned ? 'Cấu hình' : 'Thiết lập') : ''}
+                    ${admin && !rover ? action('manage', 'Phân cụm') : ''}
+                    ${admin && ota && device.mqtt_connected ? action('monitor-ota', 'Cập nhật OTA') : ''}
+                    ${water && !ota && ['admin', 'owner'].includes(state.user?.role) ? action('water-ota-key', 'Sao chép khóa OTA') : ''}
+                </div>
+                <small>${ota ? (device.mqtt_connected ? 'OTA qua MQTT' : 'OTA cần kết nối MQTT') : 'OTA chưa sẵn sàng'}</small>
+            </article>`;
+        }).join('') || '<p>Chưa có ESP32 trong dự án.</p>'}</div>`;
+}
+
 export function renderDevices() {
+    const monitoring = $('#monitoringContent');
+    if (monitoring?.closest('#monitoringPanel')?.hidden === false && location.pathname === '/devices') {
+        renderMonitoring(monitoring);
+        return;
+    }
     const list = $('#deviceList');
     const total = state.devices.length;
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
@@ -288,6 +348,11 @@ export function renderDevices() {
 }
 
 export function showDeviceError(error) {
+    const monitoring = $('#monitoringContent');
+    if (monitoring?.closest('#monitoringPanel')?.hidden === false && location.pathname === '/devices') {
+        monitoring.innerHTML = `<p role="alert">${escapeHtml(error.message)}</p><button class="secondary-button" type="button" data-monitor-retry>Thử lại</button>`;
+        return;
+    }
     const totals = $('#deviceTotals');
     if (totals) totals.hidden = true;
     const list = $('#deviceList');

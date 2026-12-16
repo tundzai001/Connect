@@ -44,6 +44,8 @@ export function espFacts(info) {
     const strength = signal < 0 ? `${signal} dBm`
         : cellular?.transport === '4G' && signal !== null && signal <= 31 ? `${signal}/31` : '';
     return [
+        ['Mực nước', finiteNumber(info.level_m) !== null ? `${Number(info.level_m).toFixed(3)} m` : ''],
+        ['Áp suất', finiteNumber(info.pressure_kpa) !== null ? `${Number(info.pressure_kpa).toFixed(2)} kPa` : ''],
         ['NTRIP', status],
         ['RTCM đã nhận', formatBytes(ntrip?.correction_bytes)],
         ['Heap trống', formatBytes(memory?.free_heap_bytes)],

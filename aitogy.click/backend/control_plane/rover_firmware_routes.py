@@ -13,7 +13,7 @@ import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from .config import Settings
 from .entities import Command, Device, User, RoverFirmwareRelease, utc_now
@@ -24,6 +24,7 @@ from .workspace_routes import require_device_role
 logger = logging.getLogger("backend.control_plane.rover_firmware")
 
 ROVER_FIRMWARE_TARGET = "ESP32_ROVER_MONITORING"
+WATER_FIRMWARE_TARGET = "ESP32_WATER_LEVEL"
 ROVER_FIRMWARE_BIN = "firmware.bin"
 LATEST_META_FILE = "latest.json"
 VERSION_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$")
@@ -79,6 +80,7 @@ def build_rover_firmware_router(
     from .rover_firmware_store import latest_rover_metadata
     router = APIRouter(tags=["rover-firmware"])
     active_updates: dict[str, int] = {}
+    active_devices: set[str] = set()
 
     @router.get("/api/rover/firmware/latest")
     async def get_latest_rover_firmware() -> dict[str, Any]:
@@ -136,14 +138,46 @@ def build_rover_firmware_router(
             raise HTTPException(404, "no Rover firmware release is available")
         content = await read_release(database, version, RoverFirmwareRelease)
         size = len(content)
-        if size < 1 or size > settings.rover_firmware_max_bytes:
-            raise HTTPException(400, "Rover firmware size is invalid")
-        digest = hashlib.sha256(content).hexdigest()
-        if size != int(file_info.get("size", -1)) or digest != str(file_info.get("sha256", "")).lower():
+        if size != int(file_info.get("size", -1)) or hashlib.sha256(content).hexdigest() != str(file_info.get("sha256", "")).lower():
             raise HTTPException(409, "stored Rover firmware does not match release metadata")
+        if WATER_FIRMWARE_TARGET.encode() + b"\x00" in content:
+            raise HTTPException(400, "Water Level firmware cannot be installed on Rover")
+        return await send_firmware(device_id, user, version, content, ROVER_FIRMWARE_TARGET)
+
+    @router.post("/api/devices/{device_id}/water-level/firmware/update")
+    async def update_water_firmware(device_id: str, version: str = Form(...), firmware: UploadFile = File(...),
+                                    user: User = Depends(current_user)) -> dict[str, Any]:
+        version = _safe_version(version.strip())
+        content = await firmware.read(0x140000 + 1)
+        if not content.startswith(b"\xe9") or WATER_FIRMWARE_TARGET.encode() + b"\x00" not in content:
+            raise HTTPException(400, "Tệp .bin không phải firmware ESP32 Water Level hỗ trợ OTA.")
+        return await send_firmware(device_id, user, version, content, WATER_FIRMWARE_TARGET)
+
+    @router.get("/api/devices/{device_id}/water-level/ota-key")
+    async def water_ota_key(device_id: str, user: User = Depends(current_user)):
+        if not settings.auth_enabled:
+            raise HTTPException(403, "Water Level OTA key requires authentication")
+        require_admin(user)
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None or device.device_type != "water_level":
+                raise HTTPException(404, "Water Level device not found")
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+        return JSONResponse({"command_key": derive_device_command_key(settings, f"water-ota:{device_id}")},
+                        headers={"Cache-Control": "no-store"})
+
+    async def send_firmware(device_id, user, version, content, target):
+        rover = target == ROVER_FIRMWARE_TARGET
+        size = len(content)
+        if size < 1 or size > min(settings.rover_firmware_max_bytes, 0x140000):
+            raise HTTPException(400, "Firmware size is invalid")
+        digest = hashlib.sha256(content).hexdigest()
         if mqtt_control is None or not mqtt_control.connected:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="MQTT firmware transport is unavailable")
 
+        if device_id in active_devices:
+            raise HTTPException(409, "Firmware is already being sent to this device")
+        active_devices.add(device_id)
         active_updates[version] = active_updates.get(version, 0) + 1
         try:
             now = utc_now()
@@ -157,16 +191,18 @@ def build_rover_firmware_router(
                 if device is None:
                     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="device not found")
                 await require_device_role(session, device, user, settings.auth_enabled, "admin")
-                if device.device_type != "rover_monitoring":
-                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTA update is only available for Rover monitoring devices")
-                if not device.provisioned:
+                if device.device_type != ("rover_monitoring" if rover else "water_level"):
+                    raise HTTPException(400, "Firmware target does not match the device")
+                if not rover and not (device.capabilities or {}).get("water_ota"):
+                    raise HTTPException(409, "Water Level OTA key is not configured")
+                if rover and not device.provisioned:
                     raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Rover must be provisioned before OTA updates")
                 if not device.mqtt_connected:
                     raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Rover is not connected to MQTT")
                 command = Command(
                     id=command_id,
                     device_id=device_id,
-                    command_type="rover.ota.install",
+                    command_type="rover.ota.install" if rover else "water_level.ota.install",
                     payload={},
                     issued_at=now,
                     expires_at=datetime.fromtimestamp(expires_at, timezone.utc),
@@ -175,7 +211,7 @@ def build_rover_firmware_router(
                 await session.commit()
 
             payload = {
-                "target": ROVER_FIRMWARE_TARGET,
+                "target": target,
                 "version": version,
                 "size": size,
                 "sha256": digest,
@@ -184,14 +220,14 @@ def build_rover_firmware_router(
                 "chunk_count": chunk_count,
             }
             payload["ota_signature"] = sign_rover_ota_manifest(
-                derive_device_command_key(settings, device_id), device_id, command_id,
+                derive_device_command_key(settings, device_id if rover else f"water-ota:{device_id}"), device_id, command_id,
                 expires_at, version, size, digest, transfer_id, chunk_size, chunk_count,
             )
             envelope = {
                 "type": "command",
                 "command_id": command_id,
                 "device_id": device_id,
-                "command_type": "rover.ota.install",
+                "command_type": command.command_type,
                 "payload": payload,
                 "issued_at": int(now.timestamp()),
                 "expires_at": expires_at,
@@ -223,8 +259,9 @@ def build_rover_firmware_router(
                     stored_command.transport = "mqtt"
                     stored_command.payload = payload
                     await session.commit()
-            return {"ok": True, "command_id": command_id, "target": ROVER_FIRMWARE_TARGET, "version": version, "status": "sent"}
+            return {"ok": True, "command_id": command_id, "target": target, "version": version, "status": "sent"}
         finally:
+            active_devices.discard(device_id)
             active_updates[version] -= 1
             if active_updates[version] == 0:
                 del active_updates[version]

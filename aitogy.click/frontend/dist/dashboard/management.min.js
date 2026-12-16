@@ -35,12 +35,23 @@ export async function openManageDevice(deviceId) {
     const device = await backend.device(deviceId);
     const item = device.device || {};
     const isRover = item.device_type === 'rover_monitoring';
+    const monitoring = ['monitoring', 'rover_monitoring'].includes(new URLSearchParams(globalThis.location?.search).get('type'));
+    const placementOnly = monitoring && !isRover;
+    const projectSelect = $('#manageDeviceProject');
+    if (projectSelect) {
+        $('#manageDeviceProjectField').hidden = !monitoring;
+        $('#manageDeviceForm').querySelector('[type="submit"]').hidden = placementOnly;
+        $('#manageDeviceName').readOnly = placementOnly;
+        setOptions(projectSelect, state.networks.filter(network => ['owner', 'admin'].includes(network.role)
+            || ['owner', 'admin'].includes(state.user?.role)), 'Chọn dự án', item.group?.network_id || '');
+    }
     $('#manageRoverSection').hidden = !isRover;
-    $('#unbindDevice').hidden = isRover;
+    $('#unbindDevice').hidden = isRover || placementOnly;
     $('#manageRoverSection').querySelectorAll('input, select').forEach((input) => { input.disabled = !isRover; });
     $('#roverFirmwareStatus').hidden = true;
     $('#manageDeviceTitle').textContent = `Quản lý · ${item.name || deviceId}`;
     $('#manageDeviceName').value = item.name || '';
+    if (!isRover && projectSelect) $('#manageDeviceForm').querySelector('[type="submit"]').disabled = placementOnly;
     if (isRover) {
         const config = await backend.roverNtrip(deviceId);
         if (state.managingDeviceId !== deviceId) return;
@@ -70,7 +81,7 @@ export async function openManageDevice(deviceId) {
         }
         $('#roverNtripPasswordState').textContent = config.password_configured ? 'Mật khẩu đã được lưu.' : 'Chưa có mật khẩu được lưu.';
     }
-    let groups = state.groups;
+    let groups = monitoring ? [] : state.groups;
     if (item.group?.network_id) groups = await fetchGroups(item.group.network_id);
     setOptions($('#manageDeviceGroup'), groups, 'Chưa phân vào cụm', item.group_id || '');
     if (state.managingDeviceId !== deviceId) return;
@@ -315,6 +326,17 @@ export function bindManagement(refresh) {
     $('#manageDeviceDialog')?.addEventListener('cancel', (event) => {
         if (managingBusy) event.preventDefault();
     });
+    $('#manageDeviceProject')?.addEventListener('change', async (event) => {
+        const project = event.currentTarget;
+        const id = project.value;
+        setOptions($('#manageDeviceGroup'), [], id ? 'Đang tải cụm…' : 'Chọn dự án trước');
+        try {
+            const groups = id ? await fetchGroups(id) : [];
+            if (project.value === id) setOptions($('#manageDeviceGroup'), groups, 'Chọn cụm đích');
+        } catch (error) {
+            setError('manageDeviceError', error.message);
+        }
+    });
     $('#manageDeviceForm')?.addEventListener('submit', (event) => saveDeviceName(event, refresh));
     $('#updateRoverFirmware')?.addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -326,7 +348,9 @@ export function bindManagement(refresh) {
         status.textContent = 'Đang gửi lệnh cập nhật…';
         try {
             const result = await backend.updateRoverFirmware(state.managingDeviceId);
-            status.textContent = `Đã gửi firmware ${result.version} qua ${result.status}. Rover sẽ tự khởi động lại sau khi cài đặt.`;
+            status.textContent = `Đã gửi ${result.version}. Đang chờ Rover xác nhận…`;
+            await waitForCommand(result.command_id, {timeoutMs: 90000});
+            status.textContent = `Rover đã xác nhận cài đặt ${result.version} và sẽ khởi động lại.`;
         } catch (error) {
             status.classList.add('is-warning');
             status.textContent = error.message;

@@ -13,6 +13,7 @@ import { bindMobileBase } from './mobile-base.js';
 let refreshSequence = 0;
 let provisionBusy = false;
 let roverPermissionSequence = 0;
+let monitoringOtaDevice;
 let roverResetDeviceId = '';
 const pendingProvisions = new Map();
 
@@ -336,12 +337,12 @@ function renderControlHealth(health, available = true) {
 
 function deviceFilterQuery() {
     const params = new URLSearchParams();
+    if (location.pathname === '/devices' && ['monitoring', 'rover_monitoring'].includes(new URLSearchParams(location.search).get('type'))) return '?device_type=monitoring';
     if (state.query) params.set('q', state.query);
     if (state.statusFilter) params.set('status_filter', state.statusFilter);
     if (state.networkId) params.set('network_id', state.networkId);
     if (state.groupId) params.set('group_id', state.groupId);
-    const selectedType = new URLSearchParams(location.search).get('type') === 'rover_monitoring' ? 'rover_monitoring' : 'fixed_base';
-    params.set('device_type', selectedType);
+    params.set('device_type', 'fixed_base');
     return params.toString() ? `?${params}` : '';
 }
 
@@ -498,12 +499,72 @@ async function bootDashboard() {
         const type = button.dataset.deviceType;
         const url = new URL(location.href);
         url.pathname = '/devices';
-        if (type === 'rover_monitoring') url.searchParams.set('type', type);
+        if (type === 'monitoring') url.searchParams.set('type', type);
         else url.searchParams.delete('type');
         history.replaceState({view: 'devices'}, '', url.toString());
         state.page = 1;
         window.dispatchEvent(new Event('connect:navigate'));
     }));
+    $('#monitorOtaForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const device = monitoringOtaDevice;
+        const submit = $('#monitorOtaSubmit');
+        if (!device || submit.disabled) return;
+        const form = event.currentTarget;
+        const body = new FormData(form);
+        const status = $('#monitorOtaStatus');
+        submit.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        status.textContent = 'Đang gửi firmware qua MQTT…';
+        try {
+            const result = device.device_type === 'water_level'
+                ? await backend.updateWaterFirmware(device.id, body)
+                : await backend.updateRoverFirmware(device.id);
+            status.textContent = `Đã gửi ${result.version}. Đang chờ ESP32 xác nhận…`;
+            await waitForCommand(result.command_id, {timeoutMs: 90000});
+            status.textContent = `ESP32 đã xác nhận cài đặt ${result.version} và sẽ khởi động lại.`;
+            await refresh();
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            submit.disabled = false;
+            form.removeAttribute('aria-busy');
+        }
+    });
+    $('#monitoringPanel')?.addEventListener('click', async (event) => {
+        const ota = event.target.closest('[data-action="monitor-ota"], [data-action="water-ota-key"]');
+        if (ota) {
+            if ($('#monitorOtaSubmit').disabled) return;
+            if (ota.dataset.action === 'water-ota-key') {
+                try {
+                    const {command_key} = await backend.waterOtaKey(ota.dataset.deviceId);
+                    await navigator.clipboard.writeText(`OTA KEY ${command_key}`);
+                    window.alert('Đã sao chép lệnh. Dán lệnh vào cổng serial của đúng ESP32. Sau heartbeat tiếp theo có thể mở OTA.');
+                } catch (error) {
+                    window.alert(error.message);
+                }
+                return;
+            }
+            const device = state.devices.find(item => item.id === ota.dataset.deviceId);
+            if (!device) return;
+            monitoringOtaDevice = device;
+            const water = device.device_type === 'water_level';
+            $('#monitorOtaForm').reset();
+            $('#monitorWaterFiles').hidden = !water;
+            $('#monitorOtaFile').disabled = $('#monitorOtaVersion').disabled = !water;
+            $('#monitorOtaDevice').textContent = `${device.name || device.id} · ${device.id}`;
+            $('#monitorOtaStatus').textContent = water ? 'ESP32 sẽ khởi động lại sau khi cài đặt.' : 'Cài bản Rover mới nhất. ESP32 sẽ khởi động lại sau khi cài đặt.';
+            $('#monitorOtaDialog').showModal();
+            return;
+        }
+        const project = event.target.closest('[data-monitor-project]');
+        if (project) {
+            state.monitorProject = project.dataset.monitorProject || null;
+            renderDevices();
+            $('#monitoringHeading')?.focus();
+        }
+        if (event.target.closest('[data-monitor-retry]')) refresh().catch(showDeviceError);
+    });
     $('#deviceList')?.addEventListener('click', (event) => {
         if (event.target.closest('#retryDevices')) refresh().catch(showDeviceError);
         if (!event.target.closest('#clearDeviceFilters')) return;

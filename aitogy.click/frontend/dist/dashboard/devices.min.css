@@ -529,3 +529,20 @@ html[data-theme="light"] .table-action:hover {
         animation: device-row-enter 280ms cubic-bezier(.22, 1, .36, 1) var(--device-row-delay) backwards;
     }
 }
+
+.monitoring-panel { margin-block: 16px; }
+.monitoring-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.monitoring-heading h2 { margin: 10px 0 4px; }
+.monitoring-heading p, .monitoring-device small { color: var(--dash-muted); }
+.monitoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 14px; margin-block: 16px; }
+.monitoring-project, .monitoring-device { min-width: 0; text-align: left; padding: 18px; border: 1px solid var(--dash-line); border-radius: 14px; color: var(--dash-ink); background: var(--dash-panel, var(--dash-bg)); }
+.monitoring-project { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; cursor: pointer; transition: border-color .16s; }
+.monitoring-project span { grid-column: 2; color: var(--dash-muted); }
+.monitoring-project i:first-child { color: var(--dash-teal); grid-row: span 2; }
+.monitoring-project i:last-child { grid-column: 3; grid-row: 1 / 3; }
+.monitoring-project:hover, .monitoring-project:focus-visible { border-color: var(--dash-teal); }
+.monitoring-project:active { background: var(--dash-bg); }
+.monitoring-device h3 { margin: 10px 0 4px; overflow-wrap: anywhere; }
+.monitoring-device .device-id { overflow-wrap: anywhere; }
+.monitoring-device .device-actions { margin-block: 12px; flex-wrap: wrap; justify-content: flex-start; }
+@media (prefers-reduced-motion: reduce) { .monitoring-project { transition: none; } }

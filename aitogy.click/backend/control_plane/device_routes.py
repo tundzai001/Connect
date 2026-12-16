@@ -14,7 +14,7 @@ from .device_features import (
     normalize_tag_key,
     normalize_tags,
 )
-from .entities import Device, DeviceGroup, NetworkMember
+from .entities import Device, DeviceGroup, Network, NetworkMember
 from .schemas import BulkTagsRequest, DeviceOut, TagsRequest
 from .workspace_routes import require_device_role
 
@@ -30,7 +30,7 @@ def _device_payload(device: Device, expected_agent_version: str) -> dict[str, An
         expected_agent_version=expected_agent_version,
         sync_errors=sync_errors,
         device_type=dev_type,
-        device_type_label={"rover_monitoring": "Rover", "mobile_4g": "Base 4G", "fixed_base": "Base cố định"}.get(dev_type, dev_type),
+        device_type_label={"rover_monitoring": "Rover", "mobile_4g": "Base 4G", "water_level": "Water Level", "fixed_base": "Base cố định"}.get(dev_type, dev_type),
     )
     return payload
 
@@ -72,6 +72,9 @@ def _filter_device_type_and_permissions(rows, user, auth_enabled: bool, device_t
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "mobile_4g"]
         elif target_type in {"rover_monitoring", "rover", "rovers"}:
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "rover_monitoring"]
+        elif target_type == "monitoring":
+            result = [item for item in result if getattr(item, "device_type", "fixed_base")
+                      in {"rover_monitoring", "water_level", "mobile_4g"}]
         elif target_type in {"fixed_base", "fixed"}:
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "fixed_base"]
 
@@ -119,6 +122,15 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             if group_id:
                 query = query.where(Device.group_id == group_id)
             rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
+            group_networks = {}
+            if device_type == "monitoring":
+                group_ids = {item.group_id for item in rows if item.group_id}
+                if group_ids:
+                    group_networks = {group: (network, name) for group, network, name in (await session.execute(
+                        select(DeviceGroup.id, Network.id, Network.name)
+                        .join(Network, Network.id == DeviceGroup.network_id)
+                        .where(DeviceGroup.id.in_(group_ids))
+                    )).all()}
 
         rows = _filter_device_type_and_permissions(rows, _user, settings.auth_enabled, device_type)
         devices = _filter_device_rows(rows, q, status_filter, tag)
@@ -130,8 +142,15 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             "tags": sorted({key for item in rows for key in (item.tags or {}).keys()}),
             "device_type": sorted({getattr(item, "device_type", "fixed_base") for item in rows}),
         }
+        payloads = []
+        for item in devices:
+            payload = _get_device_payload(item, settings.expected_agent_version)
+            if device_type == "monitoring":
+                project_id, project_name = group_networks.get(item.group_id, (None, None))
+                payload.update(network_id=project_id, network_name=project_name)
+            payloads.append(payload)
         return {
-            "devices": [_get_device_payload(item, settings.expected_agent_version) for item in devices],
+            "devices": payloads,
             "total": len(devices),
             "total_count": len(devices),
             "online_count": sum(1 for item in devices if item.status == "online"),
