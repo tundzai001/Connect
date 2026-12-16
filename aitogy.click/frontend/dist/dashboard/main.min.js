@@ -390,8 +390,8 @@ async function renderDeviceRefresh(result) {
 async function refresh() {
     const sequence = ++refreshSequence;
     const deviceView = ['/', '/dashboard', '/devices'].includes(location.pathname);
-    const refreshButton = $('#refreshButton');
-    refreshButton?.setAttribute('aria-busy', 'true');
+    const refreshIndicator = $('#refreshButton') || $('#autoSyncLabel');
+    refreshIndicator?.setAttribute('aria-busy', 'true');
     const query = deviceFilterQuery();
     const [devicesResult, healthResult] = await Promise.allSettled([
         deviceView ? backend.devices(query) : Promise.resolve(null),
@@ -403,7 +403,7 @@ async function refresh() {
         else renderControlHealth(null, false);
         if (deviceView) await renderDeviceRefresh(devicesResult);
     } finally {
-        if (sequence === refreshSequence) refreshButton?.removeAttribute('aria-busy');
+        if (sequence === refreshSequence) refreshIndicator?.removeAttribute('aria-busy');
     }
 }
 
@@ -489,11 +489,11 @@ async function bootDashboard() {
     });
     bindDeviceActions((deviceId) => openShellWindow(deviceId, state.devices), openProvision, openInventory, openHealth, openTags, (deviceId) => openManageDevice(deviceId).catch((error) => window.alert(error.message)));
     bindManagement(refresh);
-    $('#refreshButton')?.addEventListener('click', refresh);
     $('#roverCreateDevice')?.addEventListener('change', syncRoverCreateFields);
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
     document.addEventListener('click', (event) => {
+        if (event.target.closest('#refreshButton')) refresh().catch(showDeviceError);
         const setupPi = event.target.closest('[data-action="pair-pi"]');
         if (setupPi && !setupPi.disabled) openPairing(setupPi.dataset.deviceId);
         if (event.target.closest('[data-action="create-rover"]')) openRoverCreate();

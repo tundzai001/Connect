@@ -259,16 +259,16 @@ function DashboardOverviewPage({hidden = false}) {
     );
 }
 
-function DeviceTable({children}) {
+function DeviceTable({children, monitoring = false}) {
     const columns = ['Thiết bị', 'Phiên bản', 'Phần cứng', 'Sức khỏe', 'Trạng thái'];
-    return h('div', {className: 'device-table-card'},
+    return h('div', {className: 'device-table-card', id: monitoring ? 'monitoringDeviceTable' : undefined, hidden: monitoring},
         children,
         h('div', {className: 'table-scroll'}, h('table', {className: 'device-table'},
-            h('caption', {className: 'sr-only'}, 'Danh sách thiết bị đã đăng ký'),
+            h('caption', {className: 'sr-only'}, monitoring ? 'Thiết bị trong dự án' : 'Danh sách thiết bị đã đăng ký'),
             h('thead', null, h('tr', null, ...columns.map((label) => h('th', {scope: 'col'}, label)), h('th', {scope: 'col', className: 'action-column'}, 'Thao tác'))),
-            h('tbody', {id: 'deviceList'}, h('tr', null, h('td', {className: 'table-message', colSpan: 6}, h('span', {className: 'loading-spinner', 'aria-hidden': true}), 'Đang tải thiết bị…'))),
+            h('tbody', {id: monitoring ? 'monitoringDeviceList' : 'deviceList'}, !monitoring && h('tr', null, h('td', {className: 'table-message', colSpan: 6}, h('span', {className: 'loading-spinner', 'aria-hidden': true}), 'Đang tải thiết bị…'))),
         )),
-        h('div', {className: 'table-footer'}, h('span', {id: 'pageSummary'}, 'Đang tải danh sách thiết bị'), h('nav', {className: 'pagination', id: 'pagination', 'aria-label': 'Phân trang thiết bị'})),
+        !monitoring && h('div', {className: 'table-footer'}, h('span', {id: 'pageSummary'}, 'Đang tải danh sách thiết bị'), h('nav', {className: 'pagination', id: 'pagination', 'aria-label': 'Phân trang thiết bị'})),
     );
 }
 
@@ -279,7 +279,9 @@ function DevicesPage({hidden = false}) {
             kicker: h(React.Fragment, null, icon('broadcast'), monitoring ? 'Quan trắc theo dự án' : 'Mạng lưới GNSS'), title: monitoring ? 'Monitoring' : 'Base GNSS',
             actions: [
                 h('span', {className: 'sync-label', id: 'lastUpdated'}, 'Chưa đồng bộ'),
-                h('button', {className: 'refresh-button', id: 'refreshButton', type: 'button'}, icon('arrow-clockwise'), 'Làm mới'),
+                monitoring
+                    ? h('button', {className: 'refresh-button', id: 'refreshButton', type: 'button'}, icon('arrow-clockwise'), 'Làm mới')
+                    : h('span', {className: 'auto-sync-label', id: 'autoSyncLabel'}, icon('arrow-repeat'), 'Tự động đồng bộ'),
             ],
         }),
         h('div', {className: 'device-toolbar'},
@@ -295,6 +297,7 @@ function DevicesPage({hidden = false}) {
         ),
         h('div', {id: 'monitoringPanel', className: 'monitoring-panel', hidden: !monitoring},
             h('div', {id: 'monitoringContent'}, h('p', {role: 'status'}, 'Đang tải dự án…')),
+            h(DeviceTable, {monitoring: true}),
         ),
         h('div', {hidden: monitoring}, h(DeviceTable, null,
             h('div', {className: 'device-filters'},
