@@ -122,10 +122,10 @@ và chuyển tiếp cả HTTP lẫn WebSocket tới `127.0.0.1:8002`.
 
 - `aitogy.click`: mở TCP `80`, `443`; chỉ cho `8002` lắng nghe trên loopback.
 - Kết nối đi từ `aitogy.click`: cho phép TCP `1883` tới `45.117.179.125` để dùng MQTT.
-- `45.117.179.125`: mở TCP `1883`, TCP/UDP `3478`, TCP `5349` và dải cổng chuyển tiếp
-  UDP của coturn `49152-65535`. Cổng `5349` chỉ cần khi bật TURN qua TLS.
-  Cấu hình mặc định dùng TURN UDP/TCP qua `3478`. Muốn dùng `turns:` qua địa chỉ IP,
-  chứng chỉ máy chủ phải có địa chỉ IP đó trong Subject Alternative Name.
+- `45.117.179.125`: mở TCP `1883` cho MQTT, TCP/UDP `3478` cho STUN/TURN và TCP
+  `5349` cho TURN TLS, cùng dải cổng chuyển tiếp UDP của coturn `49152-65535`.
+  Cấu hình mặc định ưu tiên TURN TLS. Chứng chỉ máy chủ chứa địa chỉ IP
+  trong Subject Alternative Name.
 
 Agent kết nối tới `45.117.179.125:1883` để dùng MQTT và tới
 `wss://connect.aitogy.com/ws/agent/...` để dự phòng và trao đổi tín hiệu. Trình duyệt

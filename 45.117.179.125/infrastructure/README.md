@@ -17,8 +17,8 @@ phải dịch vụ chạy trong dự án Docker Compose này. Hệ thống đi�
 tiếp tới broker; WebSocket dự phòng và tín hiệu trình duyệt vẫn đi qua máy chủ
 HTTPS của hệ thống điều khiển.
 
-Thay mọi giá trị `REPLACE_*`. Client dùng STUN/TURN UDP/TCP cổng `3478` mặc định.
-Nếu bật TURN TLS qua địa chỉ IP, cài chứng chỉ có IP đó trong Subject Alternative Name.
+Thay mọi giá trị `REPLACE_*`. Cấu hình mặc định ưu tiên TURN TLS qua TCP `5349`,
+cùng các URL STUN/TURN qua cổng `3478`. Cài chứng chỉ có IP đó trong Subject Alternative Name.
 Hook triển khai chứng chỉ lấy đường dẫn từ `RENEWED_LINEAGE` do Certbot cung cấp.
 
 ```bash

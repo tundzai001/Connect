@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     )
 
     stun_urls: str = "stun:45.117.179.125:3478"
-    turn_urls: str = "turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp"
+    turn_urls: str = "turns:45.117.179.125:5349?transport=tcp,turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp"
     turn_username: str = ""
     turn_credential: str = Field(default="", repr=False)
     turn_shared_secret: str = Field(default="", repr=False)

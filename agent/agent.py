@@ -62,7 +62,7 @@ for _name, _value in {
     "AITOGY_MQTT_USERNAME": "mqttUser",
     "AITOGY_MQTT_TOPIC_PREFIX": "aitogy/devices",
     "AITOGY_STUN_URLS": "stun:45.117.179.125:3478",
-    "AITOGY_TURN_URLS": "turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp",
+    "AITOGY_TURN_URLS": "turns:45.117.179.125:5349?transport=tcp,turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp",
     "AITOGY_TURN_TTL_SECONDS": "3600",
 }.items():
     os.environ.setdefault(_name, _value)
