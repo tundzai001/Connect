@@ -66,7 +66,7 @@ function openRoverCreate() {
 
 function canManageRover(device) {
     if (['owner', 'admin'].includes(state.user?.role)) return true;
-    const networkId = device?.group?.network_id;
+    const networkId = device?.network_id || device?.group?.network_id;
     return ['owner', 'admin'].includes(state.networks.find((network) => network.id === networkId)?.role);
 }
 
@@ -76,7 +76,7 @@ async function syncRoverCreateFields() {
     let device = state.devices.find((item) => item.id === deviceId);
     $('#roverCreateId').value = device?.id || '';
     let allowed = canManageRover(device);
-    if (deviceId && !allowed && !device?.group?.network_id) {
+    if (deviceId && !allowed && !device?.network_id && !device?.group?.network_id) {
         $('#roverCreateConfig').querySelectorAll('input, select').forEach((control) => { control.disabled = true; });
         $('#submitRoverCreate').disabled = true;
         try { device = (await backend.device(deviceId)).device || device; } catch {}
@@ -337,6 +337,7 @@ function renderControlHealth(health, available = true) {
 
 function deviceFilterQuery() {
     const params = new URLSearchParams();
+    if (['/', '/dashboard'].includes(location.pathname)) return '';
     if (location.pathname === '/devices' && ['monitoring', 'rover_monitoring'].includes(new URLSearchParams(location.search).get('type'))) return '?device_type=monitoring';
     if (state.query) params.set('q', state.query);
     if (state.statusFilter) params.set('status_filter', state.statusFilter);
@@ -354,6 +355,9 @@ async function renderDeviceRefresh(result) {
         return;
     }
     state.devices = result.value?.devices || [];
+    if (location.pathname === '/devices' && !['monitoring', 'rover_monitoring'].includes(new URLSearchParams(location.search).get('type'))) {
+        state.devices = state.devices.filter(device => device.provisioned);
+    }
     state.page = Math.min(state.page, Math.max(1, Math.ceil(state.devices.length / state.pageSize)));
     const syncTime = `Đồng bộ lúc ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
     if ($('#lastUpdated')) $('#lastUpdated').textContent = syncTime;
@@ -465,6 +469,8 @@ async function bootDashboard() {
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
     document.addEventListener('click', (event) => {
+        const setupPi = event.target.closest('[data-action="pair-pi"]');
+        if (setupPi) openPairing(setupPi.dataset.deviceId);
         const setupButton = event.target.closest('[data-action="setup-rover"]');
         if (setupButton) {
             openRoverCreate();

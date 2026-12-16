@@ -35,6 +35,9 @@ class Device(Base):
     mqtt_connected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     websocket_connected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     device_token_hash: Mapped[str | None] = mapped_column(String(128))
+    network_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey(NETWORKS_ID, ondelete=SET_NULL), index=True
+    )
     group_id: Mapped[str | None] = mapped_column(
         String(128), ForeignKey("device_groups.id", ondelete=SET_NULL)
     )
@@ -195,12 +198,14 @@ class PairingToken(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    network_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE"), nullable=False
+    network_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey(NETWORKS_ID, ondelete="CASCADE")
     )
-    group_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("device_groups.id", ondelete="CASCADE"), nullable=False
+    group_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("device_groups.id", ondelete="CASCADE")
     )
+    device_type: Mapped[str | None] = mapped_column(String(32))
+    target_device_id: Mapped[str | None] = mapped_column(String(128))
     created_by: Mapped[str | None] = mapped_column(
         String(128), ForeignKey(USERS_ID, ondelete=SET_NULL)
     )

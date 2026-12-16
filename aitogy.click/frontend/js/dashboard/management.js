@@ -35,6 +35,7 @@ export async function openManageDevice(deviceId) {
     const device = await backend.device(deviceId);
     const item = device.device || {};
     const isRover = item.device_type === 'rover_monitoring';
+    const networkId = item.network_id || item.group?.network_id;
     const monitoring = ['monitoring', 'rover_monitoring'].includes(new URLSearchParams(globalThis.location?.search).get('type'));
     const placementOnly = monitoring && !isRover;
     const projectSelect = $('#manageDeviceProject');
@@ -43,7 +44,7 @@ export async function openManageDevice(deviceId) {
         $('#manageDeviceForm').querySelector('[type="submit"]').hidden = placementOnly;
         $('#manageDeviceName').readOnly = placementOnly;
         setOptions(projectSelect, state.networks.filter(network => ['owner', 'admin'].includes(network.role)
-            || ['owner', 'admin'].includes(state.user?.role)), 'Chọn dự án', item.group?.network_id || '');
+            || ['owner', 'admin'].includes(state.user?.role)), 'Chọn dự án', networkId || '');
     }
     $('#manageRoverSection').hidden = !isRover;
     $('#unbindDevice').hidden = isRover || placementOnly;
@@ -74,17 +75,19 @@ export async function openManageDevice(deviceId) {
             const control = item.inventory?.transport_status?.mqtt_broker;
             $('#roverNtripControl').textContent = control || 'Theo cấu hình thiết bị';
             const canManage = ['owner', 'admin'].includes(state.user?.role)
-                || ['owner', 'admin'].includes(state.networks.find((network) => network.id === item.group?.network_id)?.role);
+                || ['owner', 'admin'].includes(state.networks.find((network) => network.id === networkId)?.role);
             $('#manageRoverSection').querySelectorAll('input, select').forEach((control) => { control.disabled = !canManage; });
             $('#manageDeviceForm').querySelector('[type="submit"]').disabled = !canManage;
             $('#roverNtripPermission').hidden = canManage;
         }
         $('#roverNtripPasswordState').textContent = config.password_configured ? 'Mật khẩu đã được lưu.' : 'Chưa có mật khẩu được lưu.';
     }
-    let groups = monitoring ? [] : state.groups;
-    if (item.group?.network_id) groups = await fetchGroups(item.group.network_id);
-    setOptions($('#manageDeviceGroup'), groups, 'Chưa phân vào cụm', item.group_id || '');
+    const groups = networkId ? await fetchGroups(networkId) : monitoring ? [] : state.groups;
     if (state.managingDeviceId !== deviceId) return;
+    setOptions($('#manageDeviceGroup'), groups, 'Chưa phân vào cụm', item.group_id || '');
+    const groupField = $('#manageDeviceGroupField');
+    if (groupField) groupField.hidden = monitoring && !groups.length;
+    if ($('#moveDevice')) $('#moveDevice').disabled = false;
     dialog?.showModal();
 }
 
@@ -149,10 +152,15 @@ export async function saveDeviceName(event, refresh) {
 
 export async function moveDevice(refresh) {
     if (managingBusy || !state.managingDeviceId) return;
-    const groupId = $('#manageDeviceGroup').value;
-    if (!groupId) return setError('manageDeviceError', 'Hãy chọn cụm đích trước.');
+    const groupField = $('#manageDeviceGroupField');
+    const groupId = groupField?.hidden ? null : $('#manageDeviceGroup').value;
+    const projectField = $('#manageDeviceProjectField');
+    const networkId = projectField && !projectField.hidden ? $('#manageDeviceProject').value : undefined;
+    if (!groupId && !networkId) return setError('manageDeviceError', 'Hãy chọn dự án hoặc cụm đích.');
+    if (groupField && !groupField.hidden && !groupId) return setError('manageDeviceError', 'Hãy chọn cụm đích.');
     try {
-        await backend.placeDevice(state.managingDeviceId, groupId);
+        if (networkId) await backend.placeDevice(state.managingDeviceId, groupId, networkId);
+        else await backend.placeDevice(state.managingDeviceId, groupId);
         $('#manageDeviceDialog').close();
         await refresh();
     } catch (error) {
@@ -171,43 +179,108 @@ export async function unbindDevice(refresh) {
     }
 }
 
-export function openPairing() {
+let pairingDeviceId = null;
+let pairingGroupsReady = false;
+let pairingGroupLoad = 0;
+
+function syncPairingRole() {
+    const monitoring = $('#pairingRole').value === 'environment_monitoring';
+    $('#pairingPlacement').hidden = !monitoring;
+    $('#pairingNetwork').disabled = !monitoring;
+    $('#pairingGroup').disabled = !monitoring || $('#pairingGroupField').hidden;
+    $('#pairingResult').hidden = true;
+    $('#createPairingToken').disabled = monitoring && Boolean($('#pairingNetwork').value) && !pairingGroupsReady;
+}
+
+export function openPairing(deviceId) {
+    if ($('#pairingForm')?.getAttribute?.('aria-busy') === 'true') return;
+    const device = typeof deviceId === 'string' ? state.devices.find(item => item.id === deviceId) : null;
+    pairingDeviceId = device?.id || null;
     setError('pairingError');
     $('#pairingResult').hidden = true;
-    setOptions($('#pairingNetwork'), state.networks, 'Chọn một dự án', state.networkId);
+    const role = $('#pairingRole');
+    if (role) {
+        role.value = '';
+        const label = $('#pairingDeviceLabel');
+        label.hidden = !device;
+        label.textContent = device ? `${device.name || device.id} · ${device.id}` : '';
+    }
+    const allProjects = ['owner', 'admin'].includes(state.user?.role);
+    setOptions($('#pairingNetwork'), state.networks.filter(project => allProjects
+        || ['owner', 'admin'].includes(project.role)), 'Chọn một dự án', state.networkId);
     setOptions($('#pairingGroup'), state.groups, 'Chọn một cụm', state.groupId);
+    if (role) {
+        pairingGroupLoad++;
+        pairingGroupsReady = Boolean($('#pairingNetwork').value);
+        $('#pairingGroupField').hidden = !pairingGroupsReady || !state.groups.length;
+        syncPairingRole();
+    }
     $('#pairingDialog')?.showModal();
 }
 
 export async function loadPairingGroups() {
-    const networkId = $('#pairingNetwork').value;
+    const network = $('#pairingNetwork');
+    const networkId = network.value;
+    const group = $('#pairingGroup');
+    const request = ++pairingGroupLoad;
+    const field = $('#pairingGroupField');
+    if (field) {
+        pairingGroupsReady = false;
+        field.hidden = true;
+        syncPairingRole();
+        setError('pairingError');
+    }
+    setOptions(group, [], 'Chọn một cụm');
     try {
         const groups = networkId ? await fetchGroups(networkId) : [];
-        setOptions($('#pairingGroup'), groups, 'Chọn một cụm');
+        if (request !== pairingGroupLoad || network.value !== networkId) return;
+        setOptions(group, groups, 'Chọn một cụm');
+        if (field) {
+            field.hidden = !groups.length;
+            pairingGroupsReady = true;
+            syncPairingRole();
+        }
     } catch (error) {
-        setError('pairingError', error.message);
+        if (request === pairingGroupLoad && network.value === networkId) setError('pairingError', error.message);
     }
 }
 
 export async function createPairing(event) {
     event.preventDefault();
-    const networkId = $('#pairingNetwork').value;
-    const groupId = $('#pairingGroup').value;
-    if (!networkId || !groupId) return setError('pairingError', 'Hãy chọn cả dự án và cụm.');
+    const role = $('#pairingRole');
+    const deviceType = role?.value;
+    const requiresProject = deviceType !== 'fixed_base';
+    if (role && !deviceType) return setError('pairingError', 'Hãy chọn chức năng.');
+    const networkId = requiresProject ? $('#pairingNetwork').value : null;
+    const groupRequired = requiresProject && !$('#pairingGroupField')?.hidden;
+    const groupId = groupRequired ? $('#pairingGroup').value : null;
+    if (requiresProject && !networkId) return setError('pairingError', 'Hãy chọn dự án.');
+    if (requiresProject && role && !pairingGroupsReady) return;
+    if (groupRequired && !groupId) return setError('pairingError', 'Hãy chọn cụm.');
     const button = $('#createPairingToken');
+    const form = $('#pairingForm');
+    form?.setAttribute('aria-busy', 'true');
+    const controls = [role, $('#pairingNetwork'), $('#pairingGroup')].filter(Boolean);
+    const previousDisabled = controls.map(control => control.disabled);
     button.disabled = true;
     setError('pairingError');
+    $('#pairingResult').hidden = true;
+    controls.forEach(control => { control.disabled = true; });
     try {
-        const response = await backend.createPairingToken(networkId, groupId);
+        const response = role
+            ? await backend.createPairingToken(networkId, groupId, deviceType, pairingDeviceId)
+            : await backend.createPairingToken(networkId, groupId);
         const token = response.token || '';
         const shellToken = token.replaceAll("'", String.raw`'\''`);
         $('#pairingToken').value = token;
-    $('#pairingCommand').value = `sudo install -d -m 0750 /agent_connect\nprintf '%s\\n' '${shellToken}' | sudo tee /agent_connect/pairing.token >/dev/null\nsudo chown "$(id -un)":"$(id -gn)" /agent_connect/pairing.token && sudo chmod 600 /agent_connect/pairing.token\nsudo systemctl restart agent_connect`;
+        $('#pairingCommand').value = `sudo install -d -m 0750 /agent_connect\nprintf '%s\\n' '${shellToken}' | sudo tee /agent_connect/pairing.token >/dev/null\nsudo chown "$(id -un)":"$(id -gn)" /agent_connect/pairing.token && sudo chmod 600 /agent_connect/pairing.token\nsudo systemctl restart agent_connect`;
         $('#pairingResult').hidden = false;
     } catch (error) {
         setError('pairingError', error.message);
     } finally {
         button.disabled = false;
+        controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
+        form?.removeAttribute('aria-busy');
     }
 }
 
@@ -329,12 +402,20 @@ export function bindManagement(refresh) {
     $('#manageDeviceProject')?.addEventListener('change', async (event) => {
         const project = event.currentTarget;
         const id = project.value;
-        setOptions($('#manageDeviceGroup'), [], id ? 'Đang tải cụm…' : 'Chọn dự án trước');
+        const field = $('#manageDeviceGroupField');
+        const move = $('#moveDevice');
+        move.disabled = true;
+        field.hidden = true;
+        setError('manageDeviceError');
+        setOptions($('#manageDeviceGroup'), [], 'Chọn cụm đích');
         try {
             const groups = id ? await fetchGroups(id) : [];
-            if (project.value === id) setOptions($('#manageDeviceGroup'), groups, 'Chọn cụm đích');
+            if (project.value !== id) return;
+            field.hidden = !groups.length;
+            move.disabled = !id;
+            setOptions($('#manageDeviceGroup'), groups, 'Chọn cụm đích');
         } catch (error) {
-            setError('manageDeviceError', error.message);
+            if (project.value === id) setError('manageDeviceError', error.message);
         }
     });
     $('#manageDeviceForm')?.addEventListener('submit', (event) => saveDeviceName(event, refresh));
@@ -474,7 +555,9 @@ export function bindManagement(refresh) {
     });
     $('#moveDevice')?.addEventListener('click', () => moveDevice(refresh));
     $('#unbindDevice')?.addEventListener('click', () => unbindDevice(refresh));
+    $('#pairingRole')?.addEventListener('change', syncPairingRole);
     $('#pairingNetwork')?.addEventListener('change', loadPairingGroups);
+    $('#pairingGroup')?.addEventListener('change', () => { $('#pairingResult').hidden = true; });
     $('#pairingForm')?.addEventListener('submit', createPairing);
     $('#copyPairingToken')?.addEventListener('click', async () => {
         await navigator.clipboard?.writeText($('#pairingToken').value);

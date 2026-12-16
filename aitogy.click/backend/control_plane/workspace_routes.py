@@ -132,6 +132,12 @@ def _check_device_type_permission(device: Device, user: User, minimum: str) -> N
         raise HTTPException(status_code=403, detail=NO_VIEW_MOBILE_BASES)
 
 
+async def device_network_id(session, device: Device) -> str | None:
+    if device.group_id:
+        return (await _group(session, device.group_id)).network_id
+    return device.network_id
+
+
 async def require_device_role(
     session,
     device: Device,
@@ -150,10 +156,10 @@ async def require_device_role(
 
     _check_device_type_permission(device, user, minimum)
 
-    if not device.group_id:
+    network_id = await device_network_id(session, device)
+    if not network_id:
         raise HTTPException(status_code=403, detail="device is not assigned to a network")
-    group = await _group(session, device.group_id)
-    _, role = await _network_role(session, group.network_id, user, auth_enabled, minimum)
+    _, role = await _network_role(session, network_id, user, auth_enabled, minimum)
     return role
 
 
@@ -162,10 +168,10 @@ async def require_shell_access(session, device: Device, user: User | None, auth_
     role = await require_device_role(session, device, user, auth_enabled, "member")
     if role in {"owner", "admin"}:
         return
-    group = await _group(session, device.group_id)
+    network_id = await device_network_id(session, device)
     membership = await session.scalar(
         select(NetworkMember).where(
-            NetworkMember.network_id == group.network_id,
+            NetworkMember.network_id == network_id,
             NetworkMember.user_id == user.id,
         )
     )
@@ -211,12 +217,11 @@ def _register_network_management_routes(router, database, current_user, add_audi
             network = Network(id=f"net_{secrets.token_urlsafe(12)}", name=name, owner_id=getattr(user, "id", None))
             session.add(network)
             await session.flush()
-            session.add(DeviceGroup(id=f"grp_{secrets.token_urlsafe(12)}", network_id=network.id, name="Default"))
             if auth_enabled and user is not None:
                 session.add(NetworkMember(network_id=network.id, user_id=user.id, role="admin"))
             add_audit(session, "network.created", user, details={"network_id": network.id, "name": name})
             await session.commit()
-        return {"network": {"id": network.id, "name": network.name, "role": "owner", "group_count": 1}}
+        return {"network": {"id": network.id, "name": network.name, "role": "owner", "group_count": 0}}
 
     @router.get("/networks/{network_id}", responses={401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def get_network(network_id: str, user=Depends(current_user)) -> dict[str, Any]:
@@ -244,9 +249,12 @@ def _register_network_management_routes(router, database, current_user, add_audi
         async with database.sessions() as session:
             network, _ = await _network_role(session, network_id, user, auth_enabled, "owner")
             group_ids = (await session.scalars(select(DeviceGroup.id).where(DeviceGroup.network_id == network.id))).all()
-            devices = (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all() if group_ids else []
+            devices = (await session.scalars(select(Device).where(
+                or_(Device.network_id == network.id, Device.group_id.in_(group_ids))
+            ))).all()
             revoked_device_ids = [device.id for device in devices]
             for device in devices:
+                device.network_id = None
                 device.group_id = None
                 device.device_token_hash = None
                 device.provisioned = False
@@ -496,9 +504,9 @@ async def _network_device_ids(session, network_id: str) -> list[str]:
     group_ids = (await session.scalars(
         select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
     )).all()
-    if not group_ids:
-        return []
-    devices = (await session.scalars(select(Device).where(Device.group_id.in_(group_ids)))).all()
+    devices = (await session.scalars(select(Device).where(
+        or_(Device.network_id == network_id, Device.group_id.in_(group_ids))
+    ))).all()
     return [device.id for device in devices]
 
 
@@ -615,17 +623,34 @@ def _register_member_management_routes(router, database, current_user, add_audit
 def _register_pairing_routes(router, database, current_user, add_audit, auth_enabled):
     @router.post("/tokens/create", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}})
     async def create_pairing_token(request: PairingTokenRequest, user=Depends(current_user)) -> dict[str, Any]:
+        network_id, group_id = request.network_id, request.group_id
+        if not network_id and (group_id or request.device_type != "fixed_base"):
+            raise HTTPException(400, "Hãy chọn dự án.")
         async with database.sessions() as session:
-            network, _ = await _network_role(session, request.network_id, user, auth_enabled, "admin")
-            group = await _group(session, request.group_id)
-            if group.network_id != network.id:
-                raise HTTPException(status_code=400, detail="group does not belong to network")
+            if network_id:
+                await _network_role(session, network_id, user, auth_enabled, "admin")
+                if group_id and (await _group(session, group_id)).network_id != network_id:
+                    raise HTTPException(400, "group does not belong to network")
+            elif auth_enabled and getattr(user, "role", "") not in {"admin", "owner"}:
+                raise HTTPException(403, "administrator access required")
+            if request.device_id:
+                device = await session.get(Device, request.device_id)
+                if device is None:
+                    raise HTTPException(404, "device not found")
+                await require_device_role(session, device, user, auth_enabled, "admin")
+                _validate_pi_pairing(device, group_id, network_id)
             token = secrets.token_urlsafe(32)
-            record = PairingToken(id=f"pair_{secrets.token_urlsafe(12)}", token_hash=_hash_token(token), network_id=network.id, group_id=group.id, created_by=getattr(user, "id", None), expires_at=utc_now() + timedelta(minutes=10))
+            record = PairingToken(
+                id=f"pair_{secrets.token_urlsafe(12)}", token_hash=_hash_token(token),
+                network_id=network_id, group_id=group_id, device_type=request.device_type,
+                target_device_id=request.device_id, created_by=getattr(user, "id", None),
+                expires_at=utc_now() + timedelta(minutes=10),
+            )
             session.add(record)
-            add_audit(session, "pairing_token.created", user, details={"network_id": network.id, "group_id": group.id})
+            add_audit(session, "pairing_token.created", user, request.device_id,
+                      {"network_id": network_id, "group_id": group_id, "device_type": request.device_type})
             await session.commit()
-        return {"token": token, "expires_at": record.expires_at, "network_id": network.id, "group_id": group.id}
+        return {"token": token, "expires_at": record.expires_at, "network_id": network_id, "group_id": group_id}
 
     @router.post("/tokens/verify", responses={404: {"description": "Resource not found"}})
     async def verify_pairing_token(request: PairingVerifyRequest) -> dict[str, Any]:
@@ -644,6 +669,17 @@ def _register_pairing_routes(router, database, current_user, add_audit, auth_ena
             }
 
 
+def _validate_pi_pairing(device, group_id, network_id):
+    if device.provisioned:
+        raise HTTPException(409, "device is already provisioned")
+    if device.device_type not in {"fixed_base", "environment_monitoring"}:
+        raise HTTPException(400, "Token này dành cho agent Pi/Linux.")
+    if device.group_id and device.group_id != group_id:
+        raise HTTPException(409, "device is already assigned to another group")
+    if device.network_id and device.network_id != network_id:
+        raise HTTPException(409, "device is already assigned to another network")
+
+
 async def _pairing_target(session, request, token_hash, device_token):
     """Lock and validate the token and device before activating credentials."""
     record = await session.scalar(
@@ -655,19 +691,29 @@ async def _pairing_target(session, request, token_hash, device_token):
         raise HTTPException(status_code=404, detail="pairing token not found")
     if record.expires_at < utc_now():
         raise HTTPException(status_code=410, detail="pairing token expired")
+    target_device_id = getattr(record, "target_device_id", None)
+    if target_device_id and target_device_id != request.device_id:
+        raise HTTPException(409, "Token này dành cho thiết bị khác.")
     device = await session.get(Device, request.device_id, with_for_update=True)
     if record.used_at is not None:
         if (device is None or record.device_id != request.device_id or not device.provisioned
-                or device.group_id != record.group_id or device.device_token_hash != _hash_token(device_token)):
+                or device.group_id != record.group_id
+                or (not record.group_id and device.network_id != record.network_id)
+                or device.device_token_hash != _hash_token(device_token)):
             raise HTTPException(status_code=409, detail="pairing token already used or credentials superseded")
         return record, device, True
+    if target_device_id and device is None:
+        raise HTTPException(404, "device not found")
     if device is None:
         await session.execute(insert(Device).values(
             id=request.device_id,
             name=_name(request.name, 160) if request.name.strip() else request.device_id,
             group_id=record.group_id,
+            network_id=record.network_id if not record.group_id else None,
         ).on_conflict_do_nothing(index_elements=[Device.id]))
         device = await session.get(Device, request.device_id, with_for_update=True)
+    if getattr(record, "device_type", None):
+        _validate_pi_pairing(device, record.group_id, record.network_id)
     active = await session.scalar(select(Command.id).where(
         Command.device_id == request.device_id, Command.command_type == "device.provision",
         Command.status.in_(("queued", "sent", "unavailable")), Command.expires_at > utc_now(),
@@ -676,6 +722,8 @@ async def _pairing_target(session, request, token_hash, device_token):
         raise HTTPException(status_code=409, detail="another activation is already in progress")
     if device.group_id and device.group_id != record.group_id:
         raise HTTPException(status_code=409, detail="device is already assigned to another group")
+    if device.network_id and device.network_id != record.network_id:
+        raise HTTPException(409, "device is already assigned to another network")
     return record, device, False
 
 
@@ -694,7 +742,10 @@ def _register_pairing_device_routes(router, database, revoke_devices, issue_devi
             if replayed:
                 return {"device_id": device.id, "network_id": record.network_id, "group_id": record.group_id,
                         "name": device.name, "status": "registered", **credentials}
+            device.network_id = record.network_id if not record.group_id else None
             device.group_id = record.group_id
+            if getattr(record, "device_type", None):
+                device.tags = {**(device.tags or {}), "device_type": record.device_type}
             if request.name.strip():
                 device.name = _name(request.name, 160)
             device.device_token_hash = _hash_token(device_token)
@@ -733,17 +784,19 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
             device = await session.get(Device, device_id)
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
-            group = await _group(session, request.group_id)
-            target_network, target_role = await _network_role(session, group.network_id, user, auth_enabled, "member")
+            group = await _group(session, request.group_id) if request.group_id else None
+            target_network_id = group.network_id if group else request.network_id
+            if not target_network_id or (request.network_id and request.network_id != target_network_id):
+                raise HTTPException(400, "Hãy chọn dự án và cụm hợp lệ.")
+            target_network, target_role = await _network_role(session, target_network_id, user, auth_enabled, "member")
             source_role = "owner"
-            source_network_id = None
-            if device.group_id:
-                source_group = await _group(session, device.group_id)
-                source_network_id = source_group.network_id
+            source_network_id = await device_network_id(session, device)
+            if source_network_id:
                 _, source_role = await _network_role(session, source_network_id, user, auth_enabled, "member")
             _require_device_move_permission(source_network_id, target_network.id, source_role, target_role)
-            device.group_id = group.id
-            add_audit(session, "device.moved", user, device_id, {"group_id": group.id, "network_id": group.network_id})
+            device.group_id = request.group_id
+            device.network_id = None if group else target_network.id
+            add_audit(session, "device.moved", user, device_id, {"group_id": request.group_id, "network_id": target_network.id})
             await session.commit()
         return {"device_id": device_id, "group_id": request.group_id}
 
@@ -753,12 +806,13 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
             device = await session.get(Device, device_id)
             if device is None:
                 raise HTTPException(status_code=404, detail="device not found")
-            if device.group_id:
-                group = await _group(session, device.group_id)
-                await _network_role(session, group.network_id, user, auth_enabled, "admin")
+            network_id = await device_network_id(session, device)
+            if network_id:
+                await _network_role(session, network_id, user, auth_enabled, "admin")
             elif auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
                 raise HTTPException(status_code=403, detail="administrator access required")
             add_audit(session, "device.unbound", user, device_id, {})
+            device.network_id = None
             device.group_id = None
             device.device_token_hash = None
             device.provisioned = False

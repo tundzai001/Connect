@@ -363,6 +363,8 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .manage-actions .danger-button { min-height: 42px; padding: 8px 12px; border: 1px solid rgba(251, 113, 133, .5); border-radius: 9px; background: transparent; color: var(--dash-red); cursor: pointer; }
 .manage-actions .danger-button:hover { background: rgba(251, 113, 133, .1); }
 .pairing-result { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dash-line); }
+.pairing-result[hidden], #pendingPiCard[hidden] { display: none; }
+#pairingPlacement:not([hidden]) { display: grid; gap: 12px; }
 .pairing-result textarea { width: 100%; padding: 10px; resize: vertical; font: 400 12px/1.5 var(--mono); }
 .pairing-result .secondary-button { justify-self: start; }
 

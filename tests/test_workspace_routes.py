@@ -91,10 +91,10 @@ class WorkspaceRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_network_group_listing_and_device_placement(self):
         created = await self.endpoints["create_network"](NetworkRequest(name="  Survey  "), self.owner)
         self.assertEqual(created["network"]["name"], "Survey")
-        added_network, added_group = (entry.args[0] for entry in self.session.add.call_args_list)
-        self.assertEqual((added_network.name, added_group.name), ("Survey", "Default"))
-        self.assertEqual(added_group.network_id, added_network.id)
-        self.assertEqual([entry[0] for entry in self.session.mock_calls], ["add", "flush", "add", "commit"])
+        self.assertEqual(created["network"]["group_count"], 0)
+        self.session.add.assert_called_once()
+        self.assertIsInstance(self.session.add.call_args.args[0], Network)
+        self.session.commit.assert_awaited_once()
 
         self.session.scalars.side_effect = [rows([self.network]), rows([self.group]), rows([self.device])]
         self.session.scalar.side_effect = [2, 1]
@@ -331,6 +331,54 @@ class WorkspaceRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["name"], "New rover")
         self.session.execute.assert_awaited_once()
         self.assertTrue(self.device.provisioned)
+
+    async def test_pi_pairing_token_sets_role_and_rejects_a_different_device(self):
+        self.device.platform = "linux"
+        self.device.provisioned = False
+        self.session.get.side_effect = [self.network, self.group, self.device]
+        await self.endpoints["create_pairing_token"](PairingTokenRequest(
+            network_id="net-1", group_id="group-1", device_type="environment_monitoring",
+            device_id=self.device.id,
+        ), self.owner)
+        record = self.session.add.call_args.args[0]
+        self.assertEqual(record.target_device_id, self.device.id)
+        self.session.scalar.side_effect = [record, record, None]
+        self.session.get.side_effect = [self.device]
+        with self.assertRaises(HTTPException) as wrong_device:
+            await self.endpoints["register_device"](RegisterDeviceRequest(
+                pairing_token="x" * 24, device_id="other-pi",
+            ))
+        self.assertEqual(wrong_device.exception.status_code, 409)
+        await self.endpoints["register_device"](RegisterDeviceRequest(
+            pairing_token="x" * 24, device_id=self.device.id,
+        ))
+        self.assertEqual(self.device.device_type, "environment_monitoring")
+        self.assertEqual(self.device.group_id, "group-1")
+
+    async def test_pi_can_pair_directly_into_a_project_without_a_group(self):
+        self.device.provisioned = False
+        self.device.platform = "linux"
+        self.session.get.side_effect = [self.network, self.device]
+        await self.endpoints["create_pairing_token"](PairingTokenRequest(
+            network_id=self.network.id, device_type="environment_monitoring",
+        ), self.owner)
+        record = self.session.add.call_args.args[0]
+        self.assertIsNone(record.group_id)
+        self.session.scalar.side_effect = [record, None]
+        await self.endpoints["register_device"](RegisterDeviceRequest(
+            pairing_token="x" * 24, device_id=self.device.id,
+        ))
+        self.assertEqual(self.device.network_id, self.network.id)
+        self.assertIsNone(self.device.group_id)
+        self.assertEqual(self.device.device_type, "environment_monitoring")
+
+    async def test_base_pi_pairing_token_can_be_created_without_project(self):
+        created = await self.endpoints["create_pairing_token"](
+            PairingTokenRequest(device_type="fixed_base"), self.owner,
+        )
+        self.assertIsNone(created["network_id"])
+        self.assertIsNone(created["group_id"])
+        self.assertEqual(self.session.add.call_args.args[0].device_type, "fixed_base")
 
     async def test_auth_and_conflicting_workspace_operations_are_rejected(self):
         auth_endpoints = self.make_endpoints(auth_enabled=True)

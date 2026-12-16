@@ -135,14 +135,15 @@ test('real management bindings report Rover firmware update success and failure'
         '#updateRoverFirmware': button, '#roverFirmwareStatus': status,
     });
     const restoreBackend = overrideBackend({
-        updateRoverFirmware: async () => ({version: 'v1.2.3', status: 'mqtt'}),
+        updateRoverFirmware: async () => ({version: 'v1.2.3', command_id: 'ota-command'}),
+        command: async (id) => { assert.equal(id, 'ota-command'); return {status: 'completed'}; },
     });
     const previousManaging = state.managingDeviceId;
     state.managingDeviceId = 'rover-1';
     try {
         bindManagement(async () => {});
         await handlers.click({currentTarget: button});
-        assert.match(status.textContent, /v1\.2\.3 qua mqtt/);
+        assert.match(status.textContent, /xác nhận cài đặt v1\.2\.3/);
         backend.updateRoverFirmware = async () => { throw new Error('update rejected'); };
         await handlers.click({currentTarget: button});
         assert.equal(status.textContent, 'update rejected');

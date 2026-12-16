@@ -98,8 +98,10 @@ class TransferOwnershipRequest(BaseModel):
 
 
 class PairingTokenRequest(BaseModel):
-    network_id: str = Field(min_length=1, max_length=128)
-    group_id: str = Field(min_length=1, max_length=128)
+    network_id: str | None = Field(default=None, min_length=1, max_length=128)
+    group_id: str | None = Field(default=None, min_length=1, max_length=128)
+    device_type: Literal["fixed_base", "environment_monitoring"] | None = None
+    device_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class RegisterDeviceRequest(BaseModel):
@@ -113,7 +115,8 @@ class PairingVerifyRequest(BaseModel):
 
 
 class MoveDeviceRequest(BaseModel):
-    group_id: str = Field(min_length=1, max_length=128)
+    network_id: str | None = Field(default=None, min_length=1, max_length=128)
+    group_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class AgentMessage(BaseModel):

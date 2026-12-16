@@ -4,7 +4,7 @@ import sys
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from .device_features import (
     DeviceFeatureError,
@@ -30,7 +30,7 @@ def _device_payload(device: Device, expected_agent_version: str) -> dict[str, An
         expected_agent_version=expected_agent_version,
         sync_errors=sync_errors,
         device_type=dev_type,
-        device_type_label={"rover_monitoring": "Rover", "mobile_4g": "Base 4G", "water_level": "Water Level", "fixed_base": "Base cố định"}.get(dev_type, dev_type),
+        device_type_label={"rover_monitoring": "Rover", "mobile_4g": "Base 4G", "water_level": "Water Level", "environment_monitoring": "Quan trắc môi trường", "fixed_base": "Base GNSS"}.get(dev_type, dev_type),
     )
     return payload
 
@@ -74,7 +74,7 @@ def _filter_device_type_and_permissions(rows, user, auth_enabled: bool, device_t
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "rover_monitoring"]
         elif target_type == "monitoring":
             result = [item for item in result if getattr(item, "device_type", "fixed_base")
-                      in {"rover_monitoring", "water_level", "mobile_4g"}]
+                      in {"rover_monitoring", "water_level", "environment_monitoring"}]
         elif target_type in {"fixed_base", "fixed"}:
             result = [item for item in result if getattr(item, "device_type", "fixed_base") == "fixed_base"]
 
@@ -115,14 +115,15 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
                 memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
                 visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
-                query = query.where(Device.group_id.in_(visible_groups))
+                query = query.where(or_(Device.network_id.in_(memberships), Device.group_id.in_(visible_groups)))
             if network_id:
                 network_groups = select(DeviceGroup.id).where(DeviceGroup.network_id == network_id)
-                query = query.where(Device.group_id.in_(network_groups))
+                query = query.where(or_(Device.network_id == network_id, Device.group_id.in_(network_groups)))
             if group_id:
                 query = query.where(Device.group_id == group_id)
             rows = (await session.scalars(query.order_by(Device.status.desc(), Device.name))).all()
             group_networks = {}
+            project_names = {}
             if device_type == "monitoring":
                 group_ids = {item.group_id for item in rows if item.group_id}
                 if group_ids:
@@ -131,6 +132,11 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
                         .join(Network, Network.id == DeviceGroup.network_id)
                         .where(DeviceGroup.id.in_(group_ids))
                     )).all()}
+                project_ids = {item.network_id for item in rows if item.network_id}
+                if project_ids:
+                    project_names = dict((await session.execute(
+                        select(Network.id, Network.name).where(Network.id.in_(project_ids))
+                    )).all())
 
         rows = _filter_device_type_and_permissions(rows, _user, settings.auth_enabled, device_type)
         devices = _filter_device_rows(rows, q, status_filter, tag)
@@ -146,7 +152,7 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
         for item in devices:
             payload = _get_device_payload(item, settings.expected_agent_version)
             if device_type == "monitoring":
-                project_id, project_name = group_networks.get(item.group_id, (None, None))
+                project_id, project_name = group_networks.get(item.group_id, (item.network_id, project_names.get(item.network_id)))
                 payload.update(network_id=project_id, network_name=project_name)
             payloads.append(payload)
         return {
@@ -168,6 +174,7 @@ def _register_device_list_routes(app, database, settings, current_user, reconcil
             group = await session.get(DeviceGroup, device.group_id) if device.group_id else None
         payload = _get_device_payload(device, settings.expected_agent_version)
         payload["group"] = {"id": group.id, "name": group.name, "network_id": group.network_id} if group else None
+        payload["network_id"] = group.network_id if group else device.network_id
         return {"device": payload}
 
 
@@ -180,7 +187,7 @@ def _register_device_telemetry_routes(app, database, settings, current_user, rec
             if settings.auth_enabled and getattr(_user, "role", "") not in {"owner", "admin"}:
                 memberships = select(NetworkMember.network_id).where(NetworkMember.user_id == _user.id)
                 visible_groups = select(DeviceGroup.id).where(DeviceGroup.network_id.in_(memberships))
-                query = query.where(Device.group_id.in_(visible_groups))
+                query = query.where(or_(Device.network_id.in_(memberships), Device.group_id.in_(visible_groups)))
             rows = (await session.scalars(query.order_by(Device.name))).all()
         return {"agents": [_get_device_payload(item, settings.expected_agent_version) for item in rows]}
 
