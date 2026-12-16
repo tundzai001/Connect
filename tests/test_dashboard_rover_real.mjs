@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {backend} from '../aitogy.click/frontend/js/api.js';
 import {state} from '../aitogy.click/frontend/js/dashboard/state.js';
-import {bindManagement, createPairing, loadAudit, loadFirmwarePage, loadPairingGroups, loadRoverFirmwareReleases, moveDevice, openManageDevice, openPairing, saveDeviceName, unbindDevice} from '../aitogy.click/frontend/js/dashboard/management.js';
+import {bindManagement, setupPi, loadAudit, loadFirmwarePage, loadPairingGroups, loadRoverFirmwareReleases, moveDevice, openManageDevice, openPairing, saveDeviceName, unbindDevice} from '../aitogy.click/frontend/js/dashboard/management.js';
 
 function element(extra = {}) {
     return {
@@ -285,8 +285,9 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
 test('real management actions create pairings, audit history and move or unbind devices', async () => {
     const handlers = {};
     const ids = [
-        '#pairingError', '#pairingResult', '#pairingNetwork', '#pairingGroup', '#pairingDialog', '#createPairingToken',
-        '#pairingToken', '#pairingCommand', '#auditList', '#auditAction', '#manageDeviceGroup', '#manageDeviceDialog',
+        '#pairingError', '#pairingProgress', '#pairingName', '#pairingDeviceLabel', '#pairingRole', '#pairingPlacement',
+        '#pairingGroupField', '#pairingNetwork', '#pairingGroup', '#pairingDialog', '#submitPiSetup', '#pairingForm',
+        '#auditList', '#auditAction', '#manageDeviceGroup', '#manageDeviceDialog',
         '#manageDeviceError', '#moveDevice', '#unbindDevice',
     ];
     const nodes = Object.fromEntries(ids.map(id => [id, element({addEventListener(type, handler) { handlers[`${id}:${type}`] = handler; }} )]));
@@ -296,12 +297,14 @@ test('real management actions create pairings, audit history and move or unbind 
     nodes['#manageDeviceGroup'].value = 'group-2';
     nodes['#pairingDialog'].showModal = () => { nodes['#pairingDialog'].opened = true; };
     nodes['#manageDeviceDialog'].close = () => { nodes['#manageDeviceDialog'].opened = false; };
-    nodes['#createPairingToken'].disabled = false;
+    nodes['#pairingDialog'].close = () => { nodes['#pairingDialog'].opened = false; };
     nodes['#auditAction'].value = 'login & pairing';
     const restoreDocument = installDocument(nodes);
     const previousWindow = globalThis.window;
     globalThis.window = {confirm: () => true};
-    const previousState = {networks: state.networks, groups: state.groups, networkId: state.networkId, groupId: state.groupId, managingDeviceId: state.managingDeviceId};
+    const previousState = {devices: state.devices, user: state.user, networks: state.networks, groups: state.groups, networkId: state.networkId, groupId: state.groupId, managingDeviceId: state.managingDeviceId};
+    state.user = {role: 'admin'};
+    state.devices = [{id: 'pi-new', name: 'Pi A', mqtt_connected: true}];
     state.networks = [{id: 'workspace-1', name: 'Workspace'}];
     state.groups = [{id: 'group-1', name: 'North'}];
     state.networkId = 'workspace-1';
@@ -311,18 +314,24 @@ test('real management actions create pairings, audit history and move or unbind 
     let refreshes = 0;
     const restoreBackend = overrideBackend({
         groups: async id => ({groups: [{id: 'group-1', name: `${id} group`}]}),
-        createPairingToken: async () => ({token: "abc'd"}),
+        provisionDevice: async (id, payload) => {
+            assert.equal(id, 'pi-new');
+            assert.deepEqual(payload, {name: 'Pi A', device_type: 'environment_monitoring', network_id: 'workspace-1', group_id: 'group-1'});
+            return {command_id: 'setup-1'};
+        },
+        command: async id => { assert.equal(id, 'setup-1'); return {status: 'completed'}; },
         auditEvents: async query => { auditQuery = query; return {events: [{action: '<login>', actor_email: 'ops@example.test'}]}; },
         placeDevice: async () => ({}), removeDevice: async () => ({}),
     });
     try {
-        openPairing();
+        openPairing('pi-new');
         assert.equal(nodes['#pairingDialog'].opened, true);
+        nodes['#pairingRole'].value = 'environment_monitoring';
         await loadPairingGroups();
         nodes['#pairingGroup'].value = 'group-1';
-        await createPairing({preventDefault() {}});
-        assert.match(nodes['#pairingCommand'].value, /abc'\\''d/);
-        assert.equal(nodes['#createPairingToken'].disabled, false);
+        await setupPi({preventDefault() {}}, async () => {});
+        assert.equal(nodes['#pairingDialog'].opened, false);
+        assert.equal(nodes['#submitPiSetup'].disabled, false);
 
         await loadAudit();
         assert.equal(auditQuery, '?limit=50&action=login%20%26%20pairing');

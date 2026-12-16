@@ -456,6 +456,30 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             await self.routes['rename_device']('pi', request, None)
         self.assertEqual(rename.exception.status_code, 409)
 
+    async def test_pi_setup_dispatches_credentials_and_saves_monitoring_placement(self):
+        from fastapi import FastAPI
+        from backend.control_plane.command_routes import _register_device_activation_routes
+        from backend.control_plane.entities import Device, Network
+        from backend.control_plane.schemas import ProvisionRequest
+
+        pi = Device(id='pi', name='Office', platform='linux', provisioned=False, mqtt_connected=True)
+        self.session.get.side_effect = [pi, Network(id='project', name='Mông Dương')]
+        self.session.scalar.return_value = None
+        send = AsyncMock(return_value={'command_id': 'sent'})
+        app = FastAPI()
+        _register_device_activation_routes(app, self.database, Settings(_env_file=None, auth_enabled=False),
+                                           lambda: None, MagicMock(), send)
+        route = next(route.endpoint for route in app.routes if route.name == 'provision_device')
+        result = await route('pi', ProvisionRequest(
+            name='Office', device_type='environment_monitoring', network_id='project',
+        ), None)
+        command = self.session.add.call_args.args[0]
+        self.assertEqual((pi.device_type, pi.network_id, pi.group_id), ('environment_monitoring', 'project', None))
+        self.assertEqual(command.command_type, 'device.provision')
+        self.assertGreaterEqual(len(command.payload['device_token']), 32)
+        self.assertNotIn('device_token', result)
+        send.assert_awaited_once_with(command.id)
+
     def test_activation_retries_preserve_current_request(self):
         from backend.control_plane.main import _validate_activation_request
         device = self.device(provisioned=False)

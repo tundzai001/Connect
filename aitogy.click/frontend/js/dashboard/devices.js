@@ -173,12 +173,16 @@ export function renderOverview() {
     const pending = state.devices.filter(device => !device.provisioned && !isEsp(device));
     const pendingList = $('#pendingPiList');
     if (pendingList) {
-        $('#pendingPiCard').hidden = !pending.length;
-        pendingList.innerHTML = pending.map(device => `<button type="button" class="monitoring-project"
-            data-action="pair-pi" data-device-id="${escapeHtml(device.id)}">
-            <i class="bi bi-pc-display" aria-hidden="true"></i><strong>${escapeHtml(device.name || device.id)}</strong>
-            <span>${escapeHtml(device.id)} · Chọn chức năng</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
-        </button>`).join('');
+        const connected = pending.filter(device => device.mqtt_connected || device.websocket_connected).length;
+        $('#pendingPiSummary').textContent = `${pending.length} thiết bị chờ thiết lập · ${connected} đang kết nối`;
+        pendingList.innerHTML = pending.map(device => {
+            const ready = device.mqtt_connected || device.websocket_connected;
+            return `<button type="button" class="monitoring-project" data-action="pair-pi"
+                data-device-id="${escapeHtml(device.id)}"${ready ? '' : ' disabled'}>
+                <i class="bi bi-pc-display" aria-hidden="true"></i><strong>${escapeHtml(device.name || device.id)}</strong>
+                <span>${escapeHtml(device.id)} · ${ready ? 'Chọn chức năng' : 'Chưa kết nối'}</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </button>`;
+        }).join('') || '<p>Chưa có Pi / Linux chờ thiết lập. Thiết bị sẽ xuất hiện khi agent kết nối Connect.</p>';
     }
     const onlineDevices = state.devices.filter(deviceOnline);
     const onlineCount = onlineDevices.length;
@@ -213,10 +217,11 @@ export function renderOverview() {
     // Render Recent Active Devices Preview
     const recentList = $('#overviewRecentList');
     if (recentList) {
-        if (!state.devices.length) {
+        const recentDevices = state.devices.filter(device => device.provisioned || isEsp(device));
+        if (!recentDevices.length) {
             recentList.innerHTML = '<tr><td class="table-message" colspan="5">Chưa có thiết bị nào trong fleet. Hãy kích hoạt agent mới.</td></tr>';
         } else {
-            const sorted = [...state.devices].sort((a, b) => {
+            const sorted = recentDevices.sort((a, b) => {
                 const ta = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
                 const tb = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
                 return tb - ta;
@@ -262,6 +267,7 @@ export function renderOverview() {
 function renderMonitoring(panel) {
     const projects = new Map(state.networks.map(project => [project.id, {...project, devices: []}]));
     for (const device of state.devices) {
+        if (!device.provisioned && device.device_type === 'environment_monitoring') continue;
         const id = device.network_id || 'unassigned';
         if (!projects.has(id)) projects.set(id, {
             id, name: device.network_name || 'Chưa phân dự án', devices: [],
@@ -279,7 +285,7 @@ function renderMonitoring(panel) {
             && button.dataset.deviceId === deviceId)?.focus());
     }
     if (!active) {
-        panel.innerHTML = `<div class="monitoring-heading"><div><h2 id="monitoringHeading" tabindex="-1">Dự án</h2><p>${projects.size - Number(projects.has('unassigned'))} dự án · ${state.devices.length} thiết bị</p></div></div>
+        panel.innerHTML = `<div class="monitoring-heading"><div><h2 id="monitoringHeading" tabindex="-1">Dự án</h2><p>${projects.size - Number(projects.has('unassigned'))} dự án · ${[...projects.values()].reduce((count, project) => count + project.devices.length, 0)} thiết bị</p></div></div>
             <div class="monitoring-grid">${[...projects.values()].map(project => {
                 const online = project.devices.filter(device => device.mqtt_connected || device.websocket_connected).length;
                 return `<button type="button" class="monitoring-project" data-monitor-project="${escapeHtml(project.id)}">
@@ -371,7 +377,13 @@ export function renderDevices() {
 export function showDeviceError(error) {
     const monitoring = $('#monitoringContent');
     if (monitoring?.closest('#monitoringPanel')?.hidden === false && location.pathname === '/devices') {
-        const totals = $('#deviceTotals');
+        if (['/', '/dashboard'].includes(globalThis.location?.pathname)) {
+        const pendingSummary = $('#pendingPiSummary');
+        if (pendingSummary) pendingSummary.textContent = 'Không thể cập nhật danh sách agent.';
+        const pendingList = $('#pendingPiList');
+        if (pendingList) pendingList.innerHTML = '<p>Không tải được thiết bị chờ. Chọn Làm mới để thử lại.</p>';
+    }
+    const totals = $('#deviceTotals');
         if (totals) totals.hidden = true;
         monitoring.innerHTML = `<p role="alert">${escapeHtml(error.message)}</p><button class="secondary-button" type="button" data-monitor-retry>Thử lại</button>`;
         return;

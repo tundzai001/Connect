@@ -354,7 +354,7 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .feature-actions .secondary-button { border: 1px solid var(--dash-line-strong); background: transparent; color: var(--dash-muted); }
 .compact-button { min-height: 40px; padding: 9px 13px; }
 
-.manage-select, .audit-toolbar input, .pairing-result textarea, .audit-list {
+.manage-select, .audit-toolbar input, .audit-list {
     border: 1px solid var(--dash-line-strong); border-radius: 9px;
     background: var(--dash-bg); color: var(--dash-ink);
 }
@@ -362,11 +362,7 @@ html[data-theme="light"] .logout-button:hover { background: rgba(15, 118, 110, .
 .manage-actions { align-items: center; flex-wrap: wrap; }
 .manage-actions .danger-button { min-height: 42px; padding: 8px 12px; border: 1px solid rgba(251, 113, 133, .5); border-radius: 9px; background: transparent; color: var(--dash-red); cursor: pointer; }
 .manage-actions .danger-button:hover { background: rgba(251, 113, 133, .1); }
-.pairing-result { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dash-line); }
-.pairing-result[hidden], #pendingPiCard[hidden] { display: none; }
 #pairingPlacement:not([hidden]) { display: grid; gap: 12px; }
-.pairing-result textarea { width: 100%; padding: 10px; resize: vertical; font: 400 12px/1.5 var(--mono); }
-.pairing-result .secondary-button { justify-self: start; }
 
 .audit-toolbar { display: flex; align-items: end; gap: 12px; padding: 0 22px; }
 .audit-toolbar label { display: grid; gap: 7px; color: var(--dash-subtle); font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }

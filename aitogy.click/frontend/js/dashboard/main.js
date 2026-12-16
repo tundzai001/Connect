@@ -462,8 +462,13 @@ async function bootDashboard() {
         if (['/devices', '/dashboard', '/'].includes(event.detail?.pathname)) refresh().catch(showDeviceError);
     });
     $('#overviewRefreshButton')?.addEventListener('click', refresh);
-    $('#overviewPairingBtn')?.addEventListener('click', openPairing);
-    $('#overviewAddAgentBtn')?.addEventListener('click', openPairing);
+    function showPendingPi() {
+        const panel = $('#pendingPiCard');
+        panel?.scrollIntoView({block: 'nearest'});
+        panel?.focus({preventScroll: true});
+    }
+    $('#overviewPairingBtn')?.addEventListener('click', showPendingPi);
+    $('#overviewAddAgentBtn')?.addEventListener('click', showPendingPi);
     document.addEventListener('click', async (event) => {
         const navLink = event.target.closest('[data-nav-href]');
         if (!navLink || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || navLink.target === '_blank') return;
@@ -490,7 +495,7 @@ async function bootDashboard() {
     $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
     document.addEventListener('click', (event) => {
         const setupPi = event.target.closest('[data-action="pair-pi"]');
-        if (setupPi) openPairing(setupPi.dataset.deviceId);
+        if (setupPi && !setupPi.disabled) openPairing(setupPi.dataset.deviceId);
         if (event.target.closest('[data-action="create-rover"]')) openRoverCreate();
         const setupButton = event.target.closest('[data-action="setup-rover"]');
         if (setupButton && !setupButton.disabled && openRoverCreate()) {
@@ -507,6 +512,7 @@ async function bootDashboard() {
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-close-dialog]');
         const dialog = button && document.getElementById(button.dataset.closeDialog);
+        if (dialog?.id === 'pairingDialog' && $('#pairingForm')?.getAttribute('aria-busy') === 'true') return;
         if (dialog?.id === 'provisionDialog') closeProvision();
         else if (dialog?.open) dialog.close();
     });

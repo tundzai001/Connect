@@ -4,7 +4,7 @@ Trong **Thiết bị → Monitoring**, thiết bị được nhóm theo dự án
 
 Base GNSS cố định có danh sách riêng tại **Thiết bị → Base GNSS**. Base 4G thuộc mục **Base di động**.
 
-Với Pi mới, vào **Dashboard → Thiết lập Pi / Linux**. Nếu agent đã gửi tín hiệu, có thể chọn đúng ID trong **Pi / Linux chưa thiết lập** để ràng token với thiết bị. Chọn **Base GNSS** hoặc **Monitoring**. Với Monitoring, chọn dự án. Chọn thêm cụm nếu dự án đã có cụm. Sau đó tạo token và chạy lệnh ghép nối trên Pi đã cài agent. Backend tự gán vai trò khi token được sử dụng.
+Với Pi mới, khởi động agent đã cấu hình kết nối Connect. Trong **Dashboard → Pi / Linux chưa thiết lập**, chọn đúng ID đang kết nối, chọn **Base GNSS** hoặc **Monitoring**. Với Monitoring, chọn dự án và chọn thêm cụm nếu dự án đã có cụm. Bấm **Thiết lập** để Connect gửi thông tin ghép nối trực tiếp qua kênh điều khiển. Agent xác nhận xong thì thiết bị xuất hiện ở khu tương ứng.
 
 Để chuyển một Pi đã ghép nối đang chạy agent quan trắc vào Monitoring, quản trị viên hệ thống mở mục **Nhãn** của thiết bị và thêm `device_type=environment_monitoring`. Giữ lại các nhãn đang có. Nếu chưa gán dự án, chuyển thiết bị từ **Chưa phân dự án** vào dự án hoặc cụm đích. Pi đã thiết lập có nút **Mở SSH** trong thẻ thiết bị.
 

@@ -21,6 +21,9 @@ class ProvisionRequest(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     request_id: str | None = Field(default=None, min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     websocket_base_url: str | None = Field(default=None, max_length=512)
+    device_type: Literal["fixed_base", "environment_monitoring"] | None = None
+    network_id: str | None = Field(default=None, min_length=1, max_length=128)
+    group_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class TagsRequest(BaseModel):

@@ -188,23 +188,20 @@ function syncPairingRole() {
     $('#pairingPlacement').hidden = !monitoring;
     $('#pairingNetwork').disabled = !monitoring;
     $('#pairingGroup').disabled = !monitoring || $('#pairingGroupField').hidden;
-    $('#pairingResult').hidden = true;
-    $('#createPairingToken').disabled = monitoring && Boolean($('#pairingNetwork').value) && !pairingGroupsReady;
+    $('#submitPiSetup').disabled = monitoring && Boolean($('#pairingNetwork').value) && !pairingGroupsReady;
 }
 
 export function openPairing(deviceId) {
     if ($('#pairingForm')?.getAttribute?.('aria-busy') === 'true') return;
-    const device = typeof deviceId === 'string' ? state.devices.find(item => item.id === deviceId) : null;
-    pairingDeviceId = device?.id || null;
+    const device = state.devices.find(item => item.id === deviceId);
+    if (!device || device.provisioned || !(device.mqtt_connected || device.websocket_connected)) return;
+    pairingDeviceId = device.id;
     setError('pairingError');
-    $('#pairingResult').hidden = true;
+    $('#pairingProgress').hidden = true;
     const role = $('#pairingRole');
-    if (role) {
-        role.value = '';
-        const label = $('#pairingDeviceLabel');
-        label.hidden = !device;
-        label.textContent = device ? `${device.name || device.id} · ${device.id}` : '';
-    }
+    role.value = '';
+    $('#pairingName').value = device.name || device.hostname || device.id;
+    $('#pairingDeviceLabel').textContent = device.id;
     const allProjects = ['owner', 'admin'].includes(state.user?.role);
     setOptions($('#pairingNetwork'), state.networks.filter(project => allProjects
         || ['owner', 'admin'].includes(project.role)), 'Chọn một dự án', state.networkId);
@@ -245,42 +242,49 @@ export async function loadPairingGroups() {
     }
 }
 
-export async function createPairing(event) {
+export async function setupPi(event, refresh) {
     event.preventDefault();
-    const role = $('#pairingRole');
-    const deviceType = role?.value;
-    const requiresProject = deviceType !== 'fixed_base';
-    if (role && !deviceType) return setError('pairingError', 'Hãy chọn chức năng.');
-    const networkId = requiresProject ? $('#pairingNetwork').value : null;
-    const groupRequired = requiresProject && !$('#pairingGroupField')?.hidden;
-    const groupId = groupRequired ? $('#pairingGroup').value : null;
-    if (requiresProject && !networkId) return setError('pairingError', 'Hãy chọn dự án.');
-    if (requiresProject && role && !pairingGroupsReady) return;
-    if (groupRequired && !groupId) return setError('pairingError', 'Hãy chọn cụm.');
-    const button = $('#createPairingToken');
     const form = $('#pairingForm');
-    form?.setAttribute('aria-busy', 'true');
-    const controls = [role, $('#pairingNetwork'), $('#pairingGroup')].filter(Boolean);
+    const button = $('#submitPiSetup');
+    if (!pairingDeviceId || button.disabled) return;
+    const deviceId = pairingDeviceId;
+    const name = $('#pairingName').value.trim();
+    const role = $('#pairingRole');
+    const deviceType = role.value;
+    if (!name) return setError('pairingError', 'Hãy nhập tên thiết bị.');
+    if (!deviceType) return setError('pairingError', 'Hãy chọn chức năng.');
+    const monitoring = deviceType === 'environment_monitoring';
+    const networkId = monitoring ? $('#pairingNetwork').value : null;
+    const groupRequired = monitoring && !$('#pairingGroupField').hidden;
+    const groupId = groupRequired ? $('#pairingGroup').value : null;
+    if (monitoring && !networkId) return setError('pairingError', 'Hãy chọn dự án.');
+    if (monitoring && !pairingGroupsReady) return;
+    if (groupRequired && !groupId) return setError('pairingError', 'Hãy chọn cụm.');
+
+    const progress = $('#pairingProgress');
+    const controls = [...form.querySelectorAll('button, input, select')];
     const previousDisabled = controls.map(control => control.disabled);
-    button.disabled = true;
-    setError('pairingError');
-    $('#pairingResult').hidden = true;
+    form.setAttribute('aria-busy', 'true');
     controls.forEach(control => { control.disabled = true; });
+    setError('pairingError');
+    progress.hidden = false;
+    progress.textContent = 'Đang gửi yêu cầu thiết lập đến agent…';
     try {
-        const response = role
-            ? await backend.createPairingToken(networkId, groupId, deviceType, pairingDeviceId)
-            : await backend.createPairingToken(networkId, groupId);
-        const token = response.token || '';
-        const shellToken = token.replaceAll("'", String.raw`'\''`);
-        $('#pairingToken').value = token;
-        $('#pairingCommand').value = `sudo install -d -m 0750 /agent_connect\nprintf '%s\\n' '${shellToken}' | sudo tee /agent_connect/pairing.token >/dev/null\nsudo chown "$(id -un)":"$(id -gn)" /agent_connect/pairing.token && sudo chmod 600 /agent_connect/pairing.token\nsudo systemctl restart agent_connect`;
-        $('#pairingResult').hidden = false;
+        const {command_id: commandId} = await backend.provisionDevice(deviceId, {
+            name, device_type: deviceType, network_id: networkId, group_id: groupId,
+        });
+        progress.textContent = 'Đã gửi. Đang chờ agent xác nhận…';
+        await waitForCommand(commandId);
+        $('#pairingDialog').close();
+        await refresh();
+        $('#pendingPiCard')?.focus({preventScroll: true});
     } catch (error) {
+        progress.hidden = true;
         setError('pairingError', error.message);
+        await refresh();
     } finally {
-        button.disabled = false;
         controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
-        form?.removeAttribute('aria-busy');
+        form.removeAttribute('aria-busy');
     }
 }
 
@@ -557,10 +561,9 @@ export function bindManagement(refresh) {
     $('#unbindDevice')?.addEventListener('click', () => unbindDevice(refresh));
     $('#pairingRole')?.addEventListener('change', syncPairingRole);
     $('#pairingNetwork')?.addEventListener('change', loadPairingGroups);
-    $('#pairingGroup')?.addEventListener('change', () => { $('#pairingResult').hidden = true; });
-    $('#pairingForm')?.addEventListener('submit', createPairing);
-    $('#copyPairingToken')?.addEventListener('click', async () => {
-        await navigator.clipboard?.writeText($('#pairingToken').value);
+    $('#pairingForm')?.addEventListener('submit', event => setupPi(event, refresh));
+    $('#pairingDialog')?.addEventListener('cancel', event => {
+        if ($('#pairingForm').getAttribute('aria-busy') === 'true') event.preventDefault();
     });
     $('#loadAudit')?.addEventListener('click', loadAudit);
 }

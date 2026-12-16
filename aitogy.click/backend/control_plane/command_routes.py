@@ -12,7 +12,7 @@ from .schemas import CommandOut, CommandRequest, ProvisionRequest
 from .security import derive_device_command_key, hash_token, sign_command
 from .rover_urls import validate_rover_websocket_base_url
 from .turn import credentials as turn_credentials
-from .workspace_routes import require_device_role, require_shell_access
+from .workspace_routes import _group, _network_role, device_network_id, require_device_role, require_shell_access
 
 COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
@@ -128,6 +128,25 @@ def _register_device_activation_routes(app, database, settings, current_user, ad
                 websocket_base_url = "wss://connect.aitogy.com:443"
             if getattr(device, "device_type", None) == "rover_monitoring":
                 websocket_base_url = validate_rover_websocket_base_url(websocket_base_url)
+            placement = None
+            if request.device_type:
+                if device.device_type not in {"fixed_base", "environment_monitoring"}:
+                    raise HTTPException(400, "Thiết lập này dành cho agent Pi/Linux.")
+                if request.device_type == "environment_monitoring":
+                    if not request.network_id:
+                        raise HTTPException(400, "Hãy chọn dự án Monitoring.")
+                    await _network_role(session, request.network_id, user, settings.auth_enabled, "admin")
+                    if request.group_id and (await _group(session, request.group_id)).network_id != request.network_id:
+                        raise HTTPException(400, "group does not belong to network")
+                elif request.network_id or request.group_id:
+                    raise HTTPException(400, "Thiết lập Base GNSS không nhận dự án hoặc cụm.")
+                source_network = await device_network_id(session, device)
+                if source_network and source_network != request.network_id:
+                    raise HTTPException(409, "Hãy chuyển thiết bị vào đúng dự án trước khi thiết lập.")
+                placement = {"device_type": request.device_type, "network_id": request.network_id,
+                             "group_id": request.group_id}
+            elif request.network_id or request.group_id:
+                raise HTTPException(400, "Hãy chọn chức năng trước khi gán dự án.")
             now = utc_now()
             command = None
             base_query = select(Command).where(Command.device_id == device_id, Command.command_type == COMMAND_PROVISION)
@@ -143,6 +162,8 @@ def _register_device_activation_routes(app, database, settings, current_user, ad
                 )
             if command is not None:
                 _validate_activation_request(command, device, name, websocket_base_url)
+                if command.payload.get("placement") != placement:
+                    raise HTTPException(409, "another activation is already in progress")
             else:
                 if not device.mqtt_connected and not device.websocket_connected:
                     raise HTTPException(status_code=503, detail="agent is not connected")
@@ -153,6 +174,11 @@ def _register_device_activation_routes(app, database, settings, current_user, ad
                     "command_signing_key": derive_device_command_key(settings, device_id),
                     "request_id": request.request_id,
                 }
+                if placement:
+                    payload["placement"] = placement
+                    device.tags = {**(device.tags or {}), "device_type": request.device_type}
+                    device.group_id = request.group_id
+                    device.network_id = None if request.group_id else request.network_id
                 if getattr(device, "device_type", None) == "rover_monitoring":
                     payload["websocket_base_url"] = websocket_base_url
                 command = Command(
