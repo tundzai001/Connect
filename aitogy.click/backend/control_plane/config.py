@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     cors_origins: str = "https://connect.aitogy.com"
     frontend_dir: str = "frontend"
 
-    mqtt_host: str = "aitogy.asia"
+    mqtt_host: str = "45.117.179.125"
     mqtt_port: int = 1883
     mqtt_client_id: str = "aitogy-control-plane"
     mqtt_username: str | None = None
@@ -59,8 +59,8 @@ class Settings(BaseSettings):
         default=300, ge=60, le=86400, validation_alias="ROVER_FIRMWARE_SYNC_INTERVAL_SECONDS"
     )
 
-    stun_urls: str = "stun:aitogy.asia:3478"
-    turn_urls: str = "turn:aitogy.asia:3478?transport=udp,turns:aitogy.asia:5349?transport=tcp"
+    stun_urls: str = "stun:45.117.179.125:3478"
+    turn_urls: str = "turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp"
     turn_username: str = ""
     turn_credential: str = Field(default="", repr=False)
     turn_shared_secret: str = Field(default="", repr=False)

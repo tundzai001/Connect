@@ -231,7 +231,7 @@ function DashboardOverviewPage({hidden = false}) {
         ),
         h('article', {className: 'overview-card', id: 'pendingPiCard', tabIndex: -1},
             h('div', {className: 'card-heading'}, h('h2', null, 'Pi / Linux chưa thiết lập')),
-            h('div', {className: 'monitoring-grid', id: 'pendingPiList'}, h('p', null, 'Đang tải danh sách agent…')),
+            h('div', {className: 'monitoring-grid overview-card-body', id: 'pendingPiList'}, h('p', null, 'Đang tải danh sách agent…')),
         ),
         h('article', {className: 'overview-card recent-devices-card'},
             h('div', {className: 'card-heading'},

@@ -16,5 +16,5 @@ instance/
 agent/dist/
 agent/releases/
 agent/.runtime/
-aitogy.asia/infrastructure/turn/coturn.conf
-aitogy.asia/infrastructure/turn/certs/
+45.117.179.125/infrastructure/turn/coturn.conf
+45.117.179.125/infrastructure/turn/certs/

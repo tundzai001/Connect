@@ -537,6 +537,7 @@ html[data-theme="light"] .table-action:hover {
 .monitoring-heading h2 { margin: 10px 0 4px; }
 .monitoring-heading p, .monitoring-device small { color: var(--dash-muted); }
 .monitoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 14px; margin-block: 16px; }
+.overview-card-body.monitoring-grid { margin-block: 0; }
 .monitoring-project, .monitoring-device { min-width: 0; text-align: left; padding: 18px; border: 1px solid var(--dash-line); border-radius: 14px; color: var(--dash-ink); background: var(--dash-panel, var(--dash-bg)); }
 .monitoring-project { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; cursor: pointer; transition: border-color .16s; }
 .monitoring-project span { grid-column: 2; color: var(--dash-muted); }

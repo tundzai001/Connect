@@ -182,7 +182,7 @@ export function renderOverview() {
                 <i class="bi bi-pc-display" aria-hidden="true"></i><strong>${escapeHtml(device.name || device.id)}</strong>
                 <span>${escapeHtml(device.id)} · ${ready ? 'Chọn chức năng' : 'Chưa kết nối'}</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
             </button>`;
-        }).join('') || '<p>Chưa có Pi / Linux chờ thiết lập. Thiết bị sẽ xuất hiện khi agent kết nối Connect.</p>';
+        }).join('') || '<p>Chưa nhận được tín hiệu từ Pi / Linux mới. Kiểm tra kết nối MQTT của agent rồi làm mới Dashboard.</p>';
     }
     const onlineDevices = state.devices.filter(deviceOnline);
     const onlineCount = onlineDevices.length;

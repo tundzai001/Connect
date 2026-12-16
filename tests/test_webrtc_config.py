@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aitogy.asia"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "45.117.179.125"))
 
 from agent.agent import WebRtcPeerManager
 

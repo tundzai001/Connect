@@ -8,21 +8,21 @@ Hệ thống điều khiển tự triển khai cho thiết bị Linux, theo mô 
 Trình duyệt ── HTTPS / tín hiệu WebSocket ── connect.aitogy.com
                                              │
                                              ├── PostgreSQL: người dùng, thiết bị, lệnh, sự kiện
-                                             ├── MQTT điều khiển/trạng thái chính ── aitogy.asia
-                                             └── STUN kết nối trực tiếp + TURN dự phòng ── aitogy.asia
+                                             ├── MQTT điều khiển/trạng thái chính ── 45.117.179.125
+                                             └── STUN kết nối trực tiếp + TURN dự phòng ── 45.117.179.125
 
 Agent Linux ── heartbeat/lệnh MQTT
             └─ điều khiển WebSocket + điểm kết nối shell WebRTC
 ```
 
-`connect.aitogy.com` phục vụ giao diện và API FastAPI. `aitogy.asia` chứa hạ tầng
+`connect.aitogy.com` phục vụ giao diện và API FastAPI. `45.117.179.125` chứa hạ tầng
 MQTT và TURN. Agent không chạy Flask, máy chủ web cục bộ, zrok, nginx hoặc đường
 hầm công khai.
 
 API production lắng nghe tại `127.0.0.1:8002`; cấu hình máy chủ proxy ngược HTTPS
 hiện có của `connect.aitogy.com` trỏ tới cổng cục bộ này. Production chạy trực tiếp
 bằng `server.py` trên máy chủ. Docker chỉ dùng cho hạ tầng truyền dữ liệu tại
-`aitogy.asia`.
+`45.117.179.125`.
 
 MQTT được chọn theo từng agent, không chỉ theo trạng thái broker: lệnh hoặc gói
 tín hiệu chỉ dùng MQTT khi agent đó còn heartbeat MQTT mới. Nếu không, gói được
@@ -121,22 +121,24 @@ Xem cách lưu BIN theo phiên bản, nhập kho cũ vào DB và khôi phục t�
 và chuyển tiếp cả HTTP lẫn WebSocket tới `127.0.0.1:8002`.
 
 - `aitogy.click`: mở TCP `80`, `443`; chỉ cho `8002` lắng nghe trên loopback.
-- Kết nối đi từ `aitogy.click`: cho phép TCP `1883` tới `aitogy.asia` để dùng MQTT.
-- `aitogy.asia`: mở TCP `1883`, TCP/UDP `3478`, TCP `5349` và dải cổng chuyển tiếp
-  UDP của coturn `49152-65535`.
+- Kết nối đi từ `aitogy.click`: cho phép TCP `1883` tới `45.117.179.125` để dùng MQTT.
+- `45.117.179.125`: mở TCP `1883`, TCP/UDP `3478`, TCP `5349` và dải cổng chuyển tiếp
+  UDP của coturn `49152-65535`. Cổng `5349` chỉ cần khi bật TURN qua TLS.
+  Cấu hình mặc định dùng TURN UDP/TCP qua `3478`. Muốn dùng `turns:` qua địa chỉ IP,
+  chứng chỉ máy chủ phải có địa chỉ IP đó trong Subject Alternative Name.
 
-Agent kết nối tới `aitogy.asia:1883` để dùng MQTT và tới
+Agent kết nối tới `45.117.179.125:1883` để dùng MQTT và tới
 `wss://connect.aitogy.com/ws/agent/...` để dự phòng và trao đổi tín hiệu. Trình duyệt
-và agent thử WebRTC trực tiếp trước, sau đó dùng TURN tại `aitogy.asia`; nếu ICE
+và agent thử WebRTC trực tiếp trước, sau đó dùng TURN tại `45.117.179.125`; nếu ICE
 vẫn thất bại, shell chuyển sang đường hầm WSS đã xác thực trên Connect.
 
-## Khởi chạy hạ tầng truyền dữ liệu trên aitogy.asia
+## Khởi chạy hạ tầng truyền dữ liệu trên 45.117.179.125
 
 Broker MQTT tại cổng `1883` đã được thiết lập và không được tạo thêm ở đây.
 Chỉ khởi chạy coturn từ thư mục hạ tầng:
 
 ```bash
-cd aitogy.asia/infrastructure
+cd 45.117.179.125/infrastructure
 cp turn/coturn.conf.example turn/coturn.conf
 # Đặt bí mật TURN, IP công khai và chứng chỉ TLS trước khi khởi chạy.
 docker compose up -d
@@ -216,7 +218,7 @@ agent/agent.py                            chương trình agent Linux trong mộ
 agent/requirements.txt                    thư viện Python riêng cho agent
 agent/setup-service.sh                    tạo agent_connect.service
 aitogy.click/nginx/                      proxy ngược HTTPS và móc triển khai Certbot
-aitogy.asia/infrastructure/turn/         cấu hình STUN/TURN
-aitogy.asia/infrastructure/docker-compose.yml  môi trường Docker Asia
+45.117.179.125/infrastructure/turn/         cấu hình STUN/TURN
+45.117.179.125/infrastructure/docker-compose.yml  môi trường Docker Asia
 tests/                                    kiểm tra hợp đồng kiến trúc
 ```

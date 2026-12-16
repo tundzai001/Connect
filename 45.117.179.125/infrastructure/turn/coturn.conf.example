@@ -1,8 +1,8 @@
-# Copy to /etc/turnserver.conf on aitogy.asia.
+# Copy to /etc/turnserver.conf on 45.117.179.125.
 listening-port=3478
 tls-listening-port=5349
-realm=aitogy.asia
-server-name=aitogy.asia
+realm=45.117.179.125
+server-name=45.117.179.125
 fingerprint
 
 # Must match TURN_SHARED_SECRET and AITOGY_TURN_SHARED_SECRET.

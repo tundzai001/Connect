@@ -20,5 +20,5 @@ Luồng kết nối production:
 
 ```text
 trình duyệt / agent → HTTPS connect.aitogy.com → Nginx → 127.0.0.1:8002 → FastAPI
-agent → MQTT aitogy.asia:1883
+agent → MQTT 45.117.179.125:1883
 ```
