@@ -62,6 +62,11 @@ export async function openManageDevice(deviceId) {
             $('#roverNtripDataState').textContent = config.data_password_configured ? 'Đã lưu mật khẩu MQTT.' : '';
             const control = item.inventory?.transport_status?.mqtt_broker;
             $('#roverNtripControl').textContent = control || 'Theo cấu hình thiết bị';
+            const canManage = ['owner', 'admin'].includes(state.user?.role)
+                || ['owner', 'admin'].includes(state.networks.find((network) => network.id === item.group?.network_id)?.role);
+            $('#manageRoverSection').querySelectorAll('input, select').forEach((control) => { control.disabled = !canManage; });
+            $('#manageDeviceForm').querySelector('[type="submit"]').disabled = !canManage;
+            $('#roverNtripPermission').hidden = canManage;
         }
         $('#roverNtripPasswordState').textContent = config.password_configured ? 'Mật khẩu đã được lưu.' : 'Chưa có mật khẩu được lưu.';
     }

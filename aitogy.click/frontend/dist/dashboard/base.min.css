@@ -530,6 +530,7 @@ html[data-theme="light"] .badge-pill {
 
 .rover-control-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border-radius: 9px; background: var(--dash-bg); color: var(--dash-muted); font-size: 13px; }
 .rover-control-info strong { margin-left: auto; color: var(--dash-ink); overflow-wrap: anywhere; }
+.rover-manage-card input:disabled, .rover-manage-card select:disabled { cursor: not-allowed; opacity: .58; }
 
 /* Replay when a route or tab becomes visible, without replaying on data refresh. */
 @media (prefers-reduced-motion: no-preference) {
