@@ -89,11 +89,12 @@ class WorkspaceRouteTests(unittest.IsolatedAsyncioTestCase):
         return {route.name: route.endpoint for route in router.routes if hasattr(route, "endpoint")}
 
     async def test_network_group_listing_and_device_placement(self):
-        self.session.add_all.reset_mock()
         created = await self.endpoints["create_network"](NetworkRequest(name="  Survey  "), self.owner)
         self.assertEqual(created["network"]["name"], "Survey")
-        added_network, added_group = self.session.add_all.call_args.args[0]
+        added_network, added_group = (entry.args[0] for entry in self.session.add.call_args_list)
         self.assertEqual((added_network.name, added_group.name), ("Survey", "Default"))
+        self.assertEqual(added_group.network_id, added_network.id)
+        self.assertEqual([entry[0] for entry in self.session.mock_calls], ["add", "flush", "add", "commit"])
 
         self.session.scalars.side_effect = [rows([self.network]), rows([self.group]), rows([self.device])]
         self.session.scalar.side_effect = [2, 1]

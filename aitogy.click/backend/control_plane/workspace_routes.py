@@ -209,8 +209,9 @@ def _register_network_management_routes(router, database, current_user, add_audi
         name = _name(request.name, 160)
         async with database.sessions() as session:
             network = Network(id=f"net_{secrets.token_urlsafe(12)}", name=name, owner_id=getattr(user, "id", None))
-            group = DeviceGroup(id=f"grp_{secrets.token_urlsafe(12)}", network_id=network.id, name="Default")
-            session.add_all([network, group])
+            session.add(network)
+            await session.flush()
+            session.add(DeviceGroup(id=f"grp_{secrets.token_urlsafe(12)}", network_id=network.id, name="Default"))
             if auth_enabled and user is not None:
                 session.add(NetworkMember(network_id=network.id, user_id=user.id, role="admin"))
             add_audit(session, "network.created", user, details={"network_id": network.id, "name": name})
