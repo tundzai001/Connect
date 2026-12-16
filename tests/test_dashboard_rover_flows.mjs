@@ -25,7 +25,7 @@ async function load({devices = [], backend = {}, waitForCommand = async () => {}
         '#roverCreatePort', '#roverCreateUsername', '#roverCreatePassword', '#roverCreateMountpoint', '#submitRoverCreate'];
     const form = $('#roverCreateForm');
     form.querySelectorAll = () => controls.map($);
-    const harness = {state: {devices}, backend, $, waitForCommand, refresh, crypto: {randomUUID: () => 'request-id'}};
+    const harness = {state: {devices, user: {role: 'admin'}, monitorProject: 'project-1', networks: [{id: 'project-1', name: 'Mông Dương'}]}, backend, $, waitForCommand, refresh, crypto: {randomUUID: () => 'request-id'}};
     globalThis.roverFlowHarness = harness;
     globalThis.Option = class Option { constructor(text, value) { this.text = text; this.value = value; } };
     globalThis.window = {setTimeout: callback => { queueMicrotask(callback); }};
@@ -40,12 +40,14 @@ test('Rover creation offers only connected unprovisioned Rover devices and saves
     const ui = await load({
         devices: [
             {id: 'rover-mqtt', name: 'Rover MQTT', device_type: 'rover_monitoring', provisioned: false, mqtt_connected: true},
-            {id: 'rover-ws', name: 'Rover WS', device_type: 'rover_monitoring', provisioned: false, websocket_connected: true},
+            {id: 'rover-ws', name: 'Rover WS', network_id: 'project-1', device_type: 'rover_monitoring', provisioned: false, websocket_connected: true},
+            {id: 'other-project', device_type: 'rover_monitoring', network_id: 'project-2', mqtt_connected: true},
             {id: 'offline', device_type: 'rover_monitoring', provisioned: false},
             {id: 'base', device_type: 'fixed_base', provisioned: false, mqtt_connected: true},
             {id: 'done', device_type: 'rover_monitoring', provisioned: true, mqtt_connected: true},
         ],
         backend: {
+            placeDevice: async (...args) => calls.push(['placement', ...args]),
             provisionDevice: async (...args) => { calls.push(['provision', ...args]); return {command_id: 'provision-1'}; },
             saveRoverNtrip: async (...args) => { calls.push(['config', ...args]); return {command_id: 'config-1'}; },
         },
@@ -70,10 +72,11 @@ test('Rover creation offers only connected unprovisioned Rover devices and saves
     ui.$('#roverCreateDataTls').value = 'tls';
     await ui.submitRoverCreate({preventDefault() {}, currentTarget: ui.form});
 
-    assert.deepEqual(calls[0], ['provision', 'rover-mqtt', {
+    assert.deepEqual(calls[0], ['placement', 'rover-mqtt', null, 'project-1']);
+    assert.deepEqual(calls[1], ['provision', 'rover-mqtt', {
         name: 'Rover A', request_id: 'request-id', websocket_base_url: 'wss://connect.aitogy.com:443',
     }]);
-    assert.deepEqual(calls[2], ['config', 'rover-mqtt', {
+    assert.deepEqual(calls[3], ['config', 'rover-mqtt', {
         name: 'Rover A', websocket_base_url: 'wss://connect.aitogy.com:443', host: 'caster.example.com',
         port: 2101, username: 'field-user', password: 'secret', mountpoint: 'RTCM32',
         ntrip_version: '2.0', data_host: 'data.example.org', data_port: 1883,
@@ -87,8 +90,10 @@ test('Rover creation offers only connected unprovisioned Rover devices and saves
 
 test('Rover creation reports provisioning failure and restores the form', async () => {
     const ui = await load({
+        devices: [{id: 'rover-1', device_type: 'rover_monitoring', mqtt_connected: true, network_id: 'project-1'}],
         backend: {provisionDevice: async () => { throw new Error('Rover offline'); }},
     });
+    ui.openRoverCreate();
     ui.$('#roverCreateDevice').value = 'rover-1';
     ui.$('#roverCreateName').value = 'Rover';
     const controls = ui.form.querySelectorAll();

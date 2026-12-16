@@ -26,7 +26,7 @@ test('Rover create and reset flows run through the mounted dashboard handlers', 
     const globalKeys = ['location', 'history', 'document', 'localStorage', 'window', 'React', 'CustomEvent', 'Event', 'Option', 'crypto', 'fetch'];
     const previousGlobals = new Map(globalKeys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
     const nodeIds = [
-        'app-root', 'auth-loading', 'accountEmail', 'avatarInitial', 'openRoverCreate', 'roverCreateDevice',
+        'app-root', 'auth-loading', 'accountEmail', 'avatarInitial', 'roverCreateProject', 'roverCreateDevice',
         'roverCreateName', 'roverCreateWebsocket', 'roverCreateHost', 'roverCreatePort', 'roverCreateUsername',
         'roverCreatePassword', 'roverCreateMountpoint', 'roverCreateError', 'roverCreateStatus', 'submitRoverCreate',
         'roverCreateForm', 'roverCreateDialog', 'roverResetId', 'roverResetConfirm', 'roverResetStatus',
@@ -78,10 +78,11 @@ test('Rover create and reset flows run through the mounted dashboard handlers', 
     globalThis.fetch = async (path, options = {}) => {
         requests.push([path, options]);
         let body = {};
-        if (path === '/api/auth/me') body = {user: {username: 'Rover operator'}};
-        else if (path === '/api/networks') body = {networks: []};
+        if (path === '/api/auth/me') body = {user: {username: 'Rover operator', role: 'admin'}};
+        else if (path === '/api/networks') body = {networks: [{id: 'project-1', name: 'Mông Dương'}]};
         else if (path === '/health/ready') body = {mqtt: true};
         else if (path.startsWith('/api/devices?')) body = {devices};
+        else if (path === '/api/devices/rover-1/placement' && options.method === 'PUT') body = {ok: true};
         else if (path === '/api/devices/rover-1/provision' && options.method === 'POST') body = {command_id: 'provision-1'};
         else if (path === '/api/devices/rover-1/rover/ntrip' && options.method === 'PUT') body = {command_id: 'config-1'};
         else if (path === '/api/commands/provision-1' || path === '/api/commands/config-1' || path === '/api/commands/reset-1') body = {status: 'completed'};
@@ -93,7 +94,10 @@ test('Rover create and reset flows run through the mounted dashboard handlers', 
 
     try {
         await import('../aitogy.click/frontend/js/dashboard/main.js?rover-boot-flow');
-        await nodes.openRoverCreate.listeners.click();
+        const {state} = await import('../aitogy.click/frontend/js/dashboard/state.js');
+        state.monitorProject = 'project-1';
+        const createClick = {target: {closest: selector => selector === '[data-action="create-rover"]' ? {} : null}};
+        await Promise.all(documentHandlers.click.map(handler => handler(createClick)));
         assert.deepEqual(nodes.roverCreateDevice.options.map(option => option.value), ['', 'rover-1']);
         nodes.roverCreateDevice.value = 'rover-1';
         await nodes.roverCreateForm.listeners.submit({preventDefault() {}, currentTarget: nodes.roverCreateForm});

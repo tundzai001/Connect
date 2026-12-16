@@ -269,6 +269,8 @@ function renderMonitoring(panel) {
         projects.get(id).devices.push(device);
     }
     const active = projects.get(state.monitorProject);
+    const admin = ['admin', 'owner'].includes(state.user?.role) || ['admin', 'owner'].includes(active?.role);
+    const canCreate = active && active.id !== 'unassigned' && admin;
     const focused = document.activeElement;
     if (panel.contains(focused) && focused.matches('button')) {
         const {monitorProject, action, deviceId} = focused.dataset;
@@ -288,12 +290,14 @@ function renderMonitoring(panel) {
         return;
     }
     panel.innerHTML = `<div class="monitoring-heading"><div><button type="button" class="secondary-button" data-monitor-project=""><i class="bi bi-arrow-left" aria-hidden="true"></i> Dự án</button>
-        <h2 id="monitoringHeading" tabindex="-1">${escapeHtml(active.name)}</h2></div><span>${active.devices.length} thiết bị</span></div>
+        <h2 id="monitoringHeading" tabindex="-1">${escapeHtml(active.name)}</h2></div>
+        <div class="monitoring-project-actions"><span>${active.devices.length} thiết bị</span>
+            ${canCreate ? '<button type="button" class="primary-button compact-button" data-action="create-rover"><i class="bi bi-plus" aria-hidden="true"></i> Tạo Rover</button>' : ''}
+        </div></div>
         <div class="monitoring-grid">${active.devices.map(device => {
             const rover = device.device_type === 'rover_monitoring';
             const water = device.device_type === 'water_level';
             const online = device.mqtt_connected || device.websocket_connected;
-            const admin = ['admin', 'owner'].includes(state.user?.role) || ['admin', 'owner'].includes(active.role);
             const esp = isEsp(device);
             const shell = device.provisioned && supportsShell(device);
             const ota = rover ? device.provisioned : water && device.capabilities?.water_ota === true;
@@ -308,8 +312,9 @@ function renderMonitoring(panel) {
                     ${shell ? action('shell', 'Mở SSH', !online) : ''}
                     ${action('inventory', 'Chi tiết')}
                     ${!esp && ['admin', 'owner'].includes(state.user?.role) ? action('tags', 'Nhãn') : ''}
-                    ${admin && rover ? action(device.provisioned ? 'manage' : 'setup-rover', device.provisioned ? 'Cấu hình' : 'Thiết lập') : ''}
-                    ${admin && !rover ? action('manage', 'Phân cụm') : ''}
+                    ${admin && rover && device.provisioned ? action('manage', 'Cấu hình') : ''}
+                    ${canCreate && rover && !device.provisioned ? action('setup-rover', 'Thiết lập', !online) : ''}
+                    ${admin && (!rover || (!canCreate && !device.provisioned)) ? action('manage', 'Phân dự án') : ''}
                     ${admin && ota && device.mqtt_connected ? action('monitor-ota', 'Cập nhật OTA') : ''}
                     ${water && !ota && ['admin', 'owner'].includes(state.user?.role) ? action('water-ota-key', 'Sao chép khóa OTA') : ''}
                 </div>
@@ -321,6 +326,8 @@ function renderMonitoring(panel) {
 export function renderDevices() {
     const monitoring = $('#monitoringContent');
     if (monitoring?.closest('#monitoringPanel')?.hidden === false && location.pathname === '/devices') {
+        const totals = $('#deviceTotals');
+        if (totals) totals.hidden = true;
         renderMonitoring(monitoring);
         return;
     }
@@ -364,6 +371,8 @@ export function renderDevices() {
 export function showDeviceError(error) {
     const monitoring = $('#monitoringContent');
     if (monitoring?.closest('#monitoringPanel')?.hidden === false && location.pathname === '/devices') {
+        const totals = $('#deviceTotals');
+        if (totals) totals.hidden = true;
         monitoring.innerHTML = `<p role="alert">${escapeHtml(error.message)}</p><button class="secondary-button" type="button" data-monitor-retry>Thử lại</button>`;
         return;
     }

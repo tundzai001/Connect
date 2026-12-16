@@ -368,6 +368,7 @@ html[data-theme="light"] .table-action:hover {
 .device-type-tab i { font-size: 15px; }
 .device-type-tab:not(.is-active):hover { background: var(--dash-surface-raised); }
 .device-totals { flex-wrap: wrap; gap: 20px; color: var(--dash-muted); font-size: 13px; }
+.device-totals[hidden] { display: none; }
 .device-totals span { gap: 5px; }
 .device-totals b { color: var(--dash-ink); font-variant-numeric: tabular-nums; }
 .device-totals .status-dot { margin-right: 3px; width: 7px; height: 7px; }
@@ -532,6 +533,7 @@ html[data-theme="light"] .table-action:hover {
 
 .monitoring-panel { margin-block: 16px; }
 .monitoring-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.monitoring-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .monitoring-heading h2 { margin: 10px 0 4px; }
 .monitoring-heading p, .monitoring-device small { color: var(--dash-muted); }
 .monitoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 14px; margin-block: 16px; }

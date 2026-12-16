@@ -51,23 +51,36 @@ async function waitForCommandCompletion(commandId, deviceId) {
 
 function openRoverCreate() {
     const select = $('#roverCreateDevice');
-    if (!select) return;
+    const projectId = state.monitorProject;
+    if (!select || !projectId || projectId === 'unassigned' || !canManageRover({network_id: projectId}) || provisionBusy) return false;
+    state.roverCreateProject = projectId;
+    const projectName = state.networks.find(project => project.id === projectId)?.name
+        || state.devices.find(device => device.network_id === projectId)?.network_name;
+    $('#roverCreateProject').textContent = projectName ? `Dự án · ${projectName}` : '';
     $('#roverCreateForm')?.reset?.();
     select.replaceChildren(new Option('Chọn chip Rover chưa thiết lập', ''));
-    const candidates = state.devices.filter((device) => device.device_type === 'rover_monitoring' && !device.provisioned && (device.mqtt_connected || device.websocket_connected));
+    const candidates = state.devices.filter(device => roverCreateCandidate(device, projectId));
     for (const device of candidates) select.add(new Option(`${device.name || 'Rover'} · ${device.id}`, device.id));
     $('#roverCreateError').hidden = true;
     $('#roverCreateStatus').hidden = candidates.length > 0;
     $('#roverCreateStatus').textContent = candidates.length ? '' : 'Chưa thấy chip Rover mới đang kết nối. Kết nối Rover rồi làm mới danh sách.';
     $('#submitRoverCreate').disabled = candidates.length === 0;
     $('#roverCreateDialog').showModal();
-    if (candidates.length) $('#roverCreateName').focus();
+    if (candidates.length) select.focus();
+    return true;
 }
 
 function canManageRover(device) {
     if (['owner', 'admin'].includes(state.user?.role)) return true;
     const networkId = device?.network_id || device?.group?.network_id;
     return ['owner', 'admin'].includes(state.networks.find((network) => network.id === networkId)?.role);
+}
+
+function roverCreateCandidate(device, projectId) {
+    if (device?.device_type !== 'rover_monitoring' || device.provisioned ||
+        !(device.mqtt_connected || device.websocket_connected)) return false;
+    const networkId = device.network_id || device.group?.network_id;
+    return networkId === projectId || (!networkId && canManageRover(device));
 }
 
 async function syncRoverCreateFields() {
@@ -96,7 +109,10 @@ async function submitRoverCreate(event) {
     const status = $('#roverCreateStatus');
     const deviceId = $('#roverCreateDevice').value;
     const name = $('#roverCreateName').value.trim();
-    if (!deviceId || !name || provisionBusy) return;
+    const projectId = state.roverCreateProject;
+    const device = state.devices.find(item => item.id === deviceId);
+    if (!deviceId || !name || provisionBusy || !projectId || !canManageRover({network_id: projectId}) ||
+        !roverCreateCandidate(device, projectId)) return;
     const controls = [...form.querySelectorAll('input, select, button')];
     const previousDisabled = controls.map((control) => control.disabled);
     provisionBusy = true;
@@ -105,6 +121,11 @@ async function submitRoverCreate(event) {
     error.hidden = true;
     status.hidden = false;
     try {
+        if (!device.network_id && !device.group?.network_id) {
+            status.textContent = 'Đang gán Rover vào dự án…';
+            await backend.placeDevice(deviceId, null, projectId);
+            device.network_id = projectId;
+        }
         status.textContent = 'Đang thiết lập danh tính và tên Rover…';
         const requestId = crypto.randomUUID();
         const provision = await backend.provisionDevice(deviceId, {
@@ -464,16 +485,15 @@ async function bootDashboard() {
     bindDeviceActions((deviceId) => openShellWindow(deviceId, state.devices), openProvision, openInventory, openHealth, openTags, (deviceId) => openManageDevice(deviceId).catch((error) => window.alert(error.message)));
     bindManagement(refresh);
     $('#refreshButton')?.addEventListener('click', refresh);
-    $('#openRoverCreate')?.addEventListener('click', openRoverCreate);
     $('#roverCreateDevice')?.addEventListener('change', syncRoverCreateFields);
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
     document.addEventListener('click', (event) => {
         const setupPi = event.target.closest('[data-action="pair-pi"]');
         if (setupPi) openPairing(setupPi.dataset.deviceId);
+        if (event.target.closest('[data-action="create-rover"]')) openRoverCreate();
         const setupButton = event.target.closest('[data-action="setup-rover"]');
-        if (setupButton) {
-            openRoverCreate();
+        if (setupButton && !setupButton.disabled && openRoverCreate()) {
             $('#roverCreateDevice').value = setupButton.dataset.deviceId;
             syncRoverCreateFields();
         }
