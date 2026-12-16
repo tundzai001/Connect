@@ -10,8 +10,8 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("pairing_tokens", sa.Column("device_type", sa.String(32), nullable=True))
-    op.add_column("pairing_tokens", sa.Column("target_device_id", sa.String(128), nullable=True))
+    op.execute("ALTER TABLE pairing_tokens ADD COLUMN IF NOT EXISTS device_type VARCHAR(32)")
+    op.execute("ALTER TABLE pairing_tokens ADD COLUMN IF NOT EXISTS target_device_id VARCHAR(128)")
     for column in ("network_id", "group_id"):
         op.alter_column("pairing_tokens", column, existing_type=sa.String(128), nullable=True)
 

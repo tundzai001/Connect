@@ -38,7 +38,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
 
     def device(self, **changes):
         values = dict(id='pi', name='Office', status='online', platform='linux', agent_version='V2.4.2',
-                      device_type='fixed_base',
+                      device_type='fixed_base', network_id=None,
                       tags={'room': 'office'}, inventory={'system_info': {'cpu': 'x'}}, group_id=None,
                       inventory_updated_at=None, last_seen_at=None, provisioned=True, mqtt_connected=False)
         values.update(changes)
@@ -266,12 +266,13 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
                          ('Renamed', 'offline', 'none', False))
         self.assertEqual(self.session.commit.await_count, 3)
 
-    async def test_network_device_ids_skip_empty_groups_and_return_devices(self):
+    async def test_network_device_ids_include_direct_project_devices(self):
         from backend.control_plane.workspace_routes import _network_device_ids
 
-        self.session.scalars.return_value = SimpleNamespace(all=lambda: [])
-        self.assertEqual(await _network_device_ids(self.session, 'network'), [])
-        self.session.scalars.assert_awaited_once()
+        self.session.scalars.side_effect = [SimpleNamespace(all=lambda: []),
+                                            SimpleNamespace(all=lambda: [self.device(network_id='network')])]
+        self.assertEqual(await _network_device_ids(self.session, 'network'), ['pi'])
+        self.assertEqual(self.session.scalars.await_count, 2)
         self.session.scalars.reset_mock()
         self.session.scalars.side_effect = [SimpleNamespace(all=lambda: ['g1']),
                                             SimpleNamespace(all=lambda: [self.device(), self.device(id='pi-2')])]
@@ -382,7 +383,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.session.get.return_value = item
         with patch('backend.control_plane.main._device_payload', side_effect=lambda device, version: {'id': device.id}):
             details = await self.routes['get_device']('pi', None)
-            self.assertEqual(details['device'], {'id': 'pi', 'group': None})
+            self.assertEqual(details['device'], {'id': 'pi', 'group': None, 'network_id': None})
             group = SimpleNamespace(id='group', name='Lab', network_id='network')
             item.group_id = group.id
             self.session.get.side_effect = [item, group]

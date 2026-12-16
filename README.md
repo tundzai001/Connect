@@ -52,7 +52,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 cp .env.example .env
-alembic -c backend/alembic.ini upgrade head
+python -m alembic -c backend/alembic.ini upgrade head
 python server.py
 ```
 
@@ -63,7 +63,7 @@ Set-Location aitogy.click
 .venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt
 Copy-Item .env.example .env
-alembic -c backend\alembic.ini upgrade head
+python -m alembic -c backend/alembic.ini upgrade head
 python server.py
 ```
 
@@ -82,15 +82,18 @@ DB `aitogy` và chạy [`aitogy.click/backend/sql/002_schema.sql`](aitogy.click/
 Thay mọi mật khẩu mẫu trước khi thực thi. Đưa chuỗi kết nối nhận được vào `.env`
 với tên `DATABASE_URL`.
 
-Ở production, đặt `ENVIRONMENT=production`, `AUTO_CREATE_SCHEMA=false` và chạy lệnh
-Alembic một lần trước `python server.py`. Nếu khởi tạo qua pgAdmin, tệp SQL ghi
+Ở production, đặt `ENVIRONMENT=production`. Chạy Alembic trước khi khởi động server.
+Server kiểm tra revision khi khởi động và báo lỗi nếu DB chưa cập nhật.
+Nếu khởi tạo qua pgAdmin, tệp SQL ghi
 revision `0006_base_permissions` cho DB mới và các revision cũ đã nhận diện; không
 thay đổi revision chưa biết.
 
 Sau khi cập nhật backend, chạy `python -m alembic -c backend/alembic.ini upgrade head`
 từ thư mục `aitogy.click` với cùng `DATABASE_URL` của dịch vụ. Các revision
 `0008_base_firmware_releases` và `0009_rover_firmware_releases` tạo kho firmware
-cho Base và Rover. Có thể kiểm tra revision bằng
+cho Base và Rover. Revision `0010_pairing_device_type` lưu vai trò Pi trong token.
+Revision `0011_direct_device_project` hỗ trợ thiết bị thuộc dự án không có cụm.
+Có thể kiểm tra revision bằng
 `python -m alembic -c backend/alembic.ini current`.
 
 Backend tắt chế độ Quick Edit của bảng điều khiển Windows khi khởi động để việc

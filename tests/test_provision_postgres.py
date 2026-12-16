@@ -4,6 +4,7 @@ from datetime import timedelta
 import os
 from pathlib import Path
 import sys
+import subprocess
 import unittest
 import uuid
 from unittest.mock import AsyncMock, patch
@@ -21,12 +22,21 @@ TEST_URL = os.getenv('CONNECT_TEST_DATABASE_URL')
 
 @unittest.skipUnless(TEST_URL, 'CONNECT_TEST_DATABASE_URL is not configured')
 class ProvisionPostgresTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
+    @classmethod
+    def setUpClass(cls):
         if not urlsplit(TEST_URL).path.endswith('_connect_test'):
             raise RuntimeError('Refusing to run against a database without _connect_test suffix')
+        subprocess.run(
+            [sys.executable, '-m', 'alembic', '-c', 'backend/alembic.ini', 'upgrade', 'head'],
+            cwd=Path(__file__).resolve().parents[1] / 'aitogy.click',
+            env={**os.environ, 'DATABASE_URL': TEST_URL},
+            check=True,
+        )
+
+    async def asyncSetUp(self):
         from backend.control_plane.main import create_app
         self.settings = Settings(_env_file=None, database_url=TEST_URL, auth_enabled=False,
-                                 auto_create_schema=True, db_pool_size=5, db_max_overflow=25)
+                                 db_pool_size=5, db_max_overflow=25)
         self.transports = []
 
         def transport(settings, on_event, on_state):

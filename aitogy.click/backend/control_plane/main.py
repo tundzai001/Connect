@@ -478,8 +478,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.registry = registry
         app.state.mqtt = mqtt_control
         _validate_production_settings(settings)
-        if settings.auto_create_schema:
-            await database.create_schema()
+        try:
+            await database.require_current_schema()
+        except Exception:
+            await database.close()
+            raise
         await reset_runtime_presence()
         async with database.sessions() as session:
             await ensure_bootstrap_user(session, settings)

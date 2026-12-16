@@ -21,7 +21,6 @@ class Settings(BaseSettings):
     db_pool_size: int = Field(default=2, ge=1, le=50)
     db_max_overflow: int = Field(default=13, ge=0, le=100)
     db_pool_timeout_seconds: int = Field(default=30, ge=1, le=120)
-    auto_create_schema: bool = True
 
     auth_enabled: bool = True
     jwt_secret: str = Field(default="dev-only-change-me", repr=False)

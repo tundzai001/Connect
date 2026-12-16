@@ -10,7 +10,7 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("devices", sa.Column("network_id", sa.String(128), nullable=True))
+    op.execute("ALTER TABLE devices ADD COLUMN IF NOT EXISTS network_id VARCHAR(128)")
     op.create_foreign_key("fk_devices_network_id", "devices", "networks",
                           ["network_id"], ["id"], ondelete="SET NULL")
     op.create_index("ix_devices_network_id", "devices", ["network_id"])

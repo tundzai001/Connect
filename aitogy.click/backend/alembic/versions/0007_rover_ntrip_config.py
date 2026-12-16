@@ -1,7 +1,6 @@
 """Store Rover NTRIP settings encrypted at rest."""
 
 from alembic import op
-import sqlalchemy as sa
 
 
 revision = "0007_rover_ntrip_config"
@@ -11,7 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("devices", sa.Column("rover_ntrip_config", sa.Text(), nullable=True))
+    op.execute("ALTER TABLE devices ADD COLUMN IF NOT EXISTS rover_ntrip_config TEXT")
 
 
 def downgrade() -> None:
