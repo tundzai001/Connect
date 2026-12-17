@@ -24,7 +24,7 @@ class FirmwareRoutesTests(unittest.IsolatedAsyncioTestCase):
             _env_file=None,
             auth_enabled=True,
             firmware_dir=str(self.firmware_dir),
-            expected_agent_version="V2.4.2",
+            expected_agent_version="V3.0.2",
         )
         self.current_user_mock = SimpleNamespace(
             id="admin_1", username="admin", role="admin"
@@ -46,7 +46,7 @@ class FirmwareRoutesTests(unittest.IsolatedAsyncioTestCase):
     async def test_get_latest_firmware_returns_default(self):
         get_latest = self.endpoints["get_latest_firmware"]
         data = await get_latest()
-        self.assertEqual(data["version"], "V2.4.2")
+        self.assertEqual(data["version"], "V3.0.2")
         self.assertEqual(data["target"], "ESP32")
         self.assertTrue(data.get("is_default", False))
 
@@ -64,7 +64,7 @@ class FirmwareRoutesTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(HTTPException) as ctx:
             await upload_endpoint(
-                version="V2.4.2",
+                version="V3.0.2",
                 files=[file_obj],
                 user=SimpleNamespace(id="mem_1", username="mem", role="member"),
             )
@@ -84,15 +84,15 @@ class FirmwareRoutesTests(unittest.IsolatedAsyncioTestCase):
         ]
 
         upload_endpoint = self.endpoints["upload_firmware"]
-        body = await upload_endpoint(version="V2.4.2", files=files, user=self.current_user_mock)
+        body = await upload_endpoint(version="V3.0.2", files=files, user=self.current_user_mock)
 
         self.assertTrue(body["ok"])
-        self.assertEqual(body["firmware"]["version"], "V2.4.2")
+        self.assertEqual(body["firmware"]["version"], "V3.0.2")
         self.assertIn("bootloader.bin", body["firmware"]["files"])
 
         get_latest = self.endpoints["get_latest_firmware"]
         latest_data = await get_latest()
-        self.assertEqual(latest_data["version"], "V2.4.2")
+        self.assertEqual(latest_data["version"], "V3.0.2")
         self.assertIn("/api/firmware/download/bootloader.bin", latest_data["download_urls"]["bootloader.bin"])
 
         download_endpoint = self.endpoints["download_firmware_file"]

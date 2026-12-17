@@ -41,19 +41,19 @@ class AgentVersionTests(unittest.TestCase):
             Path(directory, ".env").write_text("AGENT_VERSION=9.9.9\n")
             result = self.probe(directory)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"version": "V2.4.2", "reported": "V2.4.2"})
+        self.assertEqual(json.loads(result.stdout), {"version": "V3.0.2", "reported": "V3.0.2"})
 
     def test_exported_version_cannot_override_release_version(self):
         with tempfile.TemporaryDirectory() as directory:
             result = self.probe(directory, version=" 1.2.3 ")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"version": "V2.4.2", "reported": "V2.4.2"})
+        self.assertEqual(json.loads(result.stdout), {"version": "V3.0.2", "reported": "V3.0.2"})
 
     def test_blank_environment_version_does_not_break_agent_startup(self):
         with tempfile.TemporaryDirectory() as directory:
             result = self.probe(directory, version="   ")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"version": "V2.4.2", "reported": "V2.4.2"})
+        self.assertEqual(json.loads(result.stdout), {"version": "V3.0.2", "reported": "V3.0.2"})
 
     def test_single_file_install_reports_source_release(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -61,7 +61,7 @@ class AgentVersionTests(unittest.TestCase):
             shutil.copy2(AGENT, script)
             result = self.probe(directory, script=script)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"version": "V2.4.2", "reported": "V2.4.2"})
+        self.assertEqual(json.loads(result.stdout), {"version": "V3.0.2", "reported": "V3.0.2"})
 
 
 if __name__ == "__main__":

@@ -119,8 +119,8 @@ class AgentTelemetryTests(unittest.TestCase):
             "AgentEvent": Mock(), "Command": Command, "select": select, "_strip_nul": self.strip,
             "utc_now": lambda: datetime.now(timezone.utc),
             "_apply_agent_presence": _apply_agent_presence, "_apply_agent_command_result": _apply_agent_command_result,
-            "settings": SimpleNamespace(expected_agent_version="V2.4.2"),
-        }), self.database, SimpleNamespace(expected_agent_version="V2.4.2"), Mock())
+            "settings": SimpleNamespace(expected_agent_version="V3.0.2"),
+        }), self.database, SimpleNamespace(expected_agent_version="V3.0.2"), Mock())
 
     def test_shell_stream_never_opens_a_database_session(self):
         async def scenario():

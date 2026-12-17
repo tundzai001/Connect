@@ -175,7 +175,7 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
     globalThis.location = {href: 'https://connect.example/management?firmware_target=base4g'};
     globalThis.history = {state: {}, replaceState(state, _title, url) { this.state = state; this.url = url; }};
     const restoreDocument = installDocument(nodes, selector => selector === '[data-firmware-tab]' ? [tab, roverTab] : [panel, roverPanel]);
-    const release = {version: 'v2.4.2', size: 2048, is_latest: true, download_url: '/api/download/firmware.bin'};
+    const release = {version: 'v3.0.2', size: 2048, is_latest: true, download_url: '/api/download/firmware.bin'};
     const restoreBackend = overrideBackend({
         baseFirmwareReleases: async () => ({releases: [release]}),
         firmwareDownloadUrl: name => `/api/download/${name}`,
@@ -191,7 +191,7 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
         assert.doesNotMatch(nodes['#baseFirmwareReleaseList'].innerHTML, /bootloader\.bin/);
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/download\/firmware\.bin/);
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /Tải firmware\.bin/);
-        release.usb_bundle_url = '/api/firmware/releases/v2.4.2/usb.zip';
+        release.usb_bundle_url = '/api/firmware/releases/v3.0.2/usb.zip';
         await loadFirmwarePage();
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /Tải bộ nạp USB \(\.zip\)/);
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/firmware\/releases\/v2\.4\.2\/usb\.zip/);
@@ -231,7 +231,7 @@ test('real firmware upload bindings handle Rover and Base 4G releases', async ()
         '#roverFirmwareFile': element({files: [{name: 'rover.bin'}]}), '#roverFirmwareVersion': element({value: 'v1.2.3'}),
         '#roverFirmwareReleaseList': element(), '#roverFirmwareReleaseCount': element(),
         '#baseFirmwareForm': makeForm('base'), '#uploadBaseFirmware': element(), '#baseFirmwareUploadStatus': element(),
-        '#baseFirmwareFiles': element({files: [{name: 'custom-base.bin'}]}), '#baseFirmwareVersion': element({value: 'v2.4.2'}),
+        '#baseFirmwareFiles': element({files: [{name: 'custom-base.bin'}]}), '#baseFirmwareVersion': element({value: 'v3.0.2'}),
         '#baseFirmwareReleaseList': element(), '#baseFirmwareReleaseCount': element(),
     };
     class FormDataFake {

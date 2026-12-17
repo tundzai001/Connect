@@ -69,7 +69,7 @@ for _name, _value in {
 logging.basicConfig(level=os.getenv("AITOGY_LOG_LEVEL", "INFO"))
 logger = logging.getLogger("agent")
 
-AGENT_VERSION = "V2.4.2"
+AGENT_VERSION = "V3.0.2"
 _CPUINFO_PATH = "/proc/cpuinfo"
 _DEVICE_ID_FILENAME = "device_id.txt"
 IS_WINDOWS = platform.system() == "Windows"
@@ -163,7 +163,7 @@ def _save_serial(target_dir: Path, serial: str) -> None:
 
 
 def get_machine_serial(base_dir: Path | str | None = None) -> str:
-    """Resolve device serial identically to cors/geodetic/agent_universal.py V2.4.2."""
+    """Resolve device serial identically to cors/geodetic/agent_universal.py V3.0.2."""
     search_dirs: list[Path] = []
     if base_dir:
         search_dirs.append(Path(base_dir))

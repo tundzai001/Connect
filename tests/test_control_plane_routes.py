@@ -37,7 +37,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.routes = {route.name: route.endpoint for route in self.app.routes if hasattr(route, 'endpoint')}
 
     def device(self, **changes):
-        values = dict(id='pi', name='Office', status='online', platform='linux', agent_version='V2.4.2',
+        values = dict(id='pi', name='Office', status='online', platform='linux', agent_version='V3.0.2',
                       device_type='fixed_base', network_id=None,
                       tags={'room': 'office'}, inventory={'system_info': {'cpu': 'x'}}, group_id=None,
                       inventory_updated_at=None, last_seen_at=None, provisioned=True, mqtt_connected=False)

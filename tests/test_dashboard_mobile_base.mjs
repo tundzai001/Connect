@@ -209,9 +209,9 @@ test('unplugging the active USB port disables serial commands', async () => {
 });
 
 test('cleanVersion trims and normalizes version prefixes', () => {
-    assert.equal(cleanVersion('V2.4.2'), '2.4.2');
+    assert.equal(cleanVersion('V3.0.2'), '3.0.2');
     assert.equal(cleanVersion('v1.0.0'), '1.0.0');
-    assert.equal(cleanVersion('  2.4.2-beta  '), '2.4.2-BETA');
+    assert.equal(cleanVersion('  3.0.2-beta  '), '3.0.2-BETA');
     assert.equal(cleanVersion(''), '');
     assert.equal(cleanVersion(null), '');
 });

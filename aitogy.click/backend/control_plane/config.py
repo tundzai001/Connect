@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     mqtt_topic_prefix: str = "aitogy/devices"
 
     presence_timeout_seconds: int = 90
-    expected_agent_version: str = Field(default="V2.4.2", validation_alias="AGENT_VERSION")
+    expected_agent_version: str = Field(default="V3.0.2", validation_alias="AGENT_VERSION")
     firmware_dir: str = Field(default="aitogy.click/data/firmware", validation_alias="AITOGY_FIRMWARE_DIR")
     base_firmware_releases_url: str = Field(default="", validation_alias="BASE_FIRMWARE_RELEASES_URL")
     base_firmware_sync_interval_seconds: int = Field(

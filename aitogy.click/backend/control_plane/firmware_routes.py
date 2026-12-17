@@ -226,7 +226,7 @@ def build_firmware_router(
         return build_base_firmware_db_router(settings, database, current_user, require_admin, add_audit)
     router = APIRouter(tags=["firmware"])
     firmware_dir = Path(settings.firmware_dir)
-    default_version = settings.expected_agent_version or "V2.4.2"
+    default_version = settings.expected_agent_version or "V3.0.2"
 
     _register_firmware_download_routes(router, firmware_dir, default_version)
     _register_firmware_upload_routes(

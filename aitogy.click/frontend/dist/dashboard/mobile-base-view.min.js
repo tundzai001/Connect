@@ -90,7 +90,7 @@ export function UploadFirmwareDialog() {
             h('div', {className: 'user-modal-body'},
                 h('label', {className: 'form-field'},
                     h('span', null, 'Phiên bản firmware'),
-                    h('input', {id: 'uploadFwVersion', type: 'text', placeholder: 'Ví dụ: v2.4.2', required: true, maxLength: 32}),
+                    h('input', {id: 'uploadFwVersion', type: 'text', placeholder: 'Ví dụ: v3.0.2', required: true, maxLength: 32}),
                 ),
                 h('label', {className: 'form-field'},
                     h('span', null, 'Chọn tệp firmware (.bin)'),
