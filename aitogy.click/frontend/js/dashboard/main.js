@@ -564,6 +564,13 @@ async function bootDashboard() {
         }
     });
     let sensorConfigDeviceId = null;
+    $('#sensorAltTls')?.addEventListener('change', (event) => {
+        const portInput = $('#sensorAltPort');
+        if (!portInput) return;
+        const val = portInput.value.trim();
+        if (event.target.checked && (!val || val === '1883')) portInput.value = '8883';
+        else if (!event.target.checked && (!val || val === '8883')) portInput.value = '1883';
+    });
     $('#sensorConfigForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!sensorConfigDeviceId) return;
