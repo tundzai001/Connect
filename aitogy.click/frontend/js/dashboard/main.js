@@ -567,9 +567,10 @@ async function bootDashboard() {
     $('#sensorAltTls')?.addEventListener('change', (event) => {
         const portInput = $('#sensorAltPort');
         if (!portInput) return;
+        const tls = event.target.value === '1';
         const val = portInput.value.trim();
-        if (event.target.checked && (!val || val === '1883')) portInput.value = '8883';
-        else if (!event.target.checked && (!val || val === '8883')) portInput.value = '1883';
+        if (tls && (!val || val === '1883')) portInput.value = '8883';
+        else if (!tls && (!val || val === '8883')) portInput.value = '1883';
     });
     $('#sensorConfigForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -582,7 +583,7 @@ async function bootDashboard() {
             const payload = {
                 mqtt_host_alt: $('#sensorAltHost').value.trim(),
                 mqtt_port_alt: $('#sensorAltPort').value.trim(),
-                mqtt_tls_alt: $('#sensorAltTls').checked,
+                mqtt_tls_alt: $('#sensorAltTls').value === '1',
                 mqtt_user_alt: $('#sensorAltUser').value.trim(),
                 mqtt_pass_alt: $('#sensorAltPass').value,
                 mqtt_interval: $('#sensorIntervalInput').value.trim(),
@@ -608,7 +609,7 @@ async function bootDashboard() {
             $('#sensorConfigTitle').textContent = `Cấu hình · ${device.name || device.id}`;
             $('#sensorAltHost').value = cfg.mqtt_host_alt ?? 'aitogy.click';
             $('#sensorAltPort').value = cfg.mqtt_port_alt ?? '1883';
-            $('#sensorAltTls').checked = Boolean(cfg.mqtt_tls_alt);
+            $('#sensorAltTls').value = cfg.mqtt_tls_alt ? '1' : '0';
             $('#sensorAltUser').value = cfg.mqtt_user_alt ?? '';
             $('#sensorAltPass').value = '';
             $('#sensorIntervalInput').value = cfg.mqtt_interval ?? '';
