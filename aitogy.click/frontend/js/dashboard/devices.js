@@ -45,7 +45,12 @@ function miniHealthMetric(label, value, unit, warning, danger) {
 function healthMarkup(device) {
     const info = device.inventory?.system_info || {};
     const sensors = sensorFacts(info);
-    if (isEsp(device) || sensors.length) {
+    const cpu = finiteNumber(info.cpu?.usage_percent);
+    const memory = finiteNumber(info.memory?.percent);
+    const disk = finiteNumber(info.disk?.percent);
+    const temperature = finiteNumber(info.temperature?.celsius);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
+    if (isEsp(device) || (sensors.length && !hasTelemetry)) {
         const facts = (sensors.length ? sensors : espFacts(info)).slice(0, 3);
         const metrics = facts.map(([label, value]) => `<span class="health-mini"><span>${label}</span><strong>${escapeHtml(value)}</strong></span>`).join('');
         const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
@@ -54,18 +59,19 @@ function healthMarkup(device) {
             ${metrics ? `<span class="health-mini-grid">${metrics}</span><small>${note} · ${escapeHtml(age)}</small>` : '<span>Đang chờ dữ liệu</span>'}
         </button>`;
     }
-    const cpu = finiteNumber(info.cpu?.usage_percent);
-    const memory = finiteNumber(info.memory?.percent);
-    const disk = finiteNumber(info.disk?.percent);
-    const temperature = finiteNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     if (!hasTelemetry) {
         return `<button class="health-summary-button is-empty" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}"><span>${escapeHtml(info.uptime_seconds === undefined ? 'Đang chờ dữ liệu' : `Hoạt động ${Math.floor(info.uptime_seconds)} giây`)}</span><small>${escapeHtml(relativeTime(device.inventory_updated_at || device.last_seen_at))}</small></button>`;
     }
     const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
     const onlineClass = deviceOnline(device) ? ' is-live' : ' is-stale';
+    const sensorMetrics = sensors
+        .filter(([label]) => !['Đường truyền', 'Hoạt động'].includes(label))
+        .slice(0, 2)
+        .map(([label, value]) => `<span class="health-mini"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></span>`)
+        .join('');
     return `<button class="health-summary-button${onlineClass}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}" aria-label="Xem sức khỏe ${escapeHtml(device.name || device.id)}">
         <span class="health-mini-grid">
+            ${sensorMetrics}
             ${miniHealthMetric('CPU', cpu, '%', 80, 95)}
             ${miniHealthMetric('RAM', memory, '%', 80, 95)}
             ${miniHealthMetric('Disk', disk, '%', 85, 95)}

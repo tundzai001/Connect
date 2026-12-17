@@ -49,7 +49,12 @@ function renderHealth(response, device) {
         <span class="health-state-pill">${response.online ? 'ONLINE' : 'OFFLINE'}</span>
     </div>`;
     const sensors = sensorFacts(info);
-    if (isEsp(device, info) || sensors.length) {
+    const cpu = finiteNumber(info.cpu?.usage_percent);
+    const memory = finiteNumber(info.memory?.percent);
+    const disk = finiteNumber(info.disk?.percent);
+    const temperature = finiteNumber(info.temperature?.celsius);
+    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
+    if (isEsp(device, info) || (sensors.length && !hasTelemetry)) {
         const facts = sensors.length ? sensors : espFacts(info);
         const values = facts.map(([label, value]) => `<span><small>${label}</small><strong>${escapeHtml(value)}</strong></span>`).join('');
         content.innerHTML = `${header}
@@ -57,11 +62,6 @@ function renderHealth(response, device) {
             <p class="feature-meta health-updated">${response.online ? 'Cập nhật' : 'Dữ liệu lần cuối'} · ${escapeHtml(relativeTime(response.updated_at || response.last_seen_at))}</p>`;
         return;
     }
-    const cpu = finiteNumber(info.cpu?.usage_percent);
-    const memory = finiteNumber(info.memory?.percent);
-    const disk = finiteNumber(info.disk?.percent);
-    const temperature = finiteNumber(info.temperature?.celsius);
-    const hasTelemetry = [cpu, memory, disk, temperature].some((value) => value !== null);
     const missing = hasTelemetry ? '' : '<p class="health-empty"><strong>Agent chưa gửi telemetry.</strong><span>Hãy cập nhật agent lên phiên bản mới; heartbeat kế tiếp sẽ có CPU, RAM, ổ cứng và nhiệt độ.</span></p>';
     const diskFact = (info.disk?.total_gb !== undefined && info.disk?.total_gb !== null)
         ? `<span><small>Dung lượng ổ</small><strong>${info.disk.used_gb ?? '—'} / ${info.disk.total_gb ?? '—'} GB</strong></span>`
@@ -80,6 +80,7 @@ function renderHealth(response, device) {
         ${healthMeter('Ổ cứng', 'device-hdd', disk, '%', 85, 95)}
         ${healthMeter('Nhiệt độ', 'thermometer-half', temperature, '°C', 70, 80, 100)}
     </div>
+    ${sensors.length ? `<div class="health-facts esp-facts">${sensors.map(([label, value]) => `<span><small>${label}</small><strong>${escapeHtml(value)}</strong></span>`).join('')}</div>` : ''}
     <div class="health-facts">
         <span><small>Uptime</small><strong>${escapeHtml(formatUptime(info.uptime_seconds))}</strong></span>
         ${diskFact}

@@ -229,6 +229,29 @@ async def _record_agent_message(database, settings, signal_hub, device_id: str, 
             command.acknowledged_at = utc_now()
             await session.commit()
             return
+        if message_type == "sensor_telemetry":
+            if not device.provisioned:
+                device.platform = str(payload.get("platform") or device.platform or "linux")
+                device.capabilities = {"shell": False}
+                device.tags = {**(device.tags or {}), "device_type": str(payload.get("device_type") or "environment_monitoring")}
+                device.provisioned = True
+            device.last_seen_at = utc_now()
+            device.status = "online" if device.provisioned else "unprovisioned"
+            device.mqtt_connected = True
+            device.transport = "mqtt"
+            inv = dict(device.inventory or {})
+            sys_info = dict(inv.get("system_info") or {})
+            incoming_info = payload.get("system_info") or {}
+            for k, v in incoming_info.items():
+                if k == "sensors" and isinstance(v, dict):
+                    sys_info["sensors"] = {**(sys_info.get("sensors") or {}), **v}
+                elif k not in sys_info or k in {"level_m", "pressure_kpa"}:
+                    sys_info[k] = v
+            inv["system_info"] = sys_info
+            device.inventory = inv
+            device.inventory_updated_at = utc_now()
+            await session.commit()
+            return
         auto_sensor = (
             payload.get("device_type") in {"water_level", "environment_monitoring"}
             and (

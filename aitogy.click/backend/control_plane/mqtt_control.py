@@ -222,12 +222,19 @@ class MqttControl:
             if type(heap) is int and 0 <= heap <= 2**32:
                 info["memory"] = {"free_heap_bytes": heap}
             dev_type = "water_level" if (device_id.startswith("water_esp32_") or data.get("device_type") == "water_level") else "environment_monitoring"
-            payload = {"type": "heartbeat", "payload": {
-                "device_type": dev_type, "platform": platform,
-                "agent_version": str(data.get("firmware_version") or "")[:32],
-                "capabilities": {"shell": False, "water_ota": data.get("water_ota") is True},
-                "system_info": info,
-            }}
+            if topic_root == "sensors":
+                payload = {"type": "sensor_telemetry", "payload": {
+                    "device_type": dev_type,
+                    "platform": platform,
+                    "system_info": info,
+                }}
+            else:
+                payload = {"type": "heartbeat", "payload": {
+                    "device_type": dev_type, "platform": platform,
+                    "agent_version": str(data.get("firmware_version") or "")[:32],
+                    "capabilities": {"shell": False, "water_ota": data.get("water_ota") is True},
+                    "system_info": info,
+                }}
             self._dispatch_event(device_id, payload)
             return
         if message.topic.startswith(rover_raw_prefix) and message.topic.endswith("/raw_data"):
