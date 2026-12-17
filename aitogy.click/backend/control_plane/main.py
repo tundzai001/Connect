@@ -229,10 +229,18 @@ async def _record_agent_message(database, settings, signal_hub, device_id: str, 
             command.acknowledged_at = utc_now()
             await session.commit()
             return
-        if payload.get("device_type") == "water_level" and device_id.startswith("water_esp32_"):
-            if device.provisioned and device.device_type != "water_level":
+        auto_sensor = (
+            payload.get("device_type") in {"water_level", "environment_monitoring"}
+            and (
+                (payload.get("device_type") == "water_level" and device_id.startswith("water_esp32_"))
+                or (device_id.startswith(("water_pi_", "sensor_")) and payload.get("capabilities", {}).get("shell") is False)
+            )
+        )
+        if auto_sensor:
+            target_type = payload["device_type"]
+            if device.provisioned and device.device_type != target_type:
                 return
-            device.tags = {**(device.tags or {}), "device_type": "water_level"}
+            device.tags = {**(device.tags or {}), "device_type": target_type}
             device.provisioned = True
         elif command is None and device.device_type == "water_level":
             return

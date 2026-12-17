@@ -34,6 +34,40 @@ export function isEsp(device, info = device?.inventory?.system_info) {
         || info?.memory?.free_heap_bytes != null || (Boolean(info?.ntrip) && !device?.platform);
 }
 
+const SENSOR_METRIC_LABELS = {
+    level_m: ['Mực nước', 'm', 3],
+    pressure_kpa: ['Áp suất', 'kPa', 2],
+    rainfall_mm: ['Lượng mưa', 'mm', 2],
+    intensity_mm_h: ['Cường độ mưa', 'mm/h', 2],
+    temp_c: ['Nhiệt độ', '°C', 1],
+    humidity_pct: ['Độ ẩm', '%', 1],
+    value: ['Giá trị', '', 3],
+};
+
+export function sensorFacts(info) {
+    const sensors = info?.sensors;
+    if (!sensors || typeof sensors !== 'object') return [];
+    const facts = [];
+    for (const metrics of Object.values(sensors)) {
+        if (!metrics || typeof metrics !== 'object') continue;
+        for (const [key, raw] of Object.entries(metrics)) {
+            const meta = SENSOR_METRIC_LABELS[key];
+            const num = finiteNumber(raw);
+            if (meta && num !== null) {
+                const [label, unit, digits] = meta;
+                facts.push([label, `${num.toFixed(digits)}${unit ? ` ${unit}` : ''}`]);
+            } else if (num !== null) {
+                facts.push([key, String(num)]);
+            } else if (typeof raw === 'string' && raw) {
+                facts.push([key, raw]);
+            }
+        }
+    }
+    if (info?.cellular?.transport) facts.push(['Đường truyền', info.cellular.transport]);
+    if (finiteNumber(info?.uptime_seconds) !== null) facts.push(['Hoạt động', formatUptime(info.uptime_seconds)]);
+    return facts;
+}
+
 // Use only measurements in the ESP status packet, including real zero values.
 export function espFacts(info) {
     const {ntrip, memory, cellular} = info;

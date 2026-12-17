@@ -144,6 +144,8 @@ class MqttControl:
             f"{ROVER_RAW_DATA_TOPIC_PREFIX}/+/raw_data",
             "water_level/+/telemetry",
             "water_level/+/monitoring",
+            "sensors/+/telemetry",
+            "sensors/+/monitoring",
         ))
         topics = list(dict.fromkeys(topics))
         for event_topic in topics:
@@ -177,28 +179,51 @@ class MqttControl:
             return
         prefix = f"{self.settings.mqtt_topic_prefix}/"
         rover_raw_prefix = f"{ROVER_RAW_DATA_TOPIC_PREFIX}/"
-        if message.topic.startswith("water_level/") and message.topic.rsplit("/", 1)[-1] in {"telemetry", "monitoring"}:
-            device_id = message.topic.removeprefix("water_level/").rsplit("/", 1)[0]
-            if not device_id.startswith("water_esp32_") or "/" in device_id or len(device_id) > 64:
+        if message.topic.startswith(("water_level/", "sensors/")) and message.topic.rsplit("/", 1)[-1] in {"telemetry", "monitoring"}:
+            topic_root, rest = message.topic.split("/", 1)
+            device_id = rest.rsplit("/", 1)[0]
+            if not device_id or "/" in device_id or len(device_id) > 64:
+                return
+            if topic_root == "water_level" and not device_id.startswith(("water_esp32_", "water_pi_", "sensor_")):
                 return
             try:
                 data = json.loads(message.payload.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 return
-            if not isinstance(data, dict) or data.get("device_id") != device_id or data.get("platform") != "esp32":
+            platform = data.get("platform")
+            if not isinstance(data, dict) or data.get("device_id") != device_id:
+                return
+            if topic_root == "water_level" and device_id.startswith("water_esp32_") and platform != "esp32":
+                return
+            if platform not in {"esp32", "raspberry_pi", "linux"}:
                 return
             info = {}
             for source, key in (("uptime_s", "uptime_seconds"), ("level_m", "level_m"), ("pressure_kpa", "pressure_kpa")):
                 value = data.get(source)
                 if type(value) in (int, float) and -1e12 <= value <= 1e12:
                     info[key] = value
-            if data.get("transport") in ("WIFI", "4G"):
+            raw_sensors = data.get("sensors")
+            if isinstance(raw_sensors, dict):
+                sensors_clean = {}
+                for s_name, s_vals in list(raw_sensors.items())[:16]:
+                    if not isinstance(s_name, str) or not isinstance(s_vals, dict):
+                        continue
+                    clean_vals = {
+                        str(k)[:32]: v for k, v in list(s_vals.items())[:16]
+                        if isinstance(k, str) and (type(v) in (int, float) and -1e12 <= v <= 1e12 or isinstance(v, str))
+                    }
+                    if clean_vals:
+                        sensors_clean[s_name[:32]] = clean_vals
+                if sensors_clean:
+                    info["sensors"] = sensors_clean
+            if data.get("transport") in ("WIFI", "4G", "ETH"):
                 info["cellular"] = {"transport": data["transport"]}
             heap = data.get("free_heap_bytes")
             if type(heap) is int and 0 <= heap <= 2**32:
                 info["memory"] = {"free_heap_bytes": heap}
+            dev_type = "water_level" if (device_id.startswith("water_esp32_") or data.get("device_type") == "water_level") else "environment_monitoring"
             payload = {"type": "heartbeat", "payload": {
-                "device_type": "water_level", "platform": "esp32",
+                "device_type": dev_type, "platform": platform,
                 "agent_version": str(data.get("firmware_version") or "")[:32],
                 "capabilities": {"shell": False, "water_ota": data.get("water_ota") is True},
                 "system_info": info,

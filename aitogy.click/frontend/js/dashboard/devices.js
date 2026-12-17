@@ -1,4 +1,4 @@
-import { espFacts, finiteNumber, formatBytes, isEsp } from './health.js';
+import { espFacts, finiteNumber, formatBytes, isEsp, sensorFacts } from './health.js';
 import { $, deviceOnline, escapeHtml, relativeTime, state } from './state.js';
 
 function clientVersion(device) {
@@ -44,8 +44,9 @@ function miniHealthMetric(label, value, unit, warning, danger) {
 
 function healthMarkup(device) {
     const info = device.inventory?.system_info || {};
-    if (isEsp(device)) {
-        const facts = espFacts(info).slice(0, 3);
+    const sensors = sensorFacts(info);
+    if (isEsp(device) || sensors.length) {
+        const facts = (sensors.length ? sensors : espFacts(info)).slice(0, 3);
         const metrics = facts.map(([label, value]) => `<span class="health-mini"><span>${label}</span><strong>${escapeHtml(value)}</strong></span>`).join('');
         const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
         const note = deviceOnline(device) ? 'Cập nhật' : 'Dữ liệu lần cuối';
