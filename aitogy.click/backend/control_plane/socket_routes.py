@@ -9,7 +9,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from .auth import decode_access_token
-from .entities import Device, RemoteSession, User, utc_now
+from .entities import Device, RemoteSession
+from .mqtt_control import build_sensor_telemetry_event, User, utc_now
 from .registry import AgentConnection
 from .schemas import AgentMessage, SignalMessage
 from .security import hash_token
@@ -111,6 +112,18 @@ async def _agent_receive_loop(websocket: WebSocket, connection: AgentConnection,
 
 
 def _register_agent_socket_routes(app, database, registry, record_agent_message, tunnel_hub: TunnelHub) -> None:
+    @app.websocket("/ws/sensor/{device_id}")
+    async def sensor_socket(websocket: WebSocket, device_id: str) -> None:
+        await websocket.accept()
+        try:
+            while True:
+                raw = await websocket.receive_json()
+                event = build_sensor_telemetry_event(device_id, raw, topic_root="sensors")
+                if event is not None:
+                    await record_agent_message(device_id, event, "websocket")
+        except (WebSocketDisconnect, ValueError):
+            pass
+
     @app.websocket("/ws/agent/{device_id}")
     async def agent_socket(websocket: WebSocket, device_id: str) -> None:
         token = websocket.query_params.get("token", "")
