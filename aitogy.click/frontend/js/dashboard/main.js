@@ -655,7 +655,7 @@ async function bootDashboard() {
     await refresh();
     window.setInterval(() => {
         if (document.visibilityState === 'visible') refresh().catch(showDeviceError);
-    }, 15000);
+    }, 5000);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') refresh().catch(showDeviceError);
     });

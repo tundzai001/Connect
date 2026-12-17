@@ -150,7 +150,15 @@ def _merge_agent_inventory(device: Device, payload: dict, settings: Settings) ->
         expected_agent_version=settings.expected_agent_version,
         sync_errors=version_errors,
     )
-    device.inventory = {**(device.inventory or {}), **reported_inventory}
+    prev_inv = device.inventory or {}
+    if isinstance(reported_inventory.get("system_info"), dict) and isinstance(prev_inv.get("system_info"), dict):
+        prev_sys = prev_inv["system_info"]
+        merged_sys = dict(reported_inventory["system_info"])
+        for keep_key in ("sensors", "level_m", "pressure_kpa"):
+            if keep_key in prev_sys and keep_key not in merged_sys:
+                merged_sys[keep_key] = prev_sys[keep_key]
+        reported_inventory["system_info"] = merged_sys
+    device.inventory = {**prev_inv, **reported_inventory}
     device.inventory_updated_at = utc_now()
 
 
