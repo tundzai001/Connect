@@ -80,7 +80,7 @@ test('central API client routes dashboard operations to their contracts', async 
         ['devices', ['?q=pi'], '/api/devices?q=pi'], ['device', ['d'], '/api/devices/d'],
         ['deviceHealth', ['d'], '/api/devices/d/health'], ['deviceInventory', ['d'], '/api/devices/d/inventory'],
         ['deviceTags', ['d'], '/api/devices/d/tags'], ['saveDeviceTags', ['d', {site: 'hn'}], '/api/devices/d/tags', 'POST', {tags: {site: 'hn'}}],
-        ['deviceSession', ['d'], '/api/devices/d/session'], ['renameDevice', ['d', 'Pi'], '/api/devices/d/rename', 'POST', {name: 'Pi'}],
+        ['deviceSession', ['d'], '/api/devices/d/session', 'POST'], ['renameDevice', ['d', 'Pi'], '/api/devices/d/rename', 'POST', {name: 'Pi'}],
         ['placeDevice', ['d', 'g'], '/api/devices/d/placement', 'PUT', {group_id: 'g'}], ['removeDevice', ['d'], '/api/devices/d', 'DELETE'],
         ['createPairingToken', ['n', 'g'], '/api/tokens/create', 'POST', {network_id: 'n', group_id: 'g'}],
         ['auditEvents', ['?limit=2'], '/api/audit-events?limit=2'], ['networks', [], '/api/networks'],
