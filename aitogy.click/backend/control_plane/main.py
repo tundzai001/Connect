@@ -6,6 +6,7 @@ from datetime import timedelta
 from functools import partial
 import hmac
 import logging
+import os
 from pathlib import Path
 import secrets
 import sys
@@ -78,6 +79,16 @@ from .socket_routes import (
 from .workspace_routes import build_workspace_router
 
 logger = logging.getLogger(__name__)
+
+
+class _SafeStaticFiles(StaticFiles):
+    """Treat OS-invalid static paths (e.g. Windows WinError 123) as 404 instead of 500."""
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        try:
+            return super().lookup_path(path)
+        except OSError:
+            return "", None
 
 
 def disable_windows_quick_edit_mode() -> None:
@@ -555,7 +566,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     frontend_root = Path(__file__).resolve().parents[2] / settings.frontend_dir
     public_root = frontend_root / "dist"
-    app.mount("/assets", StaticFiles(directory=public_root), name="frontend-assets")
+    app.mount("/assets", _SafeStaticFiles(directory=public_root), name="frontend-assets")
     bearer = HTTPBearer(auto_error=False)
 
     async def current_user(
