@@ -279,9 +279,7 @@ function DevicesPage({hidden = false}) {
             kicker: h(React.Fragment, null, icon('broadcast'), monitoring ? 'Quan trắc theo dự án' : 'Mạng lưới GNSS'), title: monitoring ? 'Monitoring' : 'Base GNSS',
             actions: [
                 h('span', {className: 'sync-label', id: 'lastUpdated'}, 'Chưa đồng bộ'),
-                monitoring
-                    ? h('button', {className: 'refresh-button', id: 'refreshButton', type: 'button'}, icon('arrow-clockwise'), 'Làm mới')
-                    : h('span', {className: 'auto-sync-label', id: 'autoSyncLabel'}, icon('arrow-repeat'), 'Tự động đồng bộ'),
+                h('span', {className: 'auto-sync-label', id: 'autoSyncLabel'}, icon('arrow-repeat'), 'Tự động đồng bộ'),
             ],
         }),
         h('div', {className: 'device-toolbar'},
