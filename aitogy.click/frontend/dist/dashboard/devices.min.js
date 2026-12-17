@@ -66,12 +66,15 @@ function healthMarkup(device) {
     const onlineClass = deviceOnline(device) ? ' is-live' : ' is-stale';
     const sensorMetrics = sensors
         .filter(([label]) => !['Đường truyền', 'Hoạt động'].includes(label))
-        .slice(0, 2)
+        .slice(0, 3)
         .map(([label, value]) => `<span class="health-mini"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></span>`)
         .join('');
+    const sensorBlock = sensorMetrics
+        ? `<span class="health-mini-grid" style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)">${sensorMetrics}</span>`
+        : '';
     return `<button class="health-summary-button${onlineClass}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}" aria-label="Xem sức khỏe ${escapeHtml(device.name || device.id)}">
+        ${sensorBlock}
         <span class="health-mini-grid">
-            ${sensorMetrics}
             ${miniHealthMetric('CPU', cpu, '%', 80, 95)}
             ${miniHealthMetric('RAM', memory, '%', 80, 95)}
             ${miniHealthMetric('Disk', disk, '%', 85, 95)}

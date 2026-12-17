@@ -302,6 +302,19 @@ def _register_tag_bulk_routes(app, database, settings, current_user, require_adm
         cfg: dict[str, Any] = {}
         if "mqtt_host_alt" in body:
             cfg["mqtt_host_alt"] = str(body.get("mqtt_host_alt") or "").strip()[:128]
+        if body.get("mqtt_port_alt") not in (None, ""):
+            try:
+                port_val = int(body["mqtt_port_alt"])
+                if not 1 <= port_val <= 65535:
+                    raise ValueError
+                cfg["mqtt_port_alt"] = port_val
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail="invalid mqtt_port_alt") from exc
+        if "mqtt_tls_alt" in body:
+            cfg["mqtt_tls_alt"] = bool(body["mqtt_tls_alt"])
+        if "mqtt_user_alt" in body:
+            cfg["mqtt_user_alt"] = str(body.get("mqtt_user_alt") or "").strip()[:128]
+        mqtt_pass_alt = str(body["mqtt_pass_alt"]) if body.get("mqtt_pass_alt") not in (None, "") else None
         for num_key in ("mqtt_interval", "level_offset_m"):
             if body.get(num_key) not in (None, ""):
                 try:
@@ -314,10 +327,16 @@ def _register_tag_bulk_routes(app, database, settings, current_user, require_adm
                 raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
             await require_device_role(session, device, user, settings.auth_enabled, "member")
             inv = dict(device.inventory or {})
-            inv["sensor_config"] = {**(inv.get("sensor_config") or {}), **cfg}
+            stored_cfg = {**(inv.get("sensor_config") or {}), **cfg}
+            if mqtt_pass_alt is not None:
+                stored_cfg["has_mqtt_pass_alt"] = True
+            inv["sensor_config"] = stored_cfg
             device.inventory = inv
             add_audit(session, "device.sensor_config_updated", user, device_id, cfg)
             await session.commit()
+        publish_payload = dict(cfg)
+        if mqtt_pass_alt is not None:
+            publish_payload["mqtt_pass_alt"] = mqtt_pass_alt
         mqtt_ctrl = getattr(request.app.state, "mqtt", None)
-        published = await mqtt_ctrl.publish_sensor_config(device_id, cfg) if mqtt_ctrl else False
+        published = await mqtt_ctrl.publish_sensor_config(device_id, publish_payload) if mqtt_ctrl else False
         return {"device_id": device_id, "sensor_config": inv["sensor_config"], "published": published}

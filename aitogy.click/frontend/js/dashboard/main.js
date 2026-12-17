@@ -574,6 +574,10 @@ async function bootDashboard() {
         try {
             const payload = {
                 mqtt_host_alt: $('#sensorAltHost').value.trim(),
+                mqtt_port_alt: $('#sensorAltPort').value.trim(),
+                mqtt_tls_alt: $('#sensorAltTls').checked,
+                mqtt_user_alt: $('#sensorAltUser').value.trim(),
+                mqtt_pass_alt: $('#sensorAltPass').value,
                 mqtt_interval: $('#sensorIntervalInput').value.trim(),
                 level_offset_m: $('#sensorOffsetInput').value.trim(),
             };
@@ -596,6 +600,10 @@ async function bootDashboard() {
             const cfg = device.inventory?.sensor_config || {};
             $('#sensorConfigTitle').textContent = `Cấu hình · ${device.name || device.id}`;
             $('#sensorAltHost').value = cfg.mqtt_host_alt ?? 'aitogy.click';
+            $('#sensorAltPort').value = cfg.mqtt_port_alt ?? '1883';
+            $('#sensorAltTls').checked = Boolean(cfg.mqtt_tls_alt);
+            $('#sensorAltUser').value = cfg.mqtt_user_alt ?? '';
+            $('#sensorAltPass').value = '';
             $('#sensorIntervalInput').value = cfg.mqtt_interval ?? '';
             $('#sensorOffsetInput').value = cfg.level_offset_m ?? '';
             $('#sensorConfigError').hidden = true;
