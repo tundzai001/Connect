@@ -91,6 +91,7 @@ export function createBackend(request = api) {
         deviceInventory: (id) => request(`${device(id)}/inventory`),
         deviceTags: (id) => request(`${device(id)}/tags`),
         saveDeviceTags: (id, tags) => request(`${device(id)}/tags`, payload('POST', {tags})),
+        saveSensorConfig: (id, config) => request(`${device(id)}/sensor-config`, payload('POST', config)),
         deviceSession: (id) => request(`${device(id)}/session`, {method: 'POST'}),
         provisionDevice: (id, data) => request(`${device(id)}/provision`, payload('POST', data)),
         renameDevice: (id, name) => request(`${device(id)}/rename`, payload('POST', {name})),

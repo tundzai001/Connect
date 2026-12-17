@@ -131,6 +131,7 @@ function monitoringActions(device, {admin, canCreate}, tool) {
         ${admin && rover && device.provisioned ? tool('manage', 'sliders', 'Cấu hình') : ''}
         ${canCreate && rover && !device.provisioned ? tool('setup-rover', 'gear', 'Thiết lập Rover', !connected) : ''}
         ${admin && (!rover || (!canCreate && !device.provisioned)) ? tool('manage', 'folder2', 'Phân dự án') : ''}
+        ${admin && (device.device_type === 'environment_monitoring' || water) ? tool('sensor-config', 'broadcast', 'Cấu hình MQTT phụ') : ''}
         ${admin && ota && device.mqtt_connected ? tool('monitor-ota', 'cloud-arrow-up', 'Cập nhật OTA') : ''}
         ${water && !ota && systemAdmin ? tool('water-ota-key', 'key', 'Sao chép khóa OTA') : ''}
     </div>${(rover || water) && (!ota || !device.mqtt_connected)

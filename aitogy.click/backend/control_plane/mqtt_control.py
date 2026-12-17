@@ -275,6 +275,18 @@ class MqttControl:
             return
         self._dispatch_event(device_id, payload)
 
+    async def publish_sensor_config(self, device_id: str, config: dict[str, Any]) -> bool:
+        if not self._client or not self._connected:
+            return False
+        info = await asyncio.to_thread(
+            self._client.publish,
+            f"sensors/{device_id}/config",
+            json.dumps(config),
+            qos=1,
+            retain=True,
+        )
+        return info.rc == mqtt.MQTT_ERR_SUCCESS
+
     def _dispatch_event(self, device_id: str, payload: dict) -> None:
         if self._event_count == 0:
             logger.info("MQTT event stream active for %s", device_id)

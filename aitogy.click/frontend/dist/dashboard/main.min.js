@@ -563,7 +563,45 @@ async function bootDashboard() {
             form.removeAttribute('aria-busy');
         }
     });
+    let sensorConfigDeviceId = null;
+    $('#sensorConfigForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!sensorConfigDeviceId) return;
+        const submit = $('#saveSensorConfigButton');
+        const err = $('#sensorConfigError');
+        err.hidden = true;
+        submit.disabled = true;
+        try {
+            const payload = {
+                mqtt_host_alt: $('#sensorAltHost').value.trim(),
+                mqtt_interval: $('#sensorIntervalInput').value.trim(),
+                level_offset_m: $('#sensorOffsetInput').value.trim(),
+            };
+            await backend.saveSensorConfig(sensorConfigDeviceId, payload);
+            $('#sensorConfigDialog').close();
+            await refresh();
+        } catch (error) {
+            err.textContent = error.message;
+            err.hidden = false;
+        } finally {
+            submit.disabled = false;
+        }
+    });
     $('#monitoringPanel')?.addEventListener('click', async (event) => {
+        const sensorBtn = event.target.closest('[data-action="sensor-config"]');
+        if (sensorBtn) {
+            const device = state.devices.find(item => item.id === sensorBtn.dataset.deviceId);
+            if (!device) return;
+            sensorConfigDeviceId = device.id;
+            const cfg = device.inventory?.sensor_config || {};
+            $('#sensorConfigTitle').textContent = `Cấu hình · ${device.name || device.id}`;
+            $('#sensorAltHost').value = cfg.mqtt_host_alt ?? 'aitogy.click';
+            $('#sensorIntervalInput').value = cfg.mqtt_interval ?? '';
+            $('#sensorOffsetInput').value = cfg.level_offset_m ?? '';
+            $('#sensorConfigError').hidden = true;
+            $('#sensorConfigDialog').showModal();
+            return;
+        }
         const ota = event.target.closest('[data-action="monitor-ota"], [data-action="water-ota-key"]');
         if (ota) {
             if ($('#monitorOtaSubmit').disabled) return;

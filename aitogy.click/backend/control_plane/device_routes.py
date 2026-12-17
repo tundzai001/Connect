@@ -3,7 +3,7 @@
 import sys
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import or_, select
 
 from .device_features import (
@@ -292,3 +292,32 @@ def _register_tag_bulk_routes(app, database, settings, current_user, require_adm
                 )
                 await session.commit()
         return {"changed_count": changed, "requested_count": len(request.device_ids)}
+
+    @app.post("/api/devices/{device_id}/sensor-config", responses={400: {"description": "Invalid request"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}})
+    async def update_sensor_config(device_id: str, request: Request, user=Depends(current_user)) -> dict[str, Any]:
+        require_admin(user)
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="invalid config payload")
+        cfg: dict[str, Any] = {}
+        if "mqtt_host_alt" in body:
+            cfg["mqtt_host_alt"] = str(body.get("mqtt_host_alt") or "").strip()[:128]
+        for num_key in ("mqtt_interval", "level_offset_m"):
+            if body.get(num_key) not in (None, ""):
+                try:
+                    cfg[num_key] = float(body[num_key])
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(status_code=400, detail=f"invalid {num_key}") from exc
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "member")
+            inv = dict(device.inventory or {})
+            inv["sensor_config"] = {**(inv.get("sensor_config") or {}), **cfg}
+            device.inventory = inv
+            add_audit(session, "device.sensor_config_updated", user, device_id, cfg)
+            await session.commit()
+        mqtt_ctrl = getattr(request.app.state, "mqtt", None)
+        published = await mqtt_ctrl.publish_sensor_config(device_id, cfg) if mqtt_ctrl else False
+        return {"device_id": device_id, "sensor_config": inv["sensor_config"], "published": published}
