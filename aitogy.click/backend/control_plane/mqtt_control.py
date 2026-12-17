@@ -195,7 +195,7 @@ class MqttControl:
                 return
             if topic_root == "water_level" and device_id.startswith("water_esp32_") and platform != "esp32":
                 return
-            if platform not in {"esp32", "raspberry_pi", "linux"}:
+            if platform not in {"esp32", "raspberry_pi", "linux", "windows"}:
                 return
             info = {}
             for source, key in (("uptime_s", "uptime_seconds"), ("level_m", "level_m"), ("pressure_kpa", "pressure_kpa")):
