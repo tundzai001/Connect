@@ -222,3 +222,57 @@ test('device rows enter in sequence and stay still during a heartbeat refresh', 
         globalThis.location = oldLocation;
     }
 });
+
+test('monitoring project drill-down and back animate only on view transitions', async () => {
+    const panel = {hidden: false};
+    const content = {
+        innerHTML: '',
+        closest(selector) { return selector === '#monitoringPanel' ? panel : null; },
+    };
+    const table = {hidden: true};
+    const list = {innerHTML: ''};
+    const nodes = {
+        '#monitoringContent': content,
+        '#monitoringDeviceTable': table,
+        '#monitoringDeviceList': list,
+        '#deviceTotals': {hidden: false},
+    };
+    globalThis.document = {
+        activeElement: null,
+        querySelector: (selector) => nodes[selector] ?? null,
+    };
+    panel.contains = () => false;
+    const {renderDevices} = await import('../aitogy.click/frontend/js/dashboard/devices.js');
+    const previous = {...state};
+    const oldLocation = globalThis.location;
+    try {
+        globalThis.location = {pathname: '/devices', search: '?type=monitoring'};
+        Object.assign(state, {
+            monitorProject: null,
+            networks: [{id: 'p1', name: 'Mông Dương'}],
+            devices: [{id: 'd1', network_id: 'p1', provisioned: true}],
+        });
+        renderDevices();
+        assert.equal(table.hidden, true);
+        assert.doesNotMatch(content.innerHTML, /monitoring-enter-/);
+
+        state.monitorProject = 'p1';
+        renderDevices();
+        assert.equal(table.hidden, false);
+        assert.match(content.innerHTML, /monitoring-heading monitoring-enter-forward/);
+        assert.match(list.innerHTML, /device-row-enter/);
+
+        renderDevices();
+        assert.doesNotMatch(content.innerHTML, /monitoring-enter-/);
+        assert.doesNotMatch(list.innerHTML, /device-row-enter/);
+
+        state.monitorProject = null;
+        renderDevices();
+        assert.equal(table.hidden, true);
+        assert.match(content.innerHTML, /monitoring-heading monitoring-enter-back/);
+        assert.match(content.innerHTML, /monitoring-grid monitoring-enter-back/);
+    } finally {
+        Object.assign(state, previous);
+        globalThis.location = oldLocation;
+    }
+});

@@ -104,6 +104,7 @@ function supportsShell(device) {
 }
 
 const renderedDeviceRows = new WeakMap();
+const renderedMonitoringViews = new WeakMap();
 
 function monitoringActions(device, {admin, canCreate}, tool) {
     const rover = device.device_type === 'rover_monitoring';
@@ -303,6 +304,13 @@ function renderMonitoring(panel) {
         projects.get(id).devices.push(device);
     }
     const active = projects.get(state.monitorProject);
+    const viewKey = active ? active.id : '';
+    const previousView = renderedMonitoringViews.get(panel);
+    const viewChanged = previousView !== viewKey;
+    renderedMonitoringViews.set(panel, viewKey);
+    const enterClass = previousView !== undefined && viewChanged
+        ? (active ? ' monitoring-enter-forward' : ' monitoring-enter-back')
+        : '';
     const admin = ['admin', 'owner'].includes(state.user?.role) || ['admin', 'owner'].includes(active?.role);
     const canCreate = active && active.id !== 'unassigned' && admin;
     const region = panel.closest('#monitoringPanel');
@@ -318,8 +326,8 @@ function renderMonitoring(panel) {
             && button.dataset.deviceId === deviceId)?.focus());
     }
     if (!active) {
-        panel.innerHTML = `<div class="monitoring-heading"><div><h2 id="monitoringHeading" tabindex="-1">Dự án</h2><p>${projects.size - Number(projects.has('unassigned'))} dự án · ${[...projects.values()].reduce((count, project) => count + project.devices.length, 0)} thiết bị</p></div></div>
-            <div class="monitoring-grid">${[...projects.values()].map(project => {
+        panel.innerHTML = `<div class="monitoring-heading${enterClass}"><div><h2 id="monitoringHeading" tabindex="-1">Dự án</h2><p>${projects.size - Number(projects.has('unassigned'))} dự án · ${[...projects.values()].reduce((count, project) => count + project.devices.length, 0)} thiết bị</p></div></div>
+            <div class="monitoring-grid${enterClass}">${[...projects.values()].map(project => {
                 const online = project.devices.filter(deviceOnline).length;
                 return `<button type="button" class="monitoring-project" data-monitor-project="${escapeHtml(project.id)}">
                     <i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(project.name)}</strong>
@@ -328,13 +336,13 @@ function renderMonitoring(panel) {
             }).join('') || '<p>Chưa có dự án. Tạo dự án trong mục Quản trị.</p>'}</div>`;
         return;
     }
-    panel.innerHTML = `<div class="monitoring-heading"><div><button type="button" class="secondary-button" data-monitor-project=""><i class="bi bi-arrow-left" aria-hidden="true"></i> Dự án</button>
+    panel.innerHTML = `<div class="monitoring-heading${enterClass}"><div><button type="button" class="secondary-button" data-monitor-project=""><i class="bi bi-arrow-left" aria-hidden="true"></i> Dự án</button>
         <h2 id="monitoringHeading" tabindex="-1">${escapeHtml(active.name)}</h2></div>
         <div class="monitoring-project-actions"><span>${active.devices.length} thiết bị</span>
             ${canCreate ? '<button type="button" class="primary-button compact-button" data-action="create-rover"><i class="bi bi-plus" aria-hidden="true"></i> Tạo Rover</button>' : ''}
         </div></div>`;
     $('#monitoringDeviceList').innerHTML = active.devices.length
-        ? active.devices.map(device => deviceRow(device, null, {admin, canCreate})).join('')
+        ? active.devices.map((device, index) => deviceRow(device, viewChanged ? index : null, {admin, canCreate})).join('')
         : '<tr><td class="table-message" colspan="6"><div class="monitoring-empty" role="status">Chưa có thiết bị quan trắc trong dự án.</div></td></tr>';
 }
 

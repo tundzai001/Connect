@@ -546,6 +546,23 @@ html[data-theme="light"] .table-action:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
     .auto-sync-label[aria-busy="true"] i { animation: dashboard-spin .8s linear infinite; }
+    @keyframes monitoring-enter-forward {
+        from { opacity: 0; translate: 16px 0; }
+        to { opacity: 1; translate: 0 0; }
+    }
+    @keyframes monitoring-enter-back {
+        from { opacity: 0; translate: -16px 0; }
+        to { opacity: 1; translate: 0 0; }
+    }
+    .monitoring-enter-forward {
+        animation: monitoring-enter-forward 260ms cubic-bezier(.22, 1, .36, 1) backwards;
+    }
+    .monitoring-enter-back {
+        animation: monitoring-enter-back 260ms cubic-bezier(.22, 1, .36, 1) backwards;
+    }
+    .monitoring-panel #monitoringDeviceTable:not([hidden]) {
+        animation: monitoring-enter-forward 280ms cubic-bezier(.22, 1, .36, 1) 40ms backwards;
+    }
 }
 .monitoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 14px; margin-block: 16px; }
 .overview-card-body.monitoring-grid { margin-block: 0; }
