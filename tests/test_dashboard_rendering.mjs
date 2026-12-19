@@ -276,3 +276,46 @@ test('monitoring project drill-down and back animate only on view transitions', 
         globalThis.location = oldLocation;
     }
 });
+
+test('device health separates network link (WIFI/4G) from data protocol (MQTT/WebSocket)', async () => {
+    const get = documentWith(['deviceList', 'healthTitle', 'healthContent']);
+    const {renderDevices} = await import('../aitogy.click/frontend/js/dashboard/devices.js');
+    const {openHealth, stopHealthPoll} = await import('../aitogy.click/frontend/js/dashboard/features.js');
+    const {backend} = await import('../aitogy.click/frontend/js/api.js');
+    const previous = {...state};
+    const original = backend.deviceHealth;
+    const baseInfo = {
+        cpu: {usage_percent: 12}, memory: {percent: 30}, disk: {percent: 40},
+        temperature: {celsius: 42}, uptime_seconds: 120,
+    };
+    try {
+        state.devices = [
+            {
+                id: 'pi-wifi', status: 'online', provisioned: true, transport: 'mqtt',
+                inventory: {system_info: {...baseInfo, cellular: {transport: 'WIFI'}}},
+            },
+            {
+                id: 'pi-ws-only', status: 'online', provisioned: true, transport: 'websocket',
+                inventory: {system_info: baseInfo},
+            },
+        ];
+        renderDevices();
+        const html = get('deviceList').innerHTML;
+        assert.match(html, /<span>Mạng<\/span><strong>WIFI<\/strong>/);
+        assert.match(html, /<span>Giao thức<\/span><strong>MQTT<\/strong>/);
+        assert.match(html, /<span>Giao thức<\/span><strong>WebSocket<\/strong>/);
+        assert.doesNotMatch(html, /<span>Mạng<\/span><strong>(MQTT|WEBSOCKET|WebSocket)<\/strong>/);
+
+        backend.deviceHealth = async () => ({
+            online: true,
+            system_info: {...baseInfo, cellular: {transport: '4G'}},
+        });
+        await openHealth('pi-wifi');
+        assert.match(get('healthContent').innerHTML, /<small>Mạng<\/small><strong>4G<\/strong>/);
+        assert.match(get('healthContent').innerHTML, /<small>Giao thức<\/small><strong>MQTT<\/strong>/);
+    } finally {
+        stopHealthPoll();
+        backend.deviceHealth = original;
+        Object.assign(state, previous);
+    }
+});

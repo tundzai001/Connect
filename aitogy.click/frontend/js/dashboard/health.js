@@ -27,6 +27,17 @@ export function formatUptime(seconds) {
     return [days && `${days} ngày`, hours && `${hours} giờ`, !days && `${minutes} phút`].filter(Boolean).join(' ');
 }
 
+export function networkTypeLabel(info) {
+    const raw = info?.cellular?.transport;
+    return typeof raw === 'string' && raw ? raw : '';
+}
+
+export function protocolLabel(device) {
+    const transport = device?.transport;
+    if (!transport || transport === 'none') return '';
+    return transport === 'websocket' ? 'WebSocket' : String(transport).toUpperCase();
+}
+
 export function isEsp(device, info = device?.inventory?.system_info) {
     return device?.device_type === 'rover_monitoring' || device?.capabilities?.rover_monitoring === true
         || /^esp(?:32|8266|-idf|ressif)/i.test(device?.platform || '')

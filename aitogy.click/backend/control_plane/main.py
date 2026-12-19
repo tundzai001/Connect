@@ -154,7 +154,7 @@ def _merge_agent_inventory(device: Device, payload: dict, settings: Settings) ->
     if isinstance(reported_inventory.get("system_info"), dict) and isinstance(prev_inv.get("system_info"), dict):
         prev_sys = prev_inv["system_info"]
         merged_sys = dict(reported_inventory["system_info"])
-        for keep_key in ("sensors", "level_m", "pressure_kpa"):
+        for keep_key in ("sensors", "level_m", "pressure_kpa", "cellular"):
             if keep_key in prev_sys and keep_key not in merged_sys:
                 merged_sys[keep_key] = prev_sys[keep_key]
         reported_inventory["system_info"] = merged_sys
@@ -264,7 +264,7 @@ async def _record_agent_message(database, settings, signal_hub, device_id: str, 
             for k, v in incoming_info.items():
                 if k == "sensors" and isinstance(v, dict):
                     sys_info["sensors"] = {**(sys_info.get("sensors") or {}), **v}
-                elif k not in sys_info or k in {"level_m", "pressure_kpa"}:
+                elif k not in sys_info or k in {"level_m", "pressure_kpa", "cellular"}:
                     sys_info[k] = v
             inv["system_info"] = sys_info
             device.inventory = inv

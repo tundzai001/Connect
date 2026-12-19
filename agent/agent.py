@@ -397,6 +397,35 @@ def _uptime_seconds() -> int | None:
         return None
 
 
+def _network_transport(route_path: str = "/proc/net/route") -> str | None:
+    """Infer the active uplink interface type (WIFI, 4G, ETH) from Linux routes."""
+    text = _read_text(route_path, 8192)
+    if not text:
+        return None
+    best_iface: str | None = None
+    best_metric: int | None = None
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 7 or parts[1] != "00000000":
+            continue
+        try:
+            metric = int(parts[6])
+        except ValueError:
+            metric = 0
+        if best_metric is None or metric < best_metric:
+            best_metric = metric
+            best_iface = parts[0].lower()
+    if not best_iface:
+        return None
+    if best_iface.startswith("wl"):
+        return "WIFI"
+    if best_iface.startswith(("ww", "ppp", "usb")):
+        return "4G"
+    if best_iface.startswith(("eth", "en")):
+        return "ETH"
+    return None
+
+
 def _disk_health(path: str = "/") -> dict[str, float | int | None]:
     try:
         usage = shutil.disk_usage(path)
@@ -1164,6 +1193,9 @@ class Agent:
                 "uptime_seconds": _uptime_seconds(),
                 "timestamp": int(time.time()),
             }
+            network_transport = _network_transport()
+            if network_transport:
+                sample["cellular"] = {"transport": network_transport}
             self._health_cache = sample
             self._health_cached_at = now
             return dict(sample)

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from agent.agent import _cpu_model, _device_tree_model, _memory_total_bytes
+from agent.agent import _cpu_model, _device_tree_model, _memory_total_bytes, _network_transport
 
 
 class CpuModelTests(unittest.TestCase):
@@ -23,3 +23,20 @@ class CpuModelTests(unittest.TestCase):
                 self.assertEqual(_memory_total_bytes(), expected)
         with patch('agent.agent.Path.read_bytes', side_effect=[OSError('missing'), b'Board\x00 name\n']):
             self.assertEqual(_device_tree_model(), 'Board name')
+
+    def test_network_transport_from_proc_route(self):
+        cases = [
+            ('Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\n'
+             'wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\n', 'WIFI'),
+            ('Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\n'
+             'wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\n'
+             'usb0\t00000000\t0100000A\t0003\t0\t0\t100\n', '4G'),
+            ('Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\n'
+             'eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\n', 'ETH'),
+            ('Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\n'
+             'eth0\t0001A8C0\t00000000\t0001\t0\t0\t0\n', None),
+            ('', None),
+        ]
+        for content, expected in cases:
+            with self.subTest(expected=expected), patch('agent.agent._read_text', return_value=content):
+                self.assertEqual(_network_transport(), expected)

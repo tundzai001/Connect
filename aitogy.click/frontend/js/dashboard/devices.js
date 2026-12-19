@@ -1,4 +1,4 @@
-import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, sensorFacts } from './health.js';
+import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, networkTypeLabel, protocolLabel, sensorFacts } from './health.js';
 import { $, deviceOnline, escapeHtml, relativeTime, state } from './state.js';
 
 function clientVersion(device) {
@@ -64,10 +64,12 @@ function healthMarkup(device) {
     }
     const age = relativeTime(device.inventory_updated_at || device.last_seen_at);
     const onlineClass = deviceOnline(device) ? ' is-live' : ' is-stale';
-    const transportLabel = info.cellular?.transport || (device.transport && device.transport !== 'none' ? device.transport.toUpperCase() : '');
+    const network = networkTypeLabel(info);
+    const protocol = protocolLabel(device);
     const uptimeVal = finiteNumber(info.uptime_seconds);
     const extraFacts = [
-        ...(transportLabel ? [['Mạng', transportLabel]] : []),
+        ...(network ? [['Mạng', network]] : []),
+        ...(protocol ? [['Giao thức', protocol]] : []),
         ...(uptimeVal !== null ? [['Uptime', formatUptime(uptimeVal)]] : []),
     ];
     const sensorMetrics = [
