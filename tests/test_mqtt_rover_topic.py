@@ -105,13 +105,17 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
             (mqtt.MQTT_ERR_SUCCESS, 1),
             (mqtt.MQTT_ERR_NO_CONN, 2),
             (mqtt.MQTT_ERR_SUCCESS, 3),
+            (mqtt.MQTT_ERR_SUCCESS, 4),
+            (mqtt.MQTT_ERR_SUCCESS, 5),
+            (mqtt.MQTT_ERR_SUCCESS, 6),
+            (mqtt.MQTT_ERR_SUCCESS, 7),
         ]
         control._loop = asyncio.get_running_loop()
         control._on_connect(client, None, None, 0)
         await asyncio.sleep(0.01)
         self.assertTrue(control.connected)
         on_state.assert_awaited_once_with(True)
-        self.assertEqual(client.subscribe.call_count, 3)
+        self.assertEqual(client.subscribe.call_count, 7)
 
         control._on_disconnect(client, None, None, 0)
         await asyncio.sleep(0.01)
