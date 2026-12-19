@@ -197,7 +197,7 @@ class ControlPlaneContractTests(unittest.TestCase):
     def test_frontend_matches_public_assets_layout(self):
         main = "\n".join(path.read_text(encoding="utf-8") for path in sorted((CLICK_ROOT / "backend" / "control_plane").glob("*.py")))
         landing = (CLICK_ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('app.mount("/assets", StaticFiles(directory=public_root)', main)
+        self.assertIn('app.mount("/assets", _SafeStaticFiles(directory=public_root)', main)
         self.assertIn('public_root / "index.html"', main)
         self.assertIn("/assets/landing.min.css", landing)
         self.assertIn("/assets/landing.min.js", landing)
@@ -232,7 +232,7 @@ class ControlPlaneContractTests(unittest.TestCase):
         schemas = (CLICK_ROOT / "backend" / "control_plane" / "schemas.py").read_text(encoding="utf-8")
         entities = (CLICK_ROOT / "backend" / "control_plane" / "entities.py").read_text(encoding="utf-8")
         admin_js = (CLICK_ROOT / "frontend" / "js" / "dashboard" / "admin.js").read_text(encoding="utf-8")
-        self.assertIn("device.inventory = {**(device.inventory or {}), **reported_inventory}", backend)
+        self.assertIn("device.inventory = {**prev_inv, **reported_inventory}", backend)
         self.assertIn("_strip_nul", backend)
         self.assertIn("username: str", schemas)
         self.assertIn("username: Mapped[str]", entities)

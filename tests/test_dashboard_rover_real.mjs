@@ -194,7 +194,7 @@ test('real firmware page selects a Base 4G tab from its URL', async () => {
         release.usb_bundle_url = '/api/firmware/releases/v3.0.2/usb.zip';
         await loadFirmwarePage();
         assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /Tải bộ nạp USB \(\.zip\)/);
-        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/firmware\/releases\/v2\.4\.2\/usb\.zip/);
+        assert.match(nodes['#baseFirmwareReleaseList'].innerHTML, /\/api\/firmware\/releases\/v3\.0\.2\/usb\.zip/);
 
         bindManagement(async () => {});
         let prevented = false;

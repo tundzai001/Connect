@@ -44,7 +44,7 @@ test('refresh reports device API errors and preserves selected filters', async (
         api: async path => { if (path.startsWith('/api/devices')) { requested = path; throw new Error('network down'); } return {mqtt: true}; },
         showDeviceError: error => { shown = error.message; },
     };
-    globalThis.location = {pathname: '/dashboard', search: '', href: 'https://connect.test/dashboard', origin: 'https://connect.test'};
+    globalThis.location = {pathname: '/devices', search: '', href: 'https://connect.test/devices', origin: 'https://connect.test'};
     globalThis.refreshHarness.backend = createBackend(globalThis.refreshHarness.api);
     const prefix = 'const {api, backend, state, $, showDeviceError} = globalThis.refreshHarness;';
     const {refresh} = await import(`data:text/javascript;base64,${Buffer.from(`${prefix}\n${source}\nexport {refresh};`).toString('base64')}`);

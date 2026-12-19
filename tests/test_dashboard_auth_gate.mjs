@@ -5,7 +5,7 @@ import test from 'node:test';
 const source = (await readFile(new URL('../aitogy.click/frontend/js/dashboard/main.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\r?\n/gm, '')
     .replace(/^try \{ await bootDashboard\(\); \} catch \(error\) \{ handleBootError\(error\); \}$/m, '');
-const harness = `const {api, mountDashboard} = globalThis.authGateHarness; const backend = {currentUser: api};\n${source}\nexport {bootDashboard};`;
+const harness = `const state = {}; const {api, mountDashboard} = globalThis.authGateHarness; const backend = {currentUser: api};\n${source}\nexport {bootDashboard};`;
 
 test('dashboard waits for authentication before rendering', async () => {
     let resolveAuth;
