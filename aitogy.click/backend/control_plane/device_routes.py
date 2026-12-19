@@ -16,6 +16,7 @@ from .device_features import (
 )
 from .entities import Device, DeviceGroup, Network, NetworkMember
 from .schemas import BulkTagsRequest, DeviceOut, TagsRequest
+from .socket_routes import push_sensor_config_ws
 from .workspace_routes import require_device_role
 
 DEVICE_NOT_FOUND = "device not found"
@@ -338,5 +339,6 @@ def _register_tag_bulk_routes(app, database, settings, current_user, require_adm
         if mqtt_pass_alt is not None:
             publish_payload["mqtt_pass_alt"] = mqtt_pass_alt
         mqtt_ctrl = getattr(request.app.state, "mqtt", None)
-        published = await mqtt_ctrl.publish_sensor_config(device_id, publish_payload) if mqtt_ctrl else False
-        return {"device_id": device_id, "sensor_config": inv["sensor_config"], "published": published}
+        published_mqtt = await mqtt_ctrl.publish_sensor_config(device_id, publish_payload) if mqtt_ctrl else False
+        published_ws = await push_sensor_config_ws(device_id, publish_payload)
+        return {"device_id": device_id, "sensor_config": inv["sensor_config"], "published": published_mqtt or published_ws}

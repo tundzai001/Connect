@@ -111,10 +111,27 @@ async def _agent_receive_loop(websocket: WebSocket, connection: AgentConnection,
             )
 
 
+_sensor_sockets: dict[str, WebSocket] = {}
+
+
+async def push_sensor_config_ws(device_id: str, config: dict[str, Any]) -> bool:
+    ws = _sensor_sockets.get(device_id)
+    if ws is None:
+        return False
+    try:
+        await ws.send_json({"type": "sensor_config", "config": config})
+        return True
+    except Exception:
+        if _sensor_sockets.get(device_id) is ws:
+            _sensor_sockets.pop(device_id, None)
+        return False
+
+
 def _register_agent_socket_routes(app, database, registry, record_agent_message, tunnel_hub: TunnelHub) -> None:
     @app.websocket("/ws/sensor/{device_id}")
     async def sensor_socket(websocket: WebSocket, device_id: str) -> None:
         await websocket.accept()
+        _sensor_sockets[device_id] = websocket
         try:
             while True:
                 raw = await websocket.receive_json()
@@ -123,6 +140,9 @@ def _register_agent_socket_routes(app, database, registry, record_agent_message,
                     await record_agent_message(device_id, event, "websocket")
         except (WebSocketDisconnect, ValueError):
             pass
+        finally:
+            if _sensor_sockets.get(device_id) is websocket:
+                _sensor_sockets.pop(device_id, None)
 
     @app.websocket("/ws/agent/{device_id}")
     async def agent_socket(websocket: WebSocket, device_id: str) -> None:
