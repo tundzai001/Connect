@@ -15,8 +15,8 @@ runs:
         SONAR_TOKEN: ${{ inputs.token }}
       with:
         args: >
-          -Dsonar.projectKey=tundzai001_Connect
-          -Dsonar.organization=tundzai001
+          -Dsonar.projectKey=tundzai001_Connect2
+          -Dsonar.organization=tundzai001-oss
           -Dsonar.sources=${{ inputs.scope == 'backend-agent' && '.' || 'aitogy.click/frontend' }}
           -Dsonar.tests=tests
           -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**${{ inputs.scope == 'backend-agent' && ',aitogy.click/frontend/**' || inputs.scope == 'frontend' && ',**/*.css' || '' }}

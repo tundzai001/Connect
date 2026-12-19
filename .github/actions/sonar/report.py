@@ -40,7 +40,7 @@ scope = (
     else {'branch': ref_name}
 )
 try:
-    params = urlencode({'componentKeys': 'tundzai001_Connect', 'resolved': 'false', 'ps': 100, **scope})
+    params = urlencode({'componentKeys': 'tundzai001_Connect2', 'resolved': 'false', 'ps': 100, **scope})
     req2 = urllib.request.Request(f'https://sonarcloud.io/api/issues/search?{params}', headers={'Authorization': auth})
     with urllib.request.urlopen(req2) as r:
         res2 = json.loads(r.read().decode())
@@ -48,7 +48,7 @@ try:
 except Exception as e:
     print('ERR issues:', e)
 try:
-    params = urlencode({'component': 'tundzai001_Connect', **scope, 'metricKeys': 'coverage,new_coverage,new_lines_to_cover,new_uncovered_lines'})
+    params = urlencode({'component': 'tundzai001_Connect2', **scope, 'metricKeys': 'coverage,new_coverage,new_lines_to_cover,new_uncovered_lines'})
     req3 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component?{params}', headers={'Authorization': auth})
     with urllib.request.urlopen(req3) as r:
         measures = json.loads(r.read().decode()).get('component', {}).get('measures', [])
@@ -56,7 +56,7 @@ try:
 except Exception as e:
     print('ERR coverage total:', e)
 try:
-    params = urlencode({'component': 'tundzai001_Connect', **scope, 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines', 'qualifiers': 'FIL', 'strategy': 'leaves', 'ps': '500'})
+    params = urlencode({'component': 'tundzai001_Connect2', **scope, 'metricKeys': 'new_coverage,new_lines_to_cover,new_uncovered_lines', 'qualifiers': 'FIL', 'strategy': 'leaves', 'ps': '500'})
     req4 = urllib.request.Request(f'https://sonarcloud.io/api/measures/component_tree?{params}', headers={'Authorization': auth})
     with urllib.request.urlopen(req4) as r:
         tree = json.loads(r.read().decode()).get('components', [])
