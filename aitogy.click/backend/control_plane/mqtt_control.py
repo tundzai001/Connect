@@ -56,6 +56,21 @@ def build_sensor_telemetry_event(device_id: str, data: dict[str, Any], *, topic_
             info["sensors"] = sensors_clean
     if data.get("transport") in ("WIFI", "4G", "ETH"):
         info["cellular"] = {"transport": data["transport"]}
+    rs485_connected = data.get("rs485_connected")
+    sensor_status = data.get("sensor_status")
+    sensor_error = data.get("sensor_error")
+    if isinstance(rs485_connected, bool) or isinstance(sensor_status, str) or isinstance(sensor_error, str):
+        status_obj: dict[str, Any] = {}
+        if isinstance(rs485_connected, bool):
+            status_obj["connected"] = rs485_connected
+        elif isinstance(sensor_status, str):
+            status_obj["connected"] = sensor_status.lower() not in {"disconnected", "error", "missing", "offline"}
+        if isinstance(sensor_status, str) and sensor_status.strip():
+            status_obj["status"] = sensor_status.strip()[:64]
+        if isinstance(sensor_error, str) and sensor_error.strip():
+            status_obj["error"] = sensor_error.strip()[:120]
+        if status_obj:
+            info["sensor_status"] = status_obj
     heap = data.get("free_heap_bytes")
     if type(heap) is int and 0 <= heap <= 2**32:
         info["memory"] = {"free_heap_bytes": heap}

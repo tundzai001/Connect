@@ -313,6 +313,20 @@ test('device health separates network link (WIFI/4G) from data protocol (MQTT/We
         await openHealth('pi-wifi');
         assert.match(get('healthContent').innerHTML, /<small>Mạng<\/small><strong>4G<\/strong>/);
         assert.match(get('healthContent').innerHTML, /<small>Giao thức<\/small><strong>MQTT<\/strong>/);
+
+        state.devices = [{
+            id: 'pi-no-rs485', status: 'online', provisioned: true, transport: 'mqtt',
+            inventory: {
+                system_info: {
+                    ...baseInfo,
+                    cellular: {transport: 'WIFI'},
+                    sensors: {water_level: {level_m: 0.324, pressure_kpa: 3.17}},
+                    sensor_status: {connected: false, error: 'Chưa tìm thấy RS485'},
+                },
+            },
+        }];
+        renderDevices();
+        assert.match(get('deviceList').innerHTML, /health-mini is-danger"><span>RS485<\/span><strong>Chưa tìm thấy RS485<\/strong>/);
     } finally {
         stopHealthPoll();
         backend.deviceHealth = original;

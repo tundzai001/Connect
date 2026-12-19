@@ -38,6 +38,12 @@ export function protocolLabel(device) {
     return transport === 'websocket' ? 'WebSocket' : String(transport).toUpperCase();
 }
 
+export function sensorAlertText(info) {
+    const status = info?.sensor_status;
+    if (!status || status.connected !== false) return '';
+    return status.error || status.status || 'Chưa tìm thấy';
+}
+
 export function isEsp(device, info = device?.inventory?.system_info) {
     return device?.device_type === 'rover_monitoring' || device?.capabilities?.rover_monitoring === true
         || /^esp(?:32|8266|-idf|ressif)/i.test(device?.platform || '')
@@ -55,6 +61,11 @@ const SENSOR_METRIC_LABELS = {
     value: ['Giá trị', '', 3],
 };
 
+const SENSOR_STRING_LABELS = {
+    status: 'Trạng thái',
+    error: 'Lỗi',
+};
+
 export function sensorFacts(info) {
     const sensors = info?.sensors;
     if (!sensors || typeof sensors !== 'object') return [];
@@ -70,7 +81,7 @@ export function sensorFacts(info) {
             } else if (num !== null) {
                 facts.push([key, String(num)]);
             } else if (typeof raw === 'string' && raw) {
-                facts.push([key, raw]);
+                facts.push([SENSOR_STRING_LABELS[key] || key, raw]);
             }
         }
     }
