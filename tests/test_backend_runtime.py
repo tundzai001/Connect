@@ -138,6 +138,26 @@ class AgentTelemetryTests(unittest.TestCase):
         self.assertEqual(self.device.status, "online")
         self.assertIsNotNone(self.device.last_seen_at)
 
+    def test_sensor_telemetry_updates_and_clears_sensor_status(self):
+        self.device.provisioned = True
+        self.device.device_type = "environment_monitoring"
+        self.device.inventory = {"system_info": {"cellular": {"transport": "WIFI"}}}
+        asyncio.run(self.record("pi-office", {
+            "type": "sensor_telemetry",
+            "payload": {"system_info": {
+                "cellular": {"transport": "4G"},
+                "sensor_status": {"connected": False, "error": "Chua tim thay RS485"},
+            }},
+        }, "mqtt"))
+        sys_info = self.device.inventory["system_info"]
+        self.assertEqual(sys_info["cellular"], {"transport": "4G"})
+        self.assertEqual(sys_info["sensor_status"]["connected"], False)
+        asyncio.run(self.record("pi-office", {
+            "type": "sensor_telemetry",
+            "payload": {"system_info": {"level_m": 0.5, "sensors": {"water_level": {"level_m": 0.5}}}},
+        }, "mqtt"))
+        self.assertNotIn("sensor_status", self.device.inventory["system_info"])
+
     def test_device_name_is_trimmed_before_length_validation(self):
         self.assertEqual(ProvisionRequest(name="  Pi office  ").name, "Pi office")
         with self.assertRaises(ValidationError):

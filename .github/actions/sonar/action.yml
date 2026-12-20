@@ -19,7 +19,7 @@ runs:
           -Dsonar.organization=tundzai001-oss
           -Dsonar.sources=${{ inputs.scope == 'backend-agent' && '.' || 'aitogy.click/frontend' }}
           -Dsonar.tests=tests
-          -Dsonar.exclusions=tests/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**${{ inputs.scope == 'backend-agent' && ',aitogy.click/frontend/**' || inputs.scope == 'frontend' && ',**/*.css' || '' }}
+          -Dsonar.exclusions=tests/**,.github/**,coverage.xml,coverage/**,aitogy.click/frontend/dist/**,aitogy.click/frontend/js/vendor/**${{ inputs.scope == 'backend-agent' && ',aitogy.click/frontend/**' || inputs.scope == 'frontend' && ',**/*.css' || '' }}
           ${{ inputs.scope == 'frontend-css' && '-Dsonar.inclusions=**/*.css' || '' }}
           ${{ inputs.scope == 'backend-agent' && '-Dsonar.python.coverage.reportPaths=coverage.xml' || '' }}
           ${{ inputs.scope == 'frontend' && '-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info' || '' }}
