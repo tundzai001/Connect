@@ -151,7 +151,7 @@ class AgentTelemetryTests(unittest.TestCase):
         }, "mqtt"))
         sys_info = self.device.inventory["system_info"]
         self.assertEqual(sys_info["cellular"], {"transport": "4G"})
-        self.assertEqual(sys_info["sensor_status"]["connected"], False)
+        self.assertFalse(sys_info["sensor_status"]["connected"])
         asyncio.run(self.record("pi-office", {
             "type": "sensor_telemetry",
             "payload": {"system_info": {"level_m": 0.5, "sensors": {"water_level": {"level_m": 0.5}}}},

@@ -152,9 +152,10 @@ class RoverFirmwareReleaseSyncTests(unittest.IsolatedAsyncioTestCase):
             "https://github.com/example/rover/releases/latest?download=1",
             "https://github.com/example/rover/releases/tag/v1.2.3",
         ):
-            with self.subTest(url=url), self.assertRaises(FirmwareReleaseSyncError):
+            with self.subTest(url=url):
                 settings = self.settings.model_copy(update={"rover_firmware_releases_url": url})
-                await sync_latest_rover_firmware_release(settings, self.db, self.fetcher)
+                with self.assertRaises(FirmwareReleaseSyncError):
+                    await sync_latest_rover_firmware_release(settings, self.db, self.fetcher)
 
         for tag in ("latest", "v1.2", "v01.2.3"):
             with self.subTest(tag=tag):
@@ -232,8 +233,10 @@ class RoverFirmwareReleaseSyncTests(unittest.IsolatedAsyncioTestCase):
         scenarios.append(("unsafe URL", release, assets))
 
         for label, release, assets in scenarios:
-            with self.subTest(case=label), self.assertRaises(FirmwareReleaseSyncError):
-                await sync_latest_rover_firmware_release(self.settings, self.db, self.fetcher_for(release, assets))
+            with self.subTest(case=label):
+                fetcher = self.fetcher_for(release, assets)
+                with self.assertRaises(FirmwareReleaseSyncError):
+                    await sync_latest_rover_firmware_release(self.settings, self.db, fetcher)
 
     async def test_rejects_same_version_with_different_digest_and_rolls_back_db_failure(self):
         await save_release(self.db, self.tag, b'\xe9' + bytes(33), 'test', model=RoverFirmwareRelease, max_bytes=1024)

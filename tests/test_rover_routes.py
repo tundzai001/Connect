@@ -161,11 +161,13 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
     async def test_ntrip_rejects_bad_host_url_offline_and_non_rover(self):
         endpoints = self.config_router()
         request = RoverNtripRequest(name="R", host="caster.example.com", mountpoint="RTCM")
+        bad_host_req = request.model_copy(update={"host": "bad host"})
         with self.assertRaises(HTTPException) as invalid_host:
-            await endpoints["set_ntrip_config"]("rover-1", request.model_copy(update={"host": "bad host"}), self.user)
+            await endpoints["set_ntrip_config"]("rover-1", bad_host_req, self.user)
         self.assertEqual(invalid_host.exception.status_code, 400)
+        bad_ws_req = request.model_copy(update={"websocket_base_url": "ws://insecure.example"})
         with self.assertRaises(HTTPException) as invalid_ws:
-            await endpoints["set_ntrip_config"]("rover-1", request.model_copy(update={"websocket_base_url": "ws://insecure.example"}), self.user)
+            await endpoints["set_ntrip_config"]("rover-1", bad_ws_req, self.user)
         self.assertEqual(invalid_ws.exception.status_code, 422)
         self.device.mqtt_connected = False
         with self.assertRaises(HTTPException) as offline:
@@ -275,8 +277,9 @@ class RoverRoutesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mismatch.exception.status_code, 409)
 
         self.write_release()
+        no_mqtt_endpoints = self.firmware_router(SimpleNamespace(connected=False))
         with self.assertRaises(HTTPException) as no_mqtt:
-            await self.firmware_router(SimpleNamespace(connected=False))["update_rover_firmware"]("rover-1", self.user)
+            await no_mqtt_endpoints["update_rover_firmware"]("rover-1", self.user)
         self.assertEqual(no_mqtt.exception.status_code, 503)
         with self.assertRaises(HTTPException) as no_device:
             self.device = None
