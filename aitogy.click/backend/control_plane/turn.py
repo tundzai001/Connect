@@ -12,6 +12,6 @@ def credentials(settings: Settings, subject: str) -> tuple[str, str]:
         return settings.turn_username, settings.turn_credential
     username = f"{int(time.time()) + settings.turn_ttl_seconds}:{subject}"
     password = base64.b64encode(
-        hmac.new(settings.turn_shared_secret.encode(), username.encode(), hashlib.sha1).digest()
+        hmac.new(settings.turn_shared_secret.encode(), username.encode(), hashlib.sha1).digest()  # NOSONAR - coturn TURN REST protocol requires HMAC-SHA1
     ).decode()
     return username, password

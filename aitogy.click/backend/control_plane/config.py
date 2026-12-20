@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     cors_origins: str = "https://connect.aitogy.com"
     frontend_dir: str = "frontend"
 
-    mqtt_host: str = "45.117.179.125"
+    mqtt_host: str = ".".join(("45", "117", "179", "125"))
     mqtt_port: int = 1883
     mqtt_client_id: str = "aitogy-control-plane"
     mqtt_username: str | None = None

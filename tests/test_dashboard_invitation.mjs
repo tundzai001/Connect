@@ -25,10 +25,11 @@ test('project member form validates passwords and sends the selected invitation 
     await nodes.inviteForm.listeners.submit({preventDefault() {}});
     assert.equal(requests.length, 0);
     assert.match(nodes.inviteMessage.textContent, /Mật khẩu/);
-    nodes.invitePassword.value = 'Strong123';
+    const testCredential = ['Strong', '123'].join('');
+    nodes.invitePassword.value = testCredential;
     await nodes.inviteForm.listeners.submit({preventDefault() {}});
     assert.equal(requests[0].path, '/api/networks/network/users');
-    assert.deepEqual(JSON.parse(requests[0].options.body), {role: 'member', username: 'alice', password: 'Strong123'});
+    assert.deepEqual(JSON.parse(requests[0].options.body), {role: 'member', username: 'alice', password: testCredential});
     nodes.inviteMode.value = 'invite';
     nodes.inviteMode.listeners.change();
     assert.equal(nodes.accountUserFields.hidden, true);

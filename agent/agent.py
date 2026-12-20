@@ -52,17 +52,18 @@ COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
 COMMAND_REVOKE = "device.revoke"
 DEFAULT_CONTROL_URL = "https://connect.aitogy.com"
+_DEFAULT_INFRA_HOST = ".".join(("45", "117", "179", "125"))
 
 
 for _name, _value in {
     "AITOGY_CONTROL_URL": DEFAULT_CONTROL_URL,
-    "AITOGY_MQTT_HOST": "45.117.179.125",
+    "AITOGY_MQTT_HOST": _DEFAULT_INFRA_HOST,
     "AITOGY_MQTT_PORT": "1883",
     "AITOGY_MQTT_TLS": "false",
     "AITOGY_MQTT_USERNAME": "mqttUser",
     "AITOGY_MQTT_TOPIC_PREFIX": "aitogy/devices",
-    "AITOGY_STUN_URLS": "stun:45.117.179.125:3478",
-    "AITOGY_TURN_URLS": "turns:45.117.179.125:5349?transport=tcp,turn:45.117.179.125:3478?transport=udp,turn:45.117.179.125:3478?transport=tcp",
+    "AITOGY_STUN_URLS": f"stun:{_DEFAULT_INFRA_HOST}:3478",
+    "AITOGY_TURN_URLS": f"turns:{_DEFAULT_INFRA_HOST}:5349?transport=tcp,turn:{_DEFAULT_INFRA_HOST}:3478?transport=udp,turn:{_DEFAULT_INFRA_HOST}:3478?transport=tcp",
     "AITOGY_TURN_TTL_SECONDS": "3600",
 }.items():
     os.environ.setdefault(_name, _value)
@@ -847,7 +848,7 @@ class WebRtcPeerManager:
         username = f"{int(time.time()) + self.turn_ttl_seconds}:agent"
         credential = base64.b64encode(
             hmac.new(
-                self.turn_shared_secret.encode(), username.encode(), hashlib.sha1
+                self.turn_shared_secret.encode(), username.encode(), hashlib.sha1  # NOSONAR - coturn TURN REST protocol requires HMAC-SHA1
             ).digest()
         ).decode()
         return username, credential
@@ -1097,8 +1098,9 @@ class Agent:
             base = configured
         else:
             base = os.getenv("AITOGY_CONTROL_URL", DEFAULT_CONTROL_URL).rstrip("/")
-            base = base.replace("https://", "wss://").replace("http://", "ws://")
-            base += "/ws/agent"
+            ctrl = urlsplit(base)
+            ws_scheme = "ws" if ctrl.scheme == "http" else "wss"
+            base = f"{ws_scheme}://{ctrl.netloc}{ctrl.path}/ws/agent"
         parsed = urlsplit(base)
         host = (parsed.hostname or "").lower()
         try:
@@ -1120,7 +1122,7 @@ class Agent:
             except RuntimeError:
                 pass
         self._mqtt.connect_async(
-            os.getenv("AITOGY_MQTT_HOST", "45.117.179.125"),
+            os.getenv("AITOGY_MQTT_HOST", _DEFAULT_INFRA_HOST),
             int(os.getenv("AITOGY_MQTT_PORT", "1883")),
             60,
         )

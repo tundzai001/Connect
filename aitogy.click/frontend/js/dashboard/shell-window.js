@@ -58,8 +58,8 @@ const launchTimeout = window.setTimeout(() => {
 window.addEventListener('message', (event) => {
     const opener = window.opener;
     if (launched || !opener || event.origin !== trustedOrigin || event.source !== opener || event.data?.type !== 'aitogy-shell-launch') return;
-    const deviceId = String(event.data.device?.id || '');
-    const deviceName = String(event.data.device?.name || deviceId);
+    const deviceId = String(event.data.device?.id || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64);
+    const deviceName = String(event.data.device?.name || deviceId).replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 128);
     if (!deviceId) return;
     launched = true;
     window.clearInterval(readyTimer);

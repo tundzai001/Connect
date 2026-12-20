@@ -500,7 +500,7 @@ async function bootDashboard() {
         const setupButton = event.target.closest('[data-action="setup-rover"]');
         if (setupButton && !setupButton.disabled && openRoverCreate()) {
             $('#roverCreateDevice').value = setupButton.dataset.deviceId;
-            syncRoverCreateFields();
+            void syncRoverCreateFields().catch(() => {});
         }
         const resetButton = event.target.closest('[data-action="reset-rover"]');
         if (resetButton) openRoverReset(resetButton.dataset.deviceId);
