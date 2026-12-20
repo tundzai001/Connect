@@ -214,11 +214,6 @@ export async function openShell(deviceId, devices = []) {
     state.currentDevices = devices;
     const dialog = $('#terminalDialog');
     const device = devices.find((item) => item.id === deviceId);
-    const safeId = String(deviceId || '').replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64);
-    const safeName = String(device?.name || safeId).replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 128);
-    try {
-        if (safeId) sessionStorage.setItem('aitogy_shell_device', JSON.stringify({id: safeId, name: safeName}));
-    } catch (_) {}
     $('#terminalTitle').textContent = `Shell từ xa · ${device?.name || deviceId}`;
     $('#terminalDevice').textContent = deviceId;
     setTerminalState('Đang chuẩn bị phiên riêng tư…');
