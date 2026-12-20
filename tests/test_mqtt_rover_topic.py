@@ -85,29 +85,6 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
             result = await control.publish_rover_firmware("rover-42", firmware, "0011223344556677", 6, 3)
 
         self.assertTrue(result)
-
-    def test_build_sensor_telemetry_event_normalizes_rs485_status(self):
-        event = build_sensor_telemetry_event("sensor-1", {
-            "device_id": "sensor-1",
-            "platform": "raspberry_pi",
-            "transport": "WIFI",
-            "rs485_connected": False,
-            "sensor_status": "disconnected",
-            "sensor_error": "Chua tim thay RS485",
-        })
-        self.assertIsNotNone(event)
-        self.assertEqual(event["type"], "sensor_telemetry")
-        self.assertEqual(event["payload"]["system_info"]["cellular"], {"transport": "WIFI"})
-        self.assertEqual(
-            event["payload"]["system_info"]["sensor_status"],
-            {"connected": False, "status": "disconnected", "error": "Chua tim thay RS485"},
-        )
-        fallback = build_sensor_telemetry_event("sensor-1", {
-            "device_id": "sensor-1",
-            "platform": "raspberry_pi",
-            "sensor_status": "error",
-        })
-        self.assertEqual(fallback["payload"]["system_info"]["sensor_status"], {"connected": False, "status": "error"})
         packets = [call.args[1] for call in control._client.publish.call_args_list]
         self.assertEqual(len(packets), 3)
         self.assertTrue(all(call.kwargs["qos"] == 1 for call in control._client.publish.call_args_list))
@@ -216,6 +193,10 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
         with patch('builtins.open', side_effect=AssertionError('OTA must not open a firmware file')):
             result = await control.publish_rover_firmware('rover-42', image, '0011223344556677', 100, 3)
         self.assertTrue(result)
+        packets = [call.args[1] for call in control._client.publish.call_args_list]
+        self.assertEqual(len(packets), 3)
+        self.assertEqual(b''.join(packet[18:] for packet in packets), image)
+        self.assertEqual([int.from_bytes(packet[12:14], 'big') for packet in packets], [0, 1, 2])
 
     def test_build_sensor_telemetry_event_normalizes_rs485_status(self):
         event = build_sensor_telemetry_event("sensor-1", {
@@ -239,7 +220,3 @@ class RoverMqttTopicTests(unittest.IsolatedAsyncioTestCase):
             "sensor_status": "error",
         })
         self.assertEqual(fallback["payload"]["system_info"]["sensor_status"], {"connected": False, "status": "error"})
-        packets = [call.args[1] for call in control._client.publish.call_args_list]
-        self.assertEqual(len(packets), 3)
-        self.assertEqual(b''.join(packet[18:] for packet in packets), image)
-        self.assertEqual([int.from_bytes(packet[12:14], 'big') for packet in packets], [0, 1, 2])
