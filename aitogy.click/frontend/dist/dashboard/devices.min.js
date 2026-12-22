@@ -82,8 +82,8 @@ function healthMarkup(device) {
         ? []
         : sensors.filter(([label]) => !['Đường truyền', 'Hoạt động'].includes(label)).slice(0, 2).map(([l, v]) => [l, v, '']);
     const sensorMetrics = [
-        ...sensorList,
         ...serviceBadges,
+        ...sensorList,
         ...extraFacts.map(([l, v]) => [l, v, '']),
     ]
         .map(([label, value, tone]) => `<span class="health-mini${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></span>`)
