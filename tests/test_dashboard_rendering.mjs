@@ -342,12 +342,24 @@ test('device health separates network link (WIFI/4G) from data protocol (MQTT/We
                     },
                 },
             },
+            {
+                id: 'base-ok', device_type: 'fixed_base', status: 'online', provisioned: true, transport: 'websocket',
+                inventory: {
+                    system_info: {
+                        ...baseInfo,
+                        services: {
+                            'geodetic-agent.service': {installed: true, active: true, state: 'active', sub_state: 'running'},
+                        },
+                    },
+                },
+            },
         ];
         renderDevices();
         const renderedHtml = get('deviceList').innerHTML;
         assert.match(renderedHtml, /health-mini is-danger"><span>RS485<\/span><strong>Chưa tìm thấy RS485<\/strong>/);
         assert.match(renderedHtml, /health-mini is-danger"><span>Mực nước ngầm<\/span><strong>Mất kết nối<\/strong>/);
         assert.match(renderedHtml, /health-mini is-danger"><span>Dịch vụ Base<\/span><strong>Mất kết nối \(failed\)<\/strong>/);
+        assert.match(renderedHtml, /health-mini is-ok"><span>Dịch vụ Base<\/span><strong>Hoạt động<\/strong>/);
         assert.doesNotMatch(renderedHtml, /0\.324 m/);
         backend.deviceHealth = async () => ({
             online: true,

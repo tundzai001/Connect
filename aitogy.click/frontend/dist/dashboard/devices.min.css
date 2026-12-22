@@ -18,7 +18,9 @@
 .health-mini-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .health-mini { display: grid; gap: 3px; min-width: 0; padding: 7px 8px; border: 1px solid var(--dash-line); border-radius: 8px; background: rgba(174, 211, 214, .045); }
 .health-mini span { color: var(--dash-subtle); font: 500 8px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; }
-.health-mini strong { color: var(--dash-ink); font: 600 12px/1 var(--mono); }
+.health-mini strong { color: var(--dash-ink); font: 600 11px/1.2 var(--mono); overflow-wrap: break-word; }
+.health-mini.is-ok { border-color: rgba(52, 211, 153, .32); background: rgba(52, 211, 153, .08); }
+.health-mini.is-ok strong { color: var(--dash-green); }
 .health-mini.is-warning { border-color: rgba(250, 204, 21, .35); background: rgba(250, 204, 21, .07); }
 .health-mini.is-warning strong { color: #fde047; }
 .health-mini.is-danger { border-color: rgba(251, 113, 133, .4); background: rgba(251, 113, 133, .08); }
@@ -434,6 +436,7 @@ html[data-theme="light"] .table-action:hover {
 .devices-page .device-id, .devices-page .health-summary-button small, .devices-page .health-mini span,
 .devices-page .table-footer { color: var(--dash-muted); }
 .devices-page .health-mini span, .devices-page .health-summary-button small { font-size: 10px; }
+.health-mini-grid.is-meta { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
 .devices-page .health-summary-button { min-width: 0; width: 100%; }
 .devices-page .health-mini { padding: 7px 5px; }
 .devices-page .device-last-seen { white-space: normal; font-size: 13px; }

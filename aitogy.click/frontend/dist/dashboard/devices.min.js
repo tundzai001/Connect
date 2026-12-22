@@ -73,10 +73,9 @@ function healthMarkup(device) {
         ...(uptimeVal !== null ? [['Uptime', formatUptime(uptimeVal)]] : []),
     ];
     const sensorAlert = sensorAlertText(info);
-    const downServices = serviceFacts(info, device)
-        .filter(([, , isDown]) => isDown)
-        .map(([label, text]) => [label, text, ' is-danger']);
-    const hideStaleSensors = Boolean(sensorAlert) || downServices.length > 0;
+    const serviceBadges = serviceFacts(info, device)
+        .map(([label, text, isDown]) => [label, isDown ? text : 'Hoạt động', isDown ? ' is-danger' : ' is-ok']);
+    const hideStaleSensors = Boolean(sensorAlert) || serviceBadges.some(([, , tone]) => tone === ' is-danger');
     const sensorList = sensorAlert
         ? [['RS485', sensorAlert, ' is-danger']]
         : hideStaleSensors
@@ -84,13 +83,13 @@ function healthMarkup(device) {
         : sensors.filter(([label]) => !['Đường truyền', 'Hoạt động'].includes(label)).slice(0, 2).map(([l, v]) => [l, v, '']);
     const sensorMetrics = [
         ...sensorList,
-        ...downServices,
+        ...serviceBadges,
         ...extraFacts.map(([l, v]) => [l, v, '']),
     ]
         .map(([label, value, tone]) => `<span class="health-mini${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></span>`)
         .join('');
     const sensorBlock = sensorMetrics
-        ? `<span class="health-mini-grid" style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)">${sensorMetrics}</span>`
+        ? `<span class="health-mini-grid is-meta" style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08)">${sensorMetrics}</span>`
         : '';
     return `<button class="health-summary-button${onlineClass}" type="button" data-action="health" data-device-id="${escapeHtml(device.id)}" aria-label="Xem sức khỏe ${escapeHtml(device.name || device.id)}">
         ${sensorBlock}
