@@ -44,6 +44,43 @@ export function sensorAlertText(info) {
     return status.error || status.status || 'Chưa tìm thấy';
 }
 
+const SERVICE_DISPLAY_NAMES = {
+    'geodetic-agent.service': 'Dịch vụ Base',
+    'water_sensor.service': 'Mực nước ngầm',
+};
+
+const SERVICE_STATE_LABELS = {
+    active: 'Đang chạy',
+    inactive: 'Mất kết nối',
+    failed: 'Mất kết nối',
+    activating: 'Đang khởi động',
+    deactivating: 'Đang dừng',
+    'not-found': 'Mất kết nối',
+};
+
+function serviceForDevice(name, device) {
+    const type = device?.device_type;
+    if (name === 'geodetic-agent.service') return !type || type === 'fixed_base' || type === 'mobile_4g';
+    if (name === 'water_sensor.service') return type === 'water_level' || type === 'environment_monitoring';
+    return true;
+}
+
+export function serviceFacts(info, device = null) {
+    const services = info?.services;
+    if (!services || typeof services !== 'object') return [];
+    return Object.entries(services)
+        .filter(([name, meta]) => meta && typeof meta === 'object' && (!device || serviceForDevice(name, device)))
+        .map(([name, meta]) => {
+            const label = SERVICE_DISPLAY_NAMES[name] || name.replace(/\.service$/, '');
+            const state = String(meta.state || (meta.active ? 'active' : 'unknown'));
+            const stateText = SERVICE_STATE_LABELS[state] || state;
+            const detail = meta.active
+                ? (meta.sub_state && meta.sub_state !== 'unknown' ? ` (${meta.sub_state})` : '')
+                : (state !== 'inactive' && state !== 'not-found' ? ` (${state})` : '');
+            return [label, `${stateText}${detail}`, !meta.active, name];
+        });
+}
+
 export function isEsp(device, info = device?.inventory?.system_info) {
     return device?.device_type === 'rover_monitoring' || device?.capabilities?.rover_monitoring === true
         || /^esp(?:32|8266|-idf|ressif)/i.test(device?.platform || '')

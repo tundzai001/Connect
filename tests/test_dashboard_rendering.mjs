@@ -314,19 +314,48 @@ test('device health separates network link (WIFI/4G) from data protocol (MQTT/We
         assert.match(get('healthContent').innerHTML, /<small>Mạng<\/small><strong>4G<\/strong>/);
         assert.match(get('healthContent').innerHTML, /<small>Giao thức<\/small><strong>MQTT<\/strong>/);
 
-        state.devices = [{
-            id: 'pi-no-rs485', status: 'online', provisioned: true, transport: 'mqtt',
-            inventory: {
-                system_info: {
-                    ...baseInfo,
-                    cellular: {transport: 'WIFI'},
-                    sensors: {water_level: {level_m: 0.324, pressure_kpa: 3.17}},
-                    sensor_status: {connected: false, error: 'Chưa tìm thấy RS485'},
+        state.devices = [
+            {
+                id: 'pi-no-rs485', device_type: 'environment_monitoring', status: 'online', provisioned: true, transport: 'mqtt',
+                inventory: {
+                    system_info: {
+                        ...baseInfo,
+                        cellular: {transport: 'WIFI'},
+                        sensors: {water_level: {level_m: 0.324, pressure_kpa: 3.17}},
+                        sensor_status: {connected: false, error: 'Chưa tìm thấy RS485'},
+                        services: {
+                            'water_sensor.service': {installed: false, active: false, state: 'not-found', sub_state: 'unknown'},
+                            'geodetic-agent.service': {installed: true, active: true, state: 'active', sub_state: 'running'},
+                        },
+                    },
                 },
             },
-        }];
+            {
+                id: 'base-down', device_type: 'fixed_base', status: 'online', provisioned: true, transport: 'mqtt',
+                inventory: {
+                    system_info: {
+                        ...baseInfo,
+                        services: {
+                            'water_sensor.service': {installed: false, active: false, state: 'not-found', sub_state: 'unknown'},
+                            'geodetic-agent.service': {installed: true, active: false, state: 'failed', sub_state: 'failed'},
+                        },
+                    },
+                },
+            },
+        ];
         renderDevices();
-        assert.match(get('deviceList').innerHTML, /health-mini is-danger"><span>RS485<\/span><strong>Chưa tìm thấy RS485<\/strong>/);
+        const renderedHtml = get('deviceList').innerHTML;
+        assert.match(renderedHtml, /health-mini is-danger"><span>RS485<\/span><strong>Chưa tìm thấy RS485<\/strong>/);
+        assert.match(renderedHtml, /health-mini is-danger"><span>Mực nước ngầm<\/span><strong>Mất kết nối<\/strong>/);
+        assert.match(renderedHtml, /health-mini is-danger"><span>Dịch vụ Base<\/span><strong>Mất kết nối \(failed\)<\/strong>/);
+        assert.doesNotMatch(renderedHtml, /0\.324 m/);
+        backend.deviceHealth = async () => ({
+            online: true,
+            system_info: state.devices[0].inventory.system_info,
+        });
+        await openHealth('pi-no-rs485');
+        assert.match(get('healthContent').innerHTML, /<small>Mực nước ngầm<\/small><strong>Mất kết nối<\/strong>/);
+        assert.doesNotMatch(get('healthContent').innerHTML, /0\.324 m/);
     } finally {
         stopHealthPoll();
         backend.deviceHealth = original;

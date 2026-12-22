@@ -1,4 +1,4 @@
-import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, networkTypeLabel, protocolLabel, sensorAlertText, sensorFacts } from './health.js';
+import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, networkTypeLabel, protocolLabel, sensorAlertText, sensorFacts, serviceFacts } from './health.js';
 import { $, deviceOnline, escapeHtml, relativeTime, state } from './state.js';
 
 function clientVersion(device) {
@@ -73,11 +73,18 @@ function healthMarkup(device) {
         ...(uptimeVal !== null ? [['Uptime', formatUptime(uptimeVal)]] : []),
     ];
     const sensorAlert = sensorAlertText(info);
+    const downServices = serviceFacts(info, device)
+        .filter(([, , isDown]) => isDown)
+        .map(([label, text]) => [label, text, ' is-danger']);
+    const hideStaleSensors = Boolean(sensorAlert) || downServices.length > 0;
     const sensorList = sensorAlert
         ? [['RS485', sensorAlert, ' is-danger']]
+        : hideStaleSensors
+        ? []
         : sensors.filter(([label]) => !['Đường truyền', 'Hoạt động'].includes(label)).slice(0, 2).map(([l, v]) => [l, v, '']);
     const sensorMetrics = [
         ...sensorList,
+        ...downServices,
         ...extraFacts.map(([l, v]) => [l, v, '']),
     ]
         .map(([label, value, tone]) => `<span class="health-mini${tone}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></span>`)

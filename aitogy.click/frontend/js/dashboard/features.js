@@ -1,4 +1,4 @@
-import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, networkTypeLabel, protocolLabel, sensorAlertText, sensorFacts } from './health.js';
+import { espFacts, finiteNumber, formatBytes, formatUptime, isEsp, networkTypeLabel, protocolLabel, sensorAlertText, sensorFacts, serviceFacts } from './health.js';
 import { backend } from '../api.js';
 import { $, escapeHtml, relativeTime, state } from './state.js';
 
@@ -86,6 +86,11 @@ function renderHealth(response, device) {
     const sensorAlertFact = sensorAlert
         ? `<span><small>RS485</small><strong>${escapeHtml(sensorAlert)}</strong></span>`
         : '';
+    const serviceList = serviceFacts(info, device);
+    const hideStaleSensors = Boolean(sensorAlert) || serviceList.some(([, , isDown]) => isDown);
+    const serviceFactHtml = serviceList
+        .map(([name, text]) => `<span><small>${escapeHtml(name)}</small><strong>${escapeHtml(text)}</strong></span>`)
+        .join('');
     content.innerHTML = `${header}
     ${missing}
     <div class="health-meter-grid">
@@ -94,10 +99,11 @@ function renderHealth(response, device) {
         ${healthMeter('Ổ cứng', 'device-hdd', disk, '%', 85, 95)}
         ${healthMeter('Nhiệt độ', 'thermometer-half', temperature, '°C', 70, 80, 100)}
     </div>
-    ${sensors.length ? `<div class="health-facts esp-facts">${sensors.map(([label, value]) => `<span><small>${label}</small><strong>${escapeHtml(value)}</strong></span>`).join('')}</div>` : ''}
+    ${sensors.length && !hideStaleSensors ? `<div class="health-facts esp-facts">${sensors.map(([label, value]) => `<span><small>${label}</small><strong>${escapeHtml(value)}</strong></span>`).join('')}</div>` : ''}
     <div class="health-facts">
         <span><small>Uptime</small><strong>${escapeHtml(formatUptime(info.uptime_seconds))}</strong></span>
         ${sensorAlertFact}
+        ${serviceFactHtml}
         ${networkFact}
         ${protocolFact}
         ${diskFact}

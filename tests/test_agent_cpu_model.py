@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from agent.agent import _cpu_model, _device_tree_model, _memory_total_bytes, _network_transport
+from agent.agent import _check_services, _cpu_model, _device_tree_model, _memory_total_bytes, _network_transport
 
 
 class CpuModelTests(unittest.TestCase):
@@ -40,3 +40,26 @@ class CpuModelTests(unittest.TestCase):
         for content, expected in cases:
             with self.subTest(expected=expected), patch('agent.agent._read_text', return_value=content):
                 self.assertEqual(_network_transport(), expected)
+
+    def test_check_services_reports_water_sensor_and_geodetic_agent(self):
+        from types import SimpleNamespace
+        outputs = {
+            'water_sensor.service': SimpleNamespace(
+                returncode=0,
+                stdout='LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n',
+            ),
+            'geodetic-agent.service': SimpleNamespace(
+                returncode=0,
+                stdout='LoadState=loaded\nActiveState=failed\nSubState=failed\nUnitFileState=enabled\n',
+            ),
+        }
+        with patch('agent.agent.os.name', 'posix'), \
+             patch('agent.agent.shutil.which', return_value='/usr/bin/systemctl'), \
+             patch('agent.agent.subprocess.run', side_effect=lambda cmd, **_: outputs[cmd[2]]):
+            services = _check_services()
+        self.assertEqual(services['water_sensor.service'], {
+            'installed': True, 'active': True, 'state': 'active', 'sub_state': 'running', 'enabled': True,
+        })
+        self.assertEqual(services['geodetic-agent.service'], {
+            'installed': True, 'active': False, 'state': 'failed', 'sub_state': 'failed', 'enabled': True,
+        })

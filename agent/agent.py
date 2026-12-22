@@ -15,6 +15,7 @@ import re
 import signal
 import socket
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -461,6 +462,64 @@ def _cpu_frequency_mhz() -> float | None:
     except Exception:
         pass
     return None
+
+
+_DEFAULT_CHECKED_SERVICES = ("water_sensor.service", "geodetic-agent.service")
+_SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9_.@-]+$")
+
+
+def _checked_service_names() -> tuple[str, ...]:
+    raw = os.getenv("AITOGY_CHECK_SERVICES", "").strip()
+    if not raw:
+        return _DEFAULT_CHECKED_SERVICES
+    names = [item.strip() for item in raw.split(",") if _SERVICE_NAME_RE.match(item.strip())]
+    return tuple(dict.fromkeys(names)) or _DEFAULT_CHECKED_SERVICES
+
+
+def _inspect_systemd_service(service_name: str) -> dict[str, object] | None:
+    if os.name != "posix" or not shutil.which("systemctl") or not _SERVICE_NAME_RE.match(service_name):
+        return None
+    try:
+        result = subprocess.run(
+            [
+                "systemctl",
+                "show",
+                service_name,
+                "--property=LoadState,ActiveState,SubState,UnitFileState",
+                "--no-pager",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0 and not result.stdout:
+        return None
+    props: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            props[key.strip()] = value.strip()
+    load_state = props.get("LoadState", "")
+    active_state = props.get("ActiveState", "") or "unknown"
+    return {
+        "installed": load_state == "loaded",
+        "active": active_state == "active",
+        "state": active_state if load_state == "loaded" else (load_state or "not-found"),
+        "sub_state": props.get("SubState", "") or "unknown",
+        "enabled": props.get("UnitFileState", "") == "enabled",
+    }
+
+
+def _check_services() -> dict[str, dict[str, object]]:
+    statuses: dict[str, dict[str, object]] = {}
+    for name in _checked_service_names():
+        info = _inspect_systemd_service(name)
+        if info is not None:
+            statuses[name] = info
+    return statuses
 
 
 class AtomicCommitUncertain(OSError):
@@ -1198,6 +1257,9 @@ class Agent:
             network_transport = _network_transport()
             if network_transport:
                 sample["cellular"] = {"transport": network_transport}
+            services = _check_services()
+            if services:
+                sample["services"] = services
             self._health_cache = sample
             self._health_cached_at = now
             return dict(sample)
