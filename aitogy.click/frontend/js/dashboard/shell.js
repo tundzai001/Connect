@@ -2,16 +2,29 @@ import { backend } from '../api.js';
 import { getToken } from '../auth.js';
 import { $, newSessionId, state, wsUrl } from './state.js';
 
-function writeTerminal(value) {
-    if (state.restartingAgent) return;
-    state.terminal?.write(String(value ?? ''));
-}
-
-const AGENT_RESTART_CMD = /(?:^|[;&|]\s*)(?:sudo\s+)?systemctl\s+(?:restart|reload-or-restart)\s+agent_[^\s;&|]*|bash\s+agent\/setup-service\.sh\b/;
+const ANSI_ESCAPE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const AGENT_RESTART_CMD = /(?:^|[;&|$#]\s*)(?:sudo\s+)?systemctl\s+(?:restart|reload-or-restart)\s+agent\S*|bash\s+agent\/setup-service\.sh\b/;
 let commandBuffer = '';
+let recentTerminalLine = '';
 let restartProgressTimer = 0;
 let restartTimeoutTimer = 0;
 let restartRetryTimer = 0;
+
+function writeTerminal(value) {
+    if (state.restartingAgent) return;
+    const text = String(value ?? '');
+    const clean = text.replace(ANSI_ESCAPE, '');
+    for (const ch of clean) {
+        if (ch === '\n' || ch === '\r') {
+            recentTerminalLine = '';
+        } else if (ch === '\b' || ch === '\x7f') {
+            recentTerminalLine = recentTerminalLine.slice(0, -1);
+        } else if (ch >= ' ') {
+            recentTerminalLine = (recentTerminalLine + ch).slice(-300);
+        }
+    }
+    state.terminal?.write(text);
+}
 
 function clearRestartTimers() {
     window.clearInterval(restartProgressTimer);
@@ -194,8 +207,12 @@ function trackCommandInput(data) {
     for (const ch of String(data || '')) {
         if (ch === '\r' || ch === '\n') {
             const line = commandBuffer.trim();
+            const echoed = recentTerminalLine.trim();
             commandBuffer = '';
-            if (line && AGENT_RESTART_CMD.test(line)) startAgentRestartOverlay();
+            recentTerminalLine = '';
+            if ((line && AGENT_RESTART_CMD.test(line)) || (echoed && AGENT_RESTART_CMD.test(echoed))) {
+                startAgentRestartOverlay();
+            }
         } else if (ch === '\x7f' || ch === '\b') {
             commandBuffer = commandBuffer.slice(0, -1);
         } else if (ch === '\x03' || ch === '\x15') {
