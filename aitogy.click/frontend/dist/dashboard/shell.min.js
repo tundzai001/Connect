@@ -36,8 +36,11 @@ function clearRestartTimers() {
 }
 
 function setRestartProgress(percent) {
+    const rounded = Math.round(Math.max(0, Math.min(100, percent)));
     const bar = $('#terminalProgressBar');
-    if (bar) bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    const pct = $('#terminalProgressPct');
+    if (bar) bar.style.width = `${rounded}%`;
+    if (pct) pct.textContent = `${rounded}%`;
 }
 
 function startAgentRestartOverlay() {
@@ -54,8 +57,8 @@ function startAgentRestartOverlay() {
         overlay.classList.add('is-restarting');
         overlay.hidden = false;
     }
-    if (title) title.textContent = 'Đang update';
-    if (desc) desc.textContent = 'Đang khởi động lại dịch vụ agent và tự động kết nối lại…';
+    if (title) title.textContent = 'SYSTEM // ĐANG UPDATE';
+    if (desc) desc.textContent = 'Đang khởi động lại dịch vụ agent và đồng bộ lại phiên shell…';
     if (progress) progress.hidden = false;
     if (btn) btn.hidden = true;
     let pct = 12;
@@ -82,12 +85,13 @@ function finishAgentRestartOverlay() {
         return;
     }
     clearRestartTimers();
+    state.restartingAgent = false;
     setRestartProgress(100);
     window.setTimeout(() => {
-        state.restartingAgent = false;
         hideDisconnected();
+        if (!recentTerminalLine.trim()) sendInput('\r');
         state.terminal?.focus();
-    }, 250);
+    }, 280);
 }
 
 export function setTerminalState(value, status = '') {
