@@ -307,6 +307,27 @@ html[data-theme="light"] .health-mini {
 html[data-theme="light"] .health-mini strong {
     color: var(--dash-ink);
 }
+html[data-theme="light"] .health-mini.is-ok {
+    border-color: rgba(5, 150, 105, .32);
+    background: rgba(16, 185, 129, .09);
+}
+html[data-theme="light"] .health-mini.is-ok strong {
+    color: var(--dash-green);
+}
+html[data-theme="light"] .health-mini.is-warning {
+    border-color: rgba(217, 119, 6, .35);
+    background: rgba(245, 158, 11, .09);
+}
+html[data-theme="light"] .health-mini.is-warning strong {
+    color: #b45309;
+}
+html[data-theme="light"] .health-mini.is-danger {
+    border-color: rgba(220, 38, 38, .35);
+    background: rgba(239, 68, 68, .08);
+}
+html[data-theme="light"] .health-mini.is-danger strong {
+    color: var(--dash-red);
+}
 html[data-theme="light"] .table-footer {
     border-top-color: var(--dash-line);
     color: var(--dash-subtle);
