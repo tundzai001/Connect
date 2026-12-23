@@ -801,7 +801,7 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
         return {"device_id": device_id, "group_id": request.group_id}
 
     @router.delete("/devices/{device_id}", responses={403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 401: {"description": "Authentication required"}})
-    async def unbind_device(device_id: str, user=Depends(current_user)) -> dict[str, bool]:
+    async def unbind_device(device_id: str, user=Depends(current_user), purge: bool = False) -> dict[str, bool]:
         async with database.sessions() as session:
             device = await session.get(Device, device_id)
             if device is None:
@@ -811,6 +811,12 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
                 await _network_role(session, network_id, user, auth_enabled, "admin")
             elif auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
                 raise HTTPException(status_code=403, detail="administrator access required")
+            if purge:
+                add_audit(session, "device.deleted", user, device_id, {})
+                await session.delete(device)
+                await session.commit()
+                await revoke_devices([device_id], "device deleted")
+                return {"deleted": True}
             add_audit(session, "device.unbound", user, device_id, {})
             device.network_id = None
             device.group_id = None

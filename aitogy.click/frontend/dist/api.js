@@ -125,6 +125,7 @@ export function createBackend(request = api) {
         finalizeRoverReset: (id, commandId) => request(`${device(id)}/rover/reset/finalize`, payload('POST', {command_id: commandId})),
         resetDevice: (id) => request(`${device(id)}/reset`, {method: 'POST'}),
         finalizeDeviceReset: (id, commandId) => request(`${device(id)}/reset/finalize`, payload('POST', {command_id: commandId})),
+        deleteDevice: (id) => request(`${device(id)}?purge=true`, {method: 'DELETE'}),
         roverFirmwareLatest: () => request('/api/rover/firmware/latest'),
         roverFirmwareReleases: () => request('/api/admin/rover/firmware/releases'),
         deleteRoverFirmwareRelease: (version) => request(`/api/admin/rover/firmware/releases/${encoded(version)}`, {method: 'DELETE'}),

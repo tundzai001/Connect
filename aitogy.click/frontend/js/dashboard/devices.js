@@ -178,7 +178,7 @@ function deviceRow(device, enterIndex = null, monitoring = null) {
     const provisionClass = provisionReady ? '' : ' is-disconnected';
     const provisionTitle = provisionReady ? '' : ' title="Thiết bị chưa kết nối kênh điều khiển"';
     const tool = (action, icon, label, disabled = false) => `
-        <button class="table-action${action === 'reset-rover' || action === 'reset-agent' ? ' is-danger' : ''}" type="button" data-action="${action}" data-device-id="${id}" title="${label}" aria-label="${label}"${disabled ? ' disabled' : ''}>
+        <button class="table-action${action === 'reset-rover' || action === 'reset-agent' || action === 'delete-device' ? ' is-danger' : ''}" type="button" data-action="${action}" data-device-id="${id}" title="${label}" aria-label="${label}"${disabled ? ' disabled' : ''}>
             <i class="bi bi-${icon}" aria-hidden="true"></i><span>${label}</span>
         </button>`;
     const action = monitoring ? monitoringActions(device, monitoring, tool)
@@ -191,7 +191,10 @@ function deviceRow(device, enterIndex = null, monitoring = null) {
             ${tool('manage', 'sliders', 'Quản lý')}
             ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : tool('reset-agent', 'arrow-counterclockwise', 'Reset mới')}
         </div>`
-        : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="${rover ? 'setup-rover' : 'provision'}" data-device-id="${id}"${provisionTitle}${rover && !provisionReady ? ' disabled' : ''}>Thiết lập ${rover ? 'Rover' : 'Base'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
+        : `<div class="device-actions">
+            <button class="connect-button provision-button${provisionClass}" type="button" data-action="${rover ? 'setup-rover' : 'provision'}" data-device-id="${id}"${provisionTitle}${rover && !provisionReady ? ' disabled' : ''}>Thiết lập ${rover ? 'Rover' : 'Base'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+            ${tool('delete-device', 'trash', 'Xoá')}
+        </div>`;
     const entrance = enterIndex === null ? '' : ` class="device-row-enter" style="--device-row-delay:${Math.min(enterIndex, 9) * 42}ms"`;
     return `<tr${entrance}>
         <td data-label="Thiết bị">
@@ -236,11 +239,17 @@ export function renderOverview() {
         $('#pendingPiSummary').textContent = `${pending.length} thiết bị chờ thiết lập · ${connected} đang kết nối`;
         pendingList.innerHTML = pending.map(device => {
             const ready = device.mqtt_connected || device.websocket_connected;
-            return `<button type="button" class="monitoring-project" data-action="pair-pi"
-                data-device-id="${escapeHtml(device.id)}"${ready ? '' : ' disabled'}>
-                <i class="bi bi-pc-display" aria-hidden="true"></i><strong>${escapeHtml(device.name || device.id)}</strong>
-                <span>${escapeHtml(device.id)} · ${ready ? 'Chọn chức năng' : 'Chưa kết nối'}</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
-            </button>`;
+            const id = escapeHtml(device.id);
+            return `<div class="monitoring-project-actions" style="flex-wrap:nowrap">
+                <button type="button" class="monitoring-project" style="flex:1" data-action="pair-pi"
+                    data-device-id="${id}"${ready ? '' : ' disabled'}>
+                    <i class="bi bi-pc-display" aria-hidden="true"></i><strong>${escapeHtml(device.name || device.id)}</strong>
+                    <span>${id} · ${ready ? 'Chọn chức năng' : 'Chưa kết nối'}</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="table-action is-danger" data-action="delete-device" data-device-id="${id}" title="Xoá thiết bị" aria-label="Xoá thiết bị ${id}">
+                    <i class="bi bi-trash" aria-hidden="true"></i><span>Xoá</span>
+                </button>
+            </div>`;
         }).join('') || '<p>Chưa nhận được tín hiệu từ Pi / Linux mới. Kiểm tra kết nối MQTT của agent rồi làm mới Dashboard.</p>';
     }
     const onlineDevices = state.devices.filter(deviceOnline);

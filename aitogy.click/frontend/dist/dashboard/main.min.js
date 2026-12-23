@@ -531,6 +531,17 @@ async function bootDashboard() {
         if (resetButton) openResetDialog('rover', resetButton.dataset.deviceId);
         const agentResetButton = event.target.closest('[data-action="reset-agent"]');
         if (agentResetButton) openResetDialog('agent', agentResetButton.dataset.deviceId);
+        const deleteDeviceButton = event.target.closest('[data-action="delete-device"]');
+        if (deleteDeviceButton) {
+            const id = deleteDeviceButton.dataset.deviceId;
+            if (id && window.confirm(`Xoá thiết bị ${id} khỏi danh sách?`)) {
+                deleteDeviceButton.disabled = true;
+                backend.deleteDevice(id).then(() => refresh()).catch((error) => {
+                    deleteDeviceButton.disabled = false;
+                    showDeviceError(error);
+                });
+            }
+        }
     });
     $('#cancelProvision')?.addEventListener('click', closeProvision);
     $('#provisionDialog')?.addEventListener('cancel', closeProvision);
