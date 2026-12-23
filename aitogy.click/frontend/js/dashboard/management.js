@@ -47,6 +47,8 @@ export async function openManageDevice(deviceId) {
             || ['owner', 'admin'].includes(state.user?.role)), 'Chọn dự án', networkId || '');
     }
     $('#manageRoverSection').hidden = !isRover;
+    const dangerSection = $('#manageDangerSection');
+    if (dangerSection) dangerSection.hidden = isRover || placementOnly;
     $('#unbindDevice').hidden = isRover || placementOnly;
     $('#manageRoverSection').querySelectorAll('input, select').forEach((input) => { input.disabled = !isRover; });
     $('#roverFirmwareStatus').hidden = true;

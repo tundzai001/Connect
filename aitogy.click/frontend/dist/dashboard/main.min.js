@@ -517,6 +517,12 @@ async function bootDashboard() {
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', (event) => submitResetDialog('rover', event));
     $('#agentResetForm')?.addEventListener('submit', (event) => submitResetDialog('agent', event));
+    $('#resetAgentFromManage')?.addEventListener('click', () => {
+        const deviceId = state.managingDeviceId;
+        if (!deviceId) return;
+        $('#manageDeviceDialog')?.close();
+        openResetDialog('agent', deviceId);
+    });
     document.addEventListener('click', (event) => {
         if (event.target.closest('#refreshButton')) refresh().catch(showDeviceError);
         const setupPi = event.target.closest('[data-action="pair-pi"]');
@@ -529,8 +535,6 @@ async function bootDashboard() {
         }
         const resetButton = event.target.closest('[data-action="reset-rover"]');
         if (resetButton) openResetDialog('rover', resetButton.dataset.deviceId);
-        const agentResetButton = event.target.closest('[data-action="reset-agent"]');
-        if (agentResetButton) openResetDialog('agent', agentResetButton.dataset.deviceId);
         const deleteDeviceButton = event.target.closest('[data-action="delete-device"]');
         if (deleteDeviceButton) {
             const id = deleteDeviceButton.dataset.deviceId;
