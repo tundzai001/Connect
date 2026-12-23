@@ -53,6 +53,7 @@ COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
 COMMAND_REVOKE = "device.revoke"
 COMMAND_RESET = "device.reset"
+COMMAND_BASE_RESTART = "base.service.restart"
 DEFAULT_CONTROL_URL = "https://connect.aitogy.com"
 _DEFAULT_INFRA_HOST = ".".join(("45", "117", "179", "125"))
 
@@ -1308,6 +1309,34 @@ class Agent:
         elif message.get("type") == "tunnel_close":
             await self._close_shell(message.get("session_id", ""))
 
+    def _restart_geodetic_service(self, sudo_password: str = "") -> dict:
+        if IS_WINDOWS:
+            return {"ok": False, "error": "unsupported on Windows"}
+        cmd = (
+            ["sudo", "-S", "-p", "", "systemctl", "restart", "geodetic-agent.service"]
+            if sudo_password
+            else ["sudo", "-n", "systemctl", "restart", "geodetic-agent.service"]
+        )
+        try:
+            proc = subprocess.run(
+                cmd,
+                input=f"{sudo_password}\n" if sudo_password else None,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            return {"ok": False, "error": str(error)[:300]}
+        if proc.returncode == 0:
+            return {"ok": True, "restarted": True, "service": "geodetic-agent.service"}
+        stderr = (proc.stderr or proc.stdout or "").strip()
+        lower = stderr.lower()
+        if "a password is required" in lower or "password is required" in lower:
+            return {"ok": False, "error": "sudo_password_required", "needs_password": True}
+        if any(phrase in lower for phrase in ("incorrect password", "sorry, try again", "authentication failure", "no password was provided")):
+            return {"ok": False, "error": "invalid_sudo_password", "needs_password": True}
+        return {"ok": False, "error": stderr[:300] or "restart failed"}
+
     async def _revoke_local_credentials(self) -> None:
         self.device_token = ""
         self.command_signing_key = ""
@@ -1527,6 +1556,9 @@ class Agent:
                 return await self._apply_provision_command(payload)
             if command_type == COMMAND_RENAME:
                 return self._apply_rename_command(payload)
+            if command_type == COMMAND_BASE_RESTART:
+                sudo_password = str(payload.get("sudo_password") or "")
+                return await asyncio.to_thread(self._restart_geodetic_service, sudo_password)
             if command_type in {"agent.info", "system.info"}:
                 return {"ok": True, **self._inventory()}
             if command_type == "webrtc.signal":

@@ -468,7 +468,7 @@ async def _deliver_command(database, settings, mqtt_control, registry, command_i
                 update(Command).where(Command.id == command_id, Command.status.in_(("queued", "sent", "unavailable")))
                 .values(
                     status="unavailable",
-                    payload={} if command.command_type == "rover.ntrip.configure" else command.payload,
+                    payload={} if command.command_type in {"rover.ntrip.configure", "base.service.restart"} else command.payload,
                 )
             )
             await session.commit()
@@ -481,7 +481,7 @@ async def _deliver_command(database, settings, mqtt_control, registry, command_i
             update(Command).where(Command.id == command_id).values(
                 transport=transport,
                 status=case((Command.status.in_(("queued", "unavailable")), "sent"), else_=Command.status),
-                payload={} if envelope["command_type"] == "rover.ntrip.configure" else payload,
+                payload={} if envelope["command_type"] in {"rover.ntrip.configure", "base.service.restart"} else payload,
             )
         )
         await session.commit()

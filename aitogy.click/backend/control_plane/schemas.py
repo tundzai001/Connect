@@ -171,6 +171,11 @@ class CommandOut(BaseModel):
     device_id: str
     transport: str
     status: str
+    result: dict[str, Any] = Field(default_factory=dict)
+
+
+class BaseServiceRestartRequest(BaseModel):
+    sudo_password: str | None = Field(default=None, max_length=256)
 
 
 class SignalMessage(BaseModel):

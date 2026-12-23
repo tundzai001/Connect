@@ -283,6 +283,26 @@ class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
             for p in (agent.credentials_path, agent.state_path, agent.token_path, agent.command_key_path, device_id_path, pairing_path, journal_path):
                 self.assertFalse(p.exists(), f"{p.name} should be deleted on reset")
 
+    def test_restart_geodetic_service_sudo_flows(self):
+        from types import SimpleNamespace
+        agent = Agent.__new__(Agent)
+        with patch("agent.agent.IS_WINDOWS", False), \
+             patch("subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="sudo: a password is required\n", stdout="")) as run_mock:
+            res = agent._restart_geodetic_service("")
+            self.assertEqual(res, {"ok": False, "error": "sudo_password_required", "needs_password": True})
+            self.assertEqual(run_mock.call_args[0][0], ["sudo", "-n", "systemctl", "restart", "geodetic-agent.service"])
+
+        with patch("agent.agent.IS_WINDOWS", False), \
+             patch("subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="Sorry, try again.\nsudo: 1 incorrect password attempt\n", stdout="")):
+            res = agent._restart_geodetic_service("wrong")
+            self.assertEqual(res, {"ok": False, "error": "invalid_sudo_password", "needs_password": True})
+
+        with patch("agent.agent.IS_WINDOWS", False), \
+             patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="", stdout="")) as run_mock:
+            res = agent._restart_geodetic_service("secret")
+            self.assertEqual(res, {"ok": True, "restarted": True, "service": "geodetic-agent.service"})
+            self.assertEqual(run_mock.call_args[0][0], ["sudo", "-S", "-p", "", "systemctl", "restart", "geodetic-agent.service"])
+
 
 if __name__ == "__main__":
     unittest.main()

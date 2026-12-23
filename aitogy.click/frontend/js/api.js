@@ -126,6 +126,7 @@ export function createBackend(request = api) {
         resetDevice: (id) => request(`${device(id)}/reset`, {method: 'POST'}),
         finalizeDeviceReset: (id, commandId) => request(`${device(id)}/reset/finalize`, payload('POST', {command_id: commandId})),
         deleteDevice: (id) => request(`${device(id)}?purge=true`, {method: 'DELETE'}),
+        restartBaseService: (id, sudoPassword = '') => request(`${device(id)}/base/restart`, payload('POST', sudoPassword ? {sudo_password: sudoPassword} : {})),
         roverFirmwareLatest: () => request('/api/rover/firmware/latest'),
         roverFirmwareReleases: () => request('/api/admin/rover/firmware/releases'),
         deleteRoverFirmwareRelease: (version) => request(`/api/admin/rover/firmware/releases/${encoded(version)}`, {method: 'DELETE'}),
@@ -169,6 +170,7 @@ export async function waitForCommand(commandId, {timeoutMs = 65000} = {}) {
             const error = new Error(errors[command.status]);
             error.terminal = true;
             error.commandStatus = command.status;
+            error.commandResult = command.result || null;
             throw error;
         }
         await new Promise(resolve => window.setTimeout(resolve, Math.min(800, Math.max(0, deadline - Date.now()))));

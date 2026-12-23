@@ -15,6 +15,8 @@ let provisionBusy = false;
 let roverPermissionSequence = 0;
 let monitoringOtaDevice;
 let resetTarget = {kind: '', deviceId: ''};
+let baseRestartDeviceId = '';
+let baseRestartTimer = 0;
 const pendingProvisions = new Map();
 const pendingDeletes = new Set();
 
@@ -166,6 +168,119 @@ async function submitRoverCreate(event) {
         controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
         form.removeAttribute('aria-busy');
     }
+}
+
+function setBaseRestartProgress(pct) {
+    const rounded = Math.round(Math.max(0, Math.min(100, pct)));
+    const bar = $('#baseRestartProgressBar');
+    const label = $('#baseRestartProgressPct');
+    if (bar) bar.style.width = `${rounded}%`;
+    if (label) label.textContent = `${rounded}%`;
+}
+
+async function runBaseRestartRequest(deviceId, sudoPassword = '') {
+    const status = $('#baseRestartStatus');
+    const check = $('#baseRestartCheck');
+    const pwdWrap = $('#baseRestartPasswordWrap');
+    const progWrap = $('#baseRestartProgressWrap');
+    const submitBtn = $('#confirmBaseRestart');
+    const form = $('#baseRestartForm');
+    window.clearInterval(baseRestartTimer);
+    if (check) check.hidden = true;
+    if (status) {
+        status.hidden = false;
+        status.className = 'provision-status';
+        status.textContent = sudoPassword ? 'Đang xác thực mật khẩu sudo…' : 'Đang gửi lệnh khởi động lại geodetic-agent.service…';
+    }
+    if (submitBtn) submitBtn.disabled = true;
+    form?.setAttribute('aria-busy', 'true');
+    if (!sudoPassword && progWrap) {
+        progWrap.hidden = false;
+        setBaseRestartProgress(20);
+    }
+    try {
+        const command = await backend.restartBaseService(deviceId, sudoPassword);
+        await waitForCommand(command.command_id);
+        if (pwdWrap) pwdWrap.hidden = true;
+        if (submitBtn) submitBtn.hidden = true;
+        if (check) check.hidden = false;
+        if (status) status.hidden = true;
+        if (progWrap) progWrap.hidden = false;
+        let pct = 25;
+        setBaseRestartProgress(pct);
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
+        await new Promise((resolve) => {
+            baseRestartTimer = window.setInterval(() => {
+                pct = Math.min(100, pct + 25);
+                setBaseRestartProgress(pct);
+                if (pct >= 100) {
+                    window.clearInterval(baseRestartTimer);
+                    baseRestartTimer = 0;
+                    resolve();
+                }
+            }, 180);
+        });
+        if (status) {
+            status.hidden = false;
+            status.textContent = 'Đã khởi động lại geodetic-agent.service thành công.';
+        }
+        await refresh();
+        window.setTimeout(() => $('#baseRestartDialog')?.close(), 800);
+    } catch (error) {
+        window.clearInterval(baseRestartTimer);
+        if (progWrap) progWrap.hidden = true;
+        const resultErr = error?.commandResult?.error;
+        if (error?.commandResult?.needs_password || resultErr === 'sudo_password_required' || resultErr === 'invalid_sudo_password') {
+            if (pwdWrap) pwdWrap.hidden = false;
+            if (submitBtn) {
+                submitBtn.hidden = false;
+                submitBtn.disabled = false;
+            }
+            const input = $('#baseRestartPassword');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            if (status) {
+                status.hidden = false;
+                status.className = resultErr === 'invalid_sudo_password' ? 'provision-error' : 'provision-status';
+                status.textContent = resultErr === 'invalid_sudo_password'
+                    ? 'Mật khẩu sudo không đúng, vui lòng nhập lại.'
+                    : 'Pi yêu cầu mật khẩu sudo để khởi động lại service.';
+            }
+            return;
+        }
+        if (status) {
+            status.hidden = false;
+            status.className = 'provision-error';
+            status.textContent = error?.commandResult?.error || error?.message || 'Không khởi động lại được service.';
+        }
+        if (submitBtn && pwdWrap && !pwdWrap.hidden) submitBtn.disabled = false;
+    } finally {
+        form?.removeAttribute('aria-busy');
+    }
+}
+
+function openBaseRestart(deviceId) {
+    baseRestartDeviceId = deviceId;
+    const pwdInput = $('#baseRestartPassword');
+    if (pwdInput) pwdInput.value = '';
+    if ($('#baseRestartPasswordWrap')) $('#baseRestartPasswordWrap').hidden = true;
+    if ($('#confirmBaseRestart')) $('#confirmBaseRestart').hidden = true;
+    if ($('#baseRestartCheck')) $('#baseRestartCheck').hidden = true;
+    if ($('#baseRestartProgressWrap')) $('#baseRestartProgressWrap').hidden = true;
+    $('#baseRestartDialog')?.showModal();
+    void runBaseRestartRequest(deviceId);
+}
+
+async function submitBaseRestart(event) {
+    event.preventDefault();
+    const pwd = $('#baseRestartPassword')?.value || '';
+    if (!baseRestartDeviceId || !pwd) {
+        $('#baseRestartPassword')?.focus();
+        return;
+    }
+    await runBaseRestartRequest(baseRestartDeviceId, pwd);
 }
 
 const RESET_DIALOGS = {
@@ -561,6 +676,7 @@ async function bootDashboard() {
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
     $('#roverResetForm')?.addEventListener('submit', (event) => submitResetDialog('rover', event));
     $('#agentResetForm')?.addEventListener('submit', (event) => submitResetDialog('agent', event));
+    $('#baseRestartForm')?.addEventListener('submit', submitBaseRestart);
     $('#resetAgentFromManage')?.addEventListener('click', () => {
         const deviceId = state.managingDeviceId;
         if (!deviceId) return;
@@ -579,6 +695,8 @@ async function bootDashboard() {
         }
         const resetButton = event.target.closest('[data-action="reset-rover"]');
         if (resetButton) openResetDialog('rover', resetButton.dataset.deviceId);
+        const restartBaseButton = event.target.closest('[data-action="restart-base"]');
+        if (restartBaseButton && !restartBaseButton.disabled) openBaseRestart(restartBaseButton.dataset.deviceId);
         const deleteDeviceButton = event.target.closest('[data-action="delete-device"]');
         if (deleteDeviceButton) void removeDeviceFromDashboard(deleteDeviceButton);
     });

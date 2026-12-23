@@ -189,6 +189,7 @@ function deviceRow(device, enterIndex = null, monitoring = null) {
                 : `<button class="connect-button" type="button" data-action="inventory" data-device-id="${id}"><i class="bi bi-info-circle" aria-hidden="true"></i>Chi tiết</button>`}
             ${tool('tags', 'tags', 'Nhãn')}
             ${tool('manage', 'sliders', 'Quản lý')}
+            ${device.device_type === 'fixed_base' ? tool('restart-base', 'arrow-repeat', 'Restart Base', !online) : ''}
             ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : ''}
         </div>`
         : `<div class="device-actions">

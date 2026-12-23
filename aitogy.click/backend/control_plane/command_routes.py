@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import case, select, update
 
 from .entities import Command, Device, RemoteSession, User, utc_now
-from .schemas import CommandOut, CommandRequest, ProvisionRequest, RoverResetFinalizeRequest
+from .schemas import BaseServiceRestartRequest, CommandOut, CommandRequest, ProvisionRequest, RoverResetFinalizeRequest
 from .security import derive_device_command_key, hash_token, sign_command
 from .rover_urls import validate_rover_websocket_base_url
 from .turn import credentials as turn_credentials
@@ -17,6 +17,7 @@ from .workspace_routes import _group, _network_role, device_network_id, require_
 COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
 COMMAND_RESET = "device.reset"
+COMMAND_BASE_RESTART = "base.service.restart"
 DEVICE_NOT_FOUND = "device not found"
 
 
@@ -256,7 +257,32 @@ def _register_command_routes(app, database, settings, current_user, add_audit, d
                 "expired" if command.status in {"queued", "sent"}
                 and command.expires_at <= utc_now() else command.status
             ),
+            result=getattr(command, "result", None) or {},
         )
+
+    @app.post("/api/devices/{device_id}/base/restart", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}})
+    async def restart_base_service(
+        device_id: str,
+        request: BaseServiceRestartRequest | None = None,
+        user=Depends(current_user),
+    ) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            if getattr(device, "device_type", None) != "fixed_base":
+                raise HTTPException(status_code=400, detail="device is not a fixed base")
+            if not device.provisioned:
+                raise HTTPException(status_code=409, detail="device is not provisioned")
+            if not (device.mqtt_connected or device.websocket_connected):
+                raise HTTPException(status_code=503, detail="agent is not connected")
+            add_audit(session, "base.service_restart_requested", user, device_id, {})
+            await session.commit()
+        sudo_password = request.sudo_password if request and request.sudo_password else ""
+        payload = {"sudo_password": sudo_password} if sudo_password else {}
+        result = await dispatch_command(device_id, COMMAND_BASE_RESTART, payload, 45, user, "admin")
+        return {"device_id": device_id, **result}
 
     @app.post("/api/devices/{device_id}/reset", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}})
     async def reset_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
