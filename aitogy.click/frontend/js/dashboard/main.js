@@ -540,9 +540,12 @@ async function bootDashboard() {
             const id = deleteDeviceButton.dataset.deviceId;
             if (id && window.confirm(`Xoá thiết bị ${id} khỏi danh sách?`)) {
                 deleteDeviceButton.disabled = true;
-                backend.deleteDevice(id).then(() => refresh()).catch((error) => {
+                backend.deleteDevice(id).then((result) => {
+                    if (!result?.deleted) throw new Error('Backend chưa hỗ trợ xoá hẳn thiết bị (hãy restart server).');
+                    return refresh();
+                }).catch((error) => {
                     deleteDeviceButton.disabled = false;
-                    showDeviceError(error);
+                    window.alert(error?.message || 'Không xoá được thiết bị.');
                 });
             }
         }
