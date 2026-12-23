@@ -14,7 +14,7 @@ let refreshSequence = 0;
 let provisionBusy = false;
 let roverPermissionSequence = 0;
 let monitoringOtaDevice;
-let roverResetDeviceId = '';
+let resetTarget = {kind: '', deviceId: ''};
 const pendingProvisions = new Map();
 
 function getProvision(deviceId) {
@@ -167,39 +167,63 @@ async function submitRoverCreate(event) {
     }
 }
 
-function openRoverReset(deviceId) {
-    roverResetDeviceId = deviceId;
-    $('#roverResetId').textContent = deviceId;
-    $('#roverResetConfirm').value = '';
-    $('#roverResetStatus').hidden = true;
-    $('#confirmRoverReset').disabled = false;
-    $('#roverResetDialog').showModal();
-    $('#roverResetConfirm').focus();
+const RESET_DIALOGS = {
+    rover: {
+        dialog: '#roverResetDialog', id: '#roverResetId', confirm: '#roverResetConfirm',
+        status: '#roverResetStatus', button: '#confirmRoverReset',
+        pendingText: 'Đang yêu cầu Rover xóa NVS và khởi động lại…',
+        doneText: 'Đã xác nhận reset. Rover sẽ khởi động lại ở trạng thái chưa thiết lập.',
+        failText: 'Không reset được Rover.',
+        start: (id) => backend.resetRover(id),
+        finalize: (id, cmdId) => backend.finalizeRoverReset(id, cmdId),
+    },
+    agent: {
+        dialog: '#agentResetDialog', id: '#agentResetId', confirm: '#agentResetConfirm',
+        status: '#agentResetStatus', button: '#confirmAgentReset',
+        pendingText: 'Đang gửi lệnh reset mới tới agent…',
+        doneText: 'Đã reset thành công. Agent sẽ khởi động lại với serial mới.',
+        failText: 'Không reset được agent.',
+        start: (id) => backend.resetDevice(id),
+        finalize: (id, cmdId) => backend.finalizeDeviceReset(id, cmdId),
+    },
+};
+
+function openResetDialog(kind, deviceId) {
+    const cfg = RESET_DIALOGS[kind];
+    resetTarget = {kind, deviceId};
+    $(cfg.id).textContent = deviceId;
+    $(cfg.confirm).value = '';
+    $(cfg.status).hidden = true;
+    $(cfg.button).disabled = false;
+    $(cfg.dialog).showModal();
+    $(cfg.confirm).focus();
 }
 
-async function submitRoverReset(event) {
+async function submitResetDialog(kind, event) {
     event.preventDefault();
-    if (!roverResetDeviceId || $('#roverResetConfirm').value !== roverResetDeviceId) {
-        $('#roverResetStatus').textContent = 'ID xác nhận không khớp.';
-        $('#roverResetStatus').hidden = false;
+    const cfg = RESET_DIALOGS[kind];
+    const deviceId = resetTarget.kind === kind ? resetTarget.deviceId : '';
+    if (!deviceId || $(cfg.confirm).value !== deviceId) {
+        $(cfg.status).textContent = 'ID xác nhận không khớp.';
+        $(cfg.status).hidden = false;
         return;
     }
     const form = event.currentTarget;
-    const button = $('#confirmRoverReset');
-    const status = $('#roverResetStatus');
+    const button = $(cfg.button);
+    const status = $(cfg.status);
     button.disabled = true;
     form.setAttribute('aria-busy', 'true');
     status.hidden = false;
-    status.textContent = 'Đang yêu cầu Rover xóa NVS và khởi động lại…';
+    status.textContent = cfg.pendingText;
     try {
-        const command = await backend.resetRover(roverResetDeviceId);
+        const command = await cfg.start(deviceId);
         await waitForCommand(command.command_id);
-        await backend.finalizeRoverReset(roverResetDeviceId, command.command_id);
-        status.textContent = 'Đã xác nhận reset. Rover sẽ khởi động lại ở trạng thái chưa thiết lập.';
+        await cfg.finalize(deviceId, command.command_id);
+        status.textContent = cfg.doneText;
         await refresh();
-        window.setTimeout(() => $('#roverResetDialog')?.close(), 700);
+        window.setTimeout(() => $(cfg.dialog)?.close(), 700);
     } catch (error) {
-        status.textContent = error.message || 'Không reset được Rover.';
+        status.textContent = error.message || cfg.failText;
         button.disabled = false;
     } finally {
         form.removeAttribute('aria-busy');
@@ -491,7 +515,8 @@ async function bootDashboard() {
     bindManagement(refresh);
     $('#roverCreateDevice')?.addEventListener('change', syncRoverCreateFields);
     $('#roverCreateForm')?.addEventListener('submit', submitRoverCreate);
-    $('#roverResetForm')?.addEventListener('submit', submitRoverReset);
+    $('#roverResetForm')?.addEventListener('submit', (event) => submitResetDialog('rover', event));
+    $('#agentResetForm')?.addEventListener('submit', (event) => submitResetDialog('agent', event));
     document.addEventListener('click', (event) => {
         if (event.target.closest('#refreshButton')) refresh().catch(showDeviceError);
         const setupPi = event.target.closest('[data-action="pair-pi"]');
@@ -503,7 +528,9 @@ async function bootDashboard() {
             void syncRoverCreateFields().catch(() => {});
         }
         const resetButton = event.target.closest('[data-action="reset-rover"]');
-        if (resetButton) openRoverReset(resetButton.dataset.deviceId);
+        if (resetButton) openResetDialog('rover', resetButton.dataset.deviceId);
+        const agentResetButton = event.target.closest('[data-action="reset-agent"]');
+        if (agentResetButton) openResetDialog('agent', agentResetButton.dataset.deviceId);
     });
     $('#cancelProvision')?.addEventListener('click', closeProvision);
     $('#provisionDialog')?.addEventListener('cancel', closeProvision);

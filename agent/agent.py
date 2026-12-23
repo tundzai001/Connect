@@ -52,6 +52,7 @@ except ImportError:  # pragma: no cover - exercised on minimal agent installs
 COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
 COMMAND_REVOKE = "device.revoke"
+COMMAND_RESET = "device.reset"
 DEFAULT_CONTROL_URL = "https://connect.aitogy.com"
 _DEFAULT_INFRA_HOST = ".".join(("45", "117", "179", "125"))
 
@@ -165,18 +166,14 @@ def _save_serial(target_dir: Path, serial: str) -> None:
 
 
 def get_machine_serial(base_dir: Path | str | None = None) -> str:
-    """Resolve device serial identically to cors/geodetic/agent_universal.py V3.0.2."""
+    """Resolve device serial strictly from this agent's own state directory."""
     search_dirs: list[Path] = []
     if base_dir:
         search_dirs.append(Path(base_dir))
     env_dir = os.getenv("AITOGY_STATE_DIR")
     if env_dir:
         search_dirs.append(Path(env_dir))
-    search_dirs.extend([
-        _state_dir(),
-        Path(os.path.expanduser("~/geodetic")),
-        Path(os.path.expanduser("~/GeodeticAgent")),
-    ])
+    search_dirs.append(_state_dir())
 
     saved = _read_saved_serial(search_dirs)
     if saved:
@@ -1324,6 +1321,34 @@ class Agent:
             await self._close_shell(session_id)
         self._stop.set()
 
+    async def _reset_local_state(self) -> None:
+        """Wipe all local identity and credential files so the service restarts fresh."""
+        self.device_name = ""
+        self.device_token = ""
+        self.command_signing_key = ""
+        self.provisioned = False
+        targets = {
+            self.credentials_path,
+            self.state_path,
+            self.token_path,
+            self.command_key_path,
+            self.state_dir / _DEVICE_ID_FILENAME,
+            self.state_dir / "pairing.token",
+            self.state_dir / "commands.json",
+        }
+        journal_path = getattr(self._journal, "path", None)
+        if isinstance(journal_path, Path):
+            targets.add(journal_path)
+        for path in targets:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove %s during reset", path)
+        await self._webrtc.close()
+        for session_id in self._shells.copy():
+            await self._close_shell(session_id)
+        self._stop.set()
+
     async def _open_shell(self, session_id: str) -> None:
         if not session_id or session_id in self._shells:
             return
@@ -1545,6 +1570,11 @@ class Agent:
             await self._revoke_local_credentials()
             await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
             return
+        if command_type == COMMAND_RESET:
+            await self._send_command_result(command_id, {"ok": True, "reset": True}, transport)
+            await asyncio.sleep(0.2)
+            await self._reset_local_state()
+            return
         result = await self._apply_command(command_type, payload, transport)
         await self._send_command_result(command_id, result, transport)
 
@@ -1558,6 +1588,8 @@ class Agent:
     async def _replay_pending_command(self, command_id: str, intent: dict, transport: str) -> None:
         if intent.get("command_type") == COMMAND_REVOKE and not self.provisioned:
             await self._send_command_result(command_id, {"ok": True, "revoked": True}, transport)
+        elif intent.get("command_type") == COMMAND_RESET and not self.provisioned:
+            await self._send_command_result(command_id, {"ok": True, "reset": True}, transport)
         else:
             await self._handle_command(intent, transport)
 

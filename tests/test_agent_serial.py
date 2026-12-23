@@ -62,6 +62,18 @@ class AgentSerialTests(unittest.TestCase):
         with patch("agent.agent.get_machine_serial", return_value="000000002f496b57"):
             self.assertEqual(_default_device_id(), "000000002f496b57")
 
+    def test_ignores_other_service_geodetic_serial(self):
+        with tempfile.TemporaryDirectory() as home_dir, tempfile.TemporaryDirectory() as state_dir:
+            geodetic_dir = Path(home_dir) / "geodetic"
+            geodetic_dir.mkdir()
+            (geodetic_dir / "device_id.txt").write_text("00000000ae414af3", encoding="utf-8")
+            with patch.dict(os.environ, {"HOME": home_dir, "AITOGY_STATE_DIR": state_dir}), \
+                 patch("agent.agent.IS_WINDOWS", False), \
+                 patch("agent.agent.IS_RASPBERRY_PI", False):
+                resolved = get_machine_serial(base_dir=state_dir)
+                self.assertTrue(resolved.startswith("UNK_"))
+                self.assertNotEqual(resolved, "00000000ae414af3")
+
 
 if __name__ == "__main__":
     unittest.main()

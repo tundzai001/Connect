@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import case, select, update
 
 from .entities import Command, Device, RemoteSession, User, utc_now
-from .schemas import CommandOut, CommandRequest, ProvisionRequest
+from .schemas import CommandOut, CommandRequest, ProvisionRequest, RoverResetFinalizeRequest
 from .security import derive_device_command_key, hash_token, sign_command
 from .rover_urls import validate_rover_websocket_base_url
 from .turn import credentials as turn_credentials
@@ -16,6 +16,7 @@ from .workspace_routes import _group, _network_role, device_network_id, require_
 
 COMMAND_PROVISION = "device.provision"
 COMMAND_RENAME = "device.rename"
+COMMAND_RESET = "device.reset"
 DEVICE_NOT_FOUND = "device not found"
 
 
@@ -256,3 +257,48 @@ def _register_command_routes(app, database, settings, current_user, add_audit, d
                 and command.expires_at <= utc_now() else command.status
             ),
         )
+
+    @app.post("/api/devices/{device_id}/reset", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}, 503: {"description": "Service unavailable"}})
+    async def reset_device(device_id: str, user=Depends(current_user)) -> dict[str, Any]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            if device is None:
+                raise HTTPException(status_code=404, detail=DEVICE_NOT_FOUND)
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            if getattr(device, "device_type", None) == "rover_monitoring":
+                raise HTTPException(status_code=400, detail="use the Rover reset endpoint")
+            if not device.provisioned:
+                raise HTTPException(status_code=409, detail="device is not provisioned")
+            if not (device.mqtt_connected or device.websocket_connected):
+                raise HTTPException(status_code=503, detail="agent is not connected")
+            add_audit(session, "device.reset_requested", user, device_id, {})
+            await session.commit()
+        result = await dispatch_command(device_id, COMMAND_RESET, {}, 30, user, "admin")
+        return {"device_id": device_id, **result}
+
+    @app.post("/api/devices/{device_id}/reset/finalize", responses={400: {"description": "Invalid request"}, 401: {"description": "Authentication required"}, 403: {"description": "Insufficient permissions"}, 404: {"description": "Resource not found"}, 409: {"description": "Request conflicts with current state"}})
+    async def finalize_device_reset(
+        device_id: str,
+        request: RoverResetFinalizeRequest,
+        user=Depends(current_user),
+    ) -> dict[str, str]:
+        async with database.sessions() as session:
+            device = await session.get(Device, device_id)
+            command = await session.get(Command, request.command_id)
+            if device is None or command is None or command.device_id != device_id:
+                raise HTTPException(status_code=404, detail="device reset command not found")
+            await require_device_role(session, device, user, settings.auth_enabled, "admin")
+            if command.command_type != COMMAND_RESET:
+                raise HTTPException(status_code=400, detail="command is not a device reset")
+            if command.status != "completed":
+                raise HTTPException(status_code=409, detail="agent has not confirmed reset")
+            now = utc_now()
+            await session.execute(
+                update(RemoteSession)
+                .where(RemoteSession.device_id == device_id, RemoteSession.revoked_at.is_(None))
+                .values(revoked_at=now)
+            )
+            add_audit(session, "device.reset", user, device_id, {"command_id": command.id})
+            await session.delete(device)
+            await session.commit()
+        return {"device_id": device_id, "status": "reset"}

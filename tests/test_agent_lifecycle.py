@@ -228,6 +228,61 @@ class AgentLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("frequency_mhz", health["cpu"])
         self.assertIn("core_volts", health["cpu"])
 
+    async def test_reset_command_wipes_state_and_stops(self):
+        import hashlib
+        import hmac
+        import tempfile
+        import time
+        from agent.agent import CommandJournal, _canonical_command
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_dir = Path(tmpdir)
+            agent = Agent.__new__(Agent)
+            agent.state_dir = state_dir
+            agent.credentials_path = state_dir / "credentials.json"
+            agent.state_path = state_dir / "agent.json"
+            agent.token_path = state_dir / "device.token"
+            agent.command_key_path = state_dir / "command.key"
+            device_id_path = state_dir / "device_id.txt"
+            pairing_path = state_dir / "pairing.token"
+            journal_path = state_dir / "commands.json"
+            for p in (agent.credentials_path, agent.state_path, agent.token_path, agent.command_key_path, device_id_path, pairing_path):
+                p.write_text("old", encoding="utf-8")
+            agent.device_id = "00000000ae414af3"
+            agent.device_name = "BDS.KC"
+            agent.device_token = "tok_123"
+            agent.command_signing_key = "signing_secret"
+            agent.provisioned = True
+            agent._journal = CommandJournal(journal_path)
+            agent._stop = asyncio.Event()
+            agent._webrtc = SimpleNamespace(close=AsyncMock())
+            agent._shells = {}
+            agent._send_command_result = AsyncMock()
+
+            msg = {
+                "command_id": "cmd_reset_1",
+                "device_id": agent.device_id,
+                "command_type": "device.reset",
+                "payload": {},
+                "issued_at": int(time.time()),
+                "expires_at": int(time.time()) + 30,
+            }
+            msg["signature"] = hmac.new(
+                agent.command_signing_key.encode("utf-8"),
+                _canonical_command(msg),
+                hashlib.sha256,
+            ).hexdigest()
+
+            await agent._execute_command(msg, "mqtt")
+
+            agent._send_command_result.assert_awaited_once_with("cmd_reset_1", {"ok": True, "reset": True}, "mqtt")
+            self.assertTrue(agent._stop.is_set())
+            self.assertFalse(agent.provisioned)
+            self.assertEqual(agent.device_token, "")
+            self.assertEqual(agent.command_signing_key, "")
+            for p in (agent.credentials_path, agent.state_path, agent.token_path, agent.command_key_path, device_id_path, pairing_path, journal_path):
+                self.assertFalse(p.exists(), f"{p.name} should be deleted on reset")
+
 
 if __name__ == "__main__":
     unittest.main()

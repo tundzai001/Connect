@@ -178,7 +178,7 @@ function deviceRow(device, enterIndex = null, monitoring = null) {
     const provisionClass = provisionReady ? '' : ' is-disconnected';
     const provisionTitle = provisionReady ? '' : ' title="Thiết bị chưa kết nối kênh điều khiển"';
     const tool = (action, icon, label, disabled = false) => `
-        <button class="table-action${action === 'reset-rover' ? ' is-danger' : ''}" type="button" data-action="${action}" data-device-id="${id}" title="${label}" aria-label="${label}"${disabled ? ' disabled' : ''}>
+        <button class="table-action${action === 'reset-rover' || action === 'reset-agent' ? ' is-danger' : ''}" type="button" data-action="${action}" data-device-id="${id}" title="${label}" aria-label="${label}"${disabled ? ' disabled' : ''}>
             <i class="bi bi-${icon}" aria-hidden="true"></i><span>${label}</span>
         </button>`;
     const action = monitoring ? monitoringActions(device, monitoring, tool)
@@ -189,7 +189,7 @@ function deviceRow(device, enterIndex = null, monitoring = null) {
                 : `<button class="connect-button" type="button" data-action="inventory" data-device-id="${id}"><i class="bi bi-info-circle" aria-hidden="true"></i>Chi tiết</button>`}
             ${tool('tags', 'tags', 'Nhãn')}
             ${tool('manage', 'sliders', 'Quản lý')}
-            ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : ''}
+            ${rover ? tool('reset-rover', 'arrow-counterclockwise', 'Đặt lại Rover') : tool('reset-agent', 'arrow-counterclockwise', 'Reset mới')}
         </div>`
         : `<button class="connect-button provision-button${provisionClass}" type="button" data-action="${rover ? 'setup-rover' : 'provision'}" data-device-id="${id}"${provisionTitle}${rover && !provisionReady ? ' disabled' : ''}>Thiết lập ${rover ? 'Rover' : 'Base'} <i class="bi bi-arrow-right" aria-hidden="true"></i></button>`;
     const entrance = enterIndex === null ? '' : ` class="device-row-enter" style="--device-row-delay:${Math.min(enterIndex, 9) * 42}ms"`;
