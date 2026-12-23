@@ -812,8 +812,9 @@ def _register_device_placement_routes(router, database, current_user, add_audit,
             elif auth_enabled and getattr(user, "role", "") not in {"owner", "admin"}:
                 raise HTTPException(status_code=403, detail="administrator access required")
             if purge:
-                add_audit(session, "device.deleted", user, device_id, {})
                 await session.delete(device)
+                await session.flush()
+                add_audit(session, "device.deleted", user, None, {"deleted_device_id": device_id})
                 await session.commit()
                 await revoke_devices([device_id], "device deleted")
                 return {"deleted": True}

@@ -298,7 +298,8 @@ def _register_command_routes(app, database, settings, current_user, add_audit, d
                 .where(RemoteSession.device_id == device_id, RemoteSession.revoked_at.is_(None))
                 .values(revoked_at=now)
             )
-            add_audit(session, "device.reset", user, device_id, {"command_id": command.id})
             await session.delete(device)
+            await session.flush()
+            add_audit(session, "device.reset", user, None, {"reset_device_id": device_id, "command_id": command.id})
             await session.commit()
         return {"device_id": device_id, "status": "reset"}
