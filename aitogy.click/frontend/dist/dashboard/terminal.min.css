@@ -36,6 +36,42 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
+    transition: backdrop-filter 0.25s ease, background 0.25s ease;
+}
+.terminal-overlay.is-restarting {
+    background: rgba(2, 8, 8, 0.72);
+    backdrop-filter: blur(8px);
+}
+.terminal-overlay.is-restarting .terminal-overlay-dot {
+    background: #5ee0c2;
+    box-shadow: 0 0 0 4px rgba(94, 224, 194, 0.25);
+    animation: terminalPulse 1.4s ease-in-out infinite;
+}
+@keyframes terminalPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.15); opacity: 0.7; }
+}
+.terminal-progress {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(174, 211, 214, 0.16);
+    overflow: hidden;
+    margin-top: 4px;
+}
+.terminal-progress[hidden] {
+    display: none;
+}
+.terminal-progress-bar {
+    width: 0%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #2dd4bf, #5ee0c2);
+    transition: width 0.35s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .terminal-overlay, .terminal-progress-bar { transition: none; }
+    .terminal-overlay.is-restarting .terminal-overlay-dot { animation: none; }
 }
 .terminal-overlay[hidden] {
     display: none;

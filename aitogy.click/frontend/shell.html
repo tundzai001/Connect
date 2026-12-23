@@ -40,9 +40,12 @@
                 <div class="terminal-overlay-card">
                     <div class="terminal-overlay-badge">
                         <span class="terminal-overlay-dot" aria-hidden="true"></span>
-                        <span>Disconnected</span>
+                        <span id="terminalOverlayTitle">Disconnected</span>
                     </div>
                     <p class="terminal-overlay-desc" id="terminalOverlayDesc">Phiên shell đã kết thúc</p>
+                    <div class="terminal-progress" id="terminalProgress" hidden>
+                        <div class="terminal-progress-bar" id="terminalProgressBar"></div>
+                    </div>
                     <button type="button" class="terminal-reconnect-btn" id="terminalReconnectBtn">
                         <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
                         <span>Reconnect</span>

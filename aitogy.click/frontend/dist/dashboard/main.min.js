@@ -16,6 +16,7 @@ let roverPermissionSequence = 0;
 let monitoringOtaDevice;
 let resetTarget = {kind: '', deviceId: ''};
 const pendingProvisions = new Map();
+const pendingDeletes = new Set();
 
 function getProvision(deviceId) {
     if (pendingProvisions.has(deviceId)) return pendingProvisions.get(deviceId);
@@ -342,6 +343,49 @@ async function submitProvision(event) {
     }
 }
 
+async function removeDeviceFromDashboard(button) {
+    const id = button.dataset.deviceId;
+    if (!id || pendingDeletes.has(id) || !window.confirm(`Xoá thiết bị ${id} khỏi danh sách?`)) return;
+
+    const status = $('#deviceDeleteStatus');
+    pendingDeletes.add(id);
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    if (status) status.textContent = 'Đang xoá thiết bị…';
+
+    try {
+        let result;
+        try {
+            result = await backend.deleteDevice(id);
+        } catch (error) {
+            if (error.status && error.status < 500 && error.status !== 404) throw error;
+            if (status) status.textContent = 'Đang kiểm tra kết quả xoá…';
+            try {
+                await backend.device(id, {cache: 'no-store'});
+            } catch (lookupError) {
+                if (lookupError.status === 404) result = {deleted: true};
+            }
+            if (!result) throw new Error('Chưa xác nhận được kết quả xoá. Hãy làm mới danh sách trước khi thử lại.');
+        }
+        if (result?.deleted !== true) throw new Error('Máy chủ chưa xác nhận đã xoá thiết bị.');
+    } catch (error) {
+        if (status) status.textContent = '';
+        window.alert(error?.message || 'Không xoá được thiết bị.');
+        return;
+    } finally {
+        pendingDeletes.delete(id);
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+    }
+
+    // A poll started before the delete can still contain the old row.
+    ++refreshSequence;
+    ($('#refreshButton') || $('#autoSyncLabel'))?.removeAttribute('aria-busy');
+    state.devices = state.devices.filter(device => device.id !== id);
+    renderDevices();
+    if (status) status.textContent = 'Đã xoá thiết bị khỏi danh sách.';
+}
+
 function renderControlIndicators(mqtt) {
     const dot = $('#controlDot');
     if (dot) dot.className = `status-dot${mqtt ? ' online' : ''}`;
@@ -536,19 +580,7 @@ async function bootDashboard() {
         const resetButton = event.target.closest('[data-action="reset-rover"]');
         if (resetButton) openResetDialog('rover', resetButton.dataset.deviceId);
         const deleteDeviceButton = event.target.closest('[data-action="delete-device"]');
-        if (deleteDeviceButton) {
-            const id = deleteDeviceButton.dataset.deviceId;
-            if (id && window.confirm(`Xoá thiết bị ${id} khỏi danh sách?`)) {
-                deleteDeviceButton.disabled = true;
-                backend.deleteDevice(id).then((result) => {
-                    if (!result?.deleted) throw new Error('Backend chưa hỗ trợ xoá hẳn thiết bị (hãy restart server).');
-                    return refresh();
-                }).catch((error) => {
-                    deleteDeviceButton.disabled = false;
-                    window.alert(error?.message || 'Không xoá được thiết bị.');
-                });
-            }
-        }
+        if (deleteDeviceButton) void removeDeviceFromDashboard(deleteDeviceButton);
     });
     $('#cancelProvision')?.addEventListener('click', closeProvision);
     $('#provisionDialog')?.addEventListener('cancel', closeProvision);

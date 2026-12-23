@@ -86,7 +86,7 @@ export function createBackend(request = api) {
         currentUser: () => request('/api/auth/me'),
         health: () => request('/health/ready'),
         devices: (query = '') => request(`/api/devices${query}`),
-        device: (id) => request(device(id)),
+        device: (id, options) => request(device(id), options),
         deviceHealth: (id) => request(`${device(id)}/health`),
         deviceInventory: (id) => request(`${device(id)}/inventory`),
         deviceTags: (id) => request(`${device(id)}/tags`),

@@ -3,7 +3,78 @@ import { getToken } from '../auth.js';
 import { $, newSessionId, state, wsUrl } from './state.js';
 
 function writeTerminal(value) {
+    if (state.restartingAgent) return;
     state.terminal?.write(String(value ?? ''));
+}
+
+const AGENT_RESTART_CMD = /(?:^|[;&|]\s*)(?:sudo\s+)?systemctl\s+(?:restart|reload-or-restart)\s+agent_[^\s;&|]*|bash\s+agent\/setup-service\.sh\b/;
+let commandBuffer = '';
+let restartProgressTimer = 0;
+let restartTimeoutTimer = 0;
+let restartRetryTimer = 0;
+
+function clearRestartTimers() {
+    window.clearInterval(restartProgressTimer);
+    window.clearTimeout(restartTimeoutTimer);
+    window.clearTimeout(restartRetryTimer);
+    restartProgressTimer = 0;
+    restartTimeoutTimer = 0;
+    restartRetryTimer = 0;
+}
+
+function setRestartProgress(percent) {
+    const bar = $('#terminalProgressBar');
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+}
+
+function startAgentRestartOverlay() {
+    if (state.restartingAgent) return;
+    clearRestartTimers();
+    state.restartingAgent = true;
+    setTerminalState('Đang cập nhật agent…');
+    const overlay = $('#terminalOverlay');
+    const title = $('#terminalOverlayTitle');
+    const desc = $('#terminalOverlayDesc');
+    const progress = $('#terminalProgress');
+    const btn = $('#terminalReconnectBtn');
+    if (overlay) {
+        overlay.classList.add('is-restarting');
+        overlay.hidden = false;
+    }
+    if (title) title.textContent = 'Đang update';
+    if (desc) desc.textContent = 'Đang khởi động lại dịch vụ agent và tự động kết nối lại…';
+    if (progress) progress.hidden = false;
+    if (btn) btn.hidden = true;
+    let pct = 12;
+    setRestartProgress(pct);
+    restartProgressTimer = window.setInterval(() => {
+        pct = Math.min(88, pct + (pct < 55 ? 7 : 3));
+        setRestartProgress(pct);
+    }, 600);
+    restartTimeoutTimer = window.setTimeout(() => {
+        clearRestartTimers();
+        state.restartingAgent = false;
+        showDisconnected('Quá thời gian chờ khởi động lại — bấm Reconnect để thử lại');
+    }, 45000);
+    restartRetryTimer = window.setTimeout(() => {
+        if (state.restartingAgent && state.currentDeviceId) {
+            void openShell(state.currentDeviceId, state.currentDevices || [], {preserveRestartOverlay: true});
+        }
+    }, 2500);
+}
+
+function finishAgentRestartOverlay() {
+    if (!state.restartingAgent) {
+        hideDisconnected();
+        return;
+    }
+    clearRestartTimers();
+    setRestartProgress(100);
+    window.setTimeout(() => {
+        state.restartingAgent = false;
+        hideDisconnected();
+        state.terminal?.focus();
+    }, 250);
 }
 
 export function setTerminalState(value, status = '') {
@@ -19,12 +90,29 @@ export function setTerminalState(value, status = '') {
 }
 
 export function showDisconnected(reason = 'Phiên shell đã kết thúc') {
+    if (state.restartingAgent) {
+        if (!restartRetryTimer && state.currentDeviceId) {
+            restartRetryTimer = window.setTimeout(() => {
+                restartRetryTimer = 0;
+                if (state.restartingAgent && state.currentDeviceId) {
+                    void openShell(state.currentDeviceId, state.currentDevices || [], {preserveRestartOverlay: true});
+                }
+            }, 2000);
+        }
+        return;
+    }
     setTerminalState('Disconnected', 'disconnected');
     const overlay = $('#terminalOverlay');
+    const title = $('#terminalOverlayTitle');
     const desc = $('#terminalOverlayDesc');
+    const progress = $('#terminalProgress');
     const btn = $('#terminalReconnectBtn');
+    if (overlay) overlay.classList.remove('is-restarting');
+    if (title) title.textContent = 'Disconnected';
     if (desc) desc.textContent = reason;
+    if (progress) progress.hidden = true;
     if (btn) {
+        btn.hidden = false;
         btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Reconnect</span>';
     }
@@ -37,7 +125,14 @@ export function showDisconnected(reason = 'Phiên shell đã kết thúc') {
 
 export function hideDisconnected() {
     const overlay = $('#terminalOverlay');
-    if (overlay) overlay.hidden = true;
+    const progress = $('#terminalProgress');
+    const btn = $('#terminalReconnectBtn');
+    if (overlay) {
+        overlay.classList.remove('is-restarting');
+        overlay.hidden = true;
+    }
+    if (progress) progress.hidden = true;
+    if (btn) btn.hidden = false;
 }
 
 export function handleReconnect() {
@@ -95,7 +190,24 @@ if (typeof document !== 'undefined') {
     });
 }
 
+function trackCommandInput(data) {
+    for (const ch of String(data || '')) {
+        if (ch === '\r' || ch === '\n') {
+            const line = commandBuffer.trim();
+            commandBuffer = '';
+            if (line && AGENT_RESTART_CMD.test(line)) startAgentRestartOverlay();
+        } else if (ch === '\x7f' || ch === '\b') {
+            commandBuffer = commandBuffer.slice(0, -1);
+        } else if (ch === '\x03' || ch === '\x15') {
+            commandBuffer = '';
+        } else if (ch >= ' ') {
+            commandBuffer += ch;
+        }
+    }
+}
+
 function sendInput(data) {
+    trackCommandInput(data);
     if (state.channel?.readyState === 'open') {
         state.channel.send(JSON.stringify({type: 'input', data}));
     } else if (state.fallbackReady && state.socket?.readyState === WebSocket.OPEN) {
@@ -207,21 +319,28 @@ export function openShellWindow(deviceId, devices) {
     window.addEventListener('message', deliverShellLaunch);
 }
 
-export async function openShell(deviceId, devices = []) {
-    closeShell({ keepDialogOpen: true });
-    hideDisconnected();
+export async function openShell(deviceId, devices = [], options = {}) {
+    const preserveRestartOverlay = options?.preserveRestartOverlay === true;
+    closeShell({ keepDialogOpen: true, preserveRestartOverlay });
+    if (!preserveRestartOverlay) {
+        clearRestartTimers();
+        state.restartingAgent = false;
+        hideDisconnected();
+    }
     state.currentDeviceId = deviceId;
     state.currentDevices = devices;
     const dialog = $('#terminalDialog');
     const device = devices.find((item) => item.id === deviceId);
     $('#terminalTitle').textContent = `Shell từ xa · ${device?.name || deviceId}`;
     $('#terminalDevice').textContent = deviceId;
-    setTerminalState('Đang chuẩn bị phiên riêng tư…');
+    setTerminalState(preserveRestartOverlay ? 'Đang cập nhật agent…' : 'Đang chuẩn bị phiên riêng tư…');
     if (dialog && !dialog.open) dialog.showModal();
 
     try {
         mountTerminal();
-        writeTerminal('\x1b[38;5;115mAitogy Connect đang mở shell riêng tư…\x1b[0m\r\n');
+        if (!preserveRestartOverlay) {
+            writeTerminal('\x1b[38;5;115mAitogy Connect đang mở shell riêng tư…\x1b[0m\r\n');
+        }
         state.fallback = false;
         state.fallbackReady = false;
         const config = await backend.deviceSession(deviceId);
@@ -241,7 +360,7 @@ export async function openShell(deviceId, devices = []) {
             state.channel = state.peer.createDataChannel('shell');
             state.channel.onopen = () => {
                 window.clearTimeout(state.fallbackTimer);
-                hideDisconnected();
+                finishAgentRestartOverlay();
                 setTerminalState('Đã kết nối · trực tiếp / TURN', 'connected');
                 sendResize();
                 state.terminal?.focus();
@@ -270,7 +389,7 @@ export async function openShell(deviceId, devices = []) {
             }
             if (message.type === 'tunnel_ready' && message.session_id === state.sessionId) {
                 state.fallbackReady = true;
-                hideDisconnected();
+                finishAgentRestartOverlay();
                 setTerminalState('Đã kết nối · đường hầm WebSocket', 'connected');
                 sendResize();
                 state.terminal?.focus();
@@ -322,10 +441,16 @@ export function closeShell(options) {
         options.preventDefault();
     }
     const keepDialog = options?.keepDialogOpen === true;
+    const preserveRestartOverlay = options?.preserveRestartOverlay === true;
     const dialog = $('#terminalDialog');
     if (!keepDialog) {
         if (dialog?.open) dialog.close();
+        clearRestartTimers();
+        state.restartingAgent = false;
         hideDisconnected();
+    } else if (!preserveRestartOverlay) {
+        clearRestartTimers();
+        state.restartingAgent = false;
     }
 
     window.clearTimeout(state.fallbackTimer);
