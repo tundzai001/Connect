@@ -317,7 +317,11 @@ if (typeof document !== 'undefined') {
     }
     window.addEventListener('keydown', (event) => {
         const overlay = $('#terminalOverlay');
-        if (overlay && !overlay.hidden && event.key === 'Enter') {
+        const btn = $('#terminalReconnectBtn');
+        if (
+            overlay && !overlay.hidden && !state.restartingAgent && !state.restartingService
+            && btn && !btn.hidden && event.key === 'Enter'
+        ) {
             event.preventDefault();
             handleReconnect();
         }
