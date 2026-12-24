@@ -17,7 +17,7 @@ let restartTimeoutTimer = 0;
 let restartRetryTimer = 0;
 
 function formatServiceLabel(serviceName) {
-    if (/^agent_connect(?:\.service)?$/i.test(String(serviceName || '').trim())) {
+    if (/^agent(?:_connect)?(?:\.service)?$/i.test(String(serviceName || '').trim())) {
         return 'Aitogy Connect';
     }
     return serviceName;
@@ -129,7 +129,7 @@ function startRestartTimers(isAgent) {
 }
 
 function startServiceRestartOverlay(serviceName) {
-    const isAgent = /^agent_/i.test(serviceName);
+    const isAgent = /^agent(?:_|$)/i.test(serviceName);
     const displayName = formatServiceLabel(serviceName);
     if (state.restartingAgent || state.restartingService) return;
     clearRestartTimers();
@@ -338,7 +338,7 @@ function trackCommandInput(data) {
             const echoed = recentTerminalLine.trim();
             commandBuffer = '';
             recentTerminalLine = '';
-            const serviceName = detectRestartService(line) || detectRestartService(echoed);
+            const serviceName = detectRestartService(echoed) || detectRestartService(line);
             if (serviceName) startServiceRestartOverlay(serviceName);
         } else if (ch === '\x7f' || ch === '\b') {
             commandBuffer = commandBuffer.slice(0, -1);
