@@ -119,13 +119,6 @@ function startRestartTimers(isAgent) {
             state.terminal?.focus();
         }
     }, isAgent ? 45000 : 25000);
-    if (isAgent) {
-        restartRetryTimer = window.setTimeout(() => {
-            if (state.restartingAgent && !state.awaitingSudoPassword && state.currentDeviceId) {
-                void openShell(state.currentDeviceId, state.currentDevices || [], {preserveRestartOverlay: true});
-            }
-        }, 2500);
-    }
 }
 
 function startServiceRestartOverlay(serviceName) {
@@ -306,8 +299,8 @@ function bindReconnect() {
             if (desc) {
                 const name = state.restartServiceDisplay || 'Aitogy Connect';
                 desc.textContent = state.restartingAgent
-                    ? `Đang khởi động lại ${name} và đồng bộ lại phiên shell…`
-                    : `Đang khởi động lại dịch vụ ${name}…`;
+                    ? `Đang xác thực và khởi động lại ${name}…`
+                    : `Đang xác thực và khởi động lại dịch vụ ${name}…`;
             }
             restartStartedAt = Date.now();
             startRestartTimers(Boolean(state.restartingAgent));
