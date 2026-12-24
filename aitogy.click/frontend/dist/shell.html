@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" integrity="sha384-tStR1zLfWgsiXCF3IgfB3lBa8KmBe/lG287CL9WCeKgQYcp1bjb4/+mwN6oti4Co" crossorigin="anonymous">
     <link rel="stylesheet" href="/assets/app-base.css">
-    <link rel="stylesheet" href="/assets/dashboard/terminal.min.css?v=4">
+    <link rel="stylesheet" href="/assets/dashboard/terminal.min.css?v=5">
 </head>
 <body class="dashboard-page shell-window-page">
     <dialog class="terminal-dialog" id="terminalDialog">
@@ -43,6 +43,11 @@
                         <span id="terminalOverlayTitle">Disconnected</span>
                     </div>
                     <p class="terminal-overlay-desc" id="terminalOverlayDesc">Phiên shell đã kết thúc</p>
+                    <form class="terminal-sudo-form" id="terminalSudoForm" hidden>
+                        <input class="terminal-sudo-input" id="terminalSudoInput" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu sudo…" aria-label="Mật khẩu sudo">
+                        <button type="submit" class="terminal-sudo-submit" id="terminalSudoSubmit">Xác nhận</button>
+                    </form>
+                    <p class="terminal-sudo-error" id="terminalSudoError" role="alert" hidden></p>
                     <div class="terminal-progress-wrap" id="terminalProgress" hidden>
                         <div class="terminal-progress">
                             <div class="terminal-progress-bar" id="terminalProgressBar"></div>
@@ -59,6 +64,6 @@
     </dialog>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js" integrity="sha384-J4qzUjBl1FxyLsl/kQPQIOeINsmp17OHYXDOMpMxlKX53ZfYsL+aWHpgArvOuof9" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js" integrity="sha384-XGqKrV8Jrukp1NITJbOEHwg01tNkuXr6uB6YEj69ebpYU3v7FvoGgEg23C1Gcehk" crossorigin="anonymous"></script>
-    <script type="module" src="/assets/dashboard/shell-window.min.js?v=4"></script>
+    <script type="module" src="/assets/dashboard/shell-window.min.js?v=5"></script>
 </body>
 </html>

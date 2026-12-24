@@ -8,12 +8,20 @@ const SERVICE_RESTART_CMD = /(?:^|[;&|$#]\s*)(?:sudo\s+)?service\s+([^\s;&|]+)\s
 const SETUP_SERVICE_CMD = /(?:^|[;&|$#]\s*)bash\s+agent\/setup-service\.sh\b/;
 const SHELL_PROMPT_LINE = /^[^\s@]+@[^\s:]+:[^\n]*[$#]\s*$/;
 const SUDO_PASSWORD_PROMPT = /\[sudo\]\s*password|password\s+for\s+/i;
+const SUDO_WRONG_PASSWORD = /sorry,\s*try\s*again|incorrect\s*password|authentication\s*failure/i;
 let commandBuffer = '';
 let recentTerminalLine = '';
 let restartStartedAt = 0;
 let restartProgressTimer = 0;
 let restartTimeoutTimer = 0;
 let restartRetryTimer = 0;
+
+function formatServiceLabel(serviceName) {
+    if (/^agent_connect(?:\.service)?$/i.test(String(serviceName || '').trim())) {
+        return 'Aitogy Connect';
+    }
+    return serviceName;
+}
 
 function detectRestartService(line) {
     const trimmed = String(line || '').trim();
@@ -38,13 +46,16 @@ function writeTerminal(value) {
             recentTerminalLine = (recentTerminalLine + ch).slice(-300);
         }
     }
+    if (state.restartingAgent || state.restartingService) {
+        if (SUDO_WRONG_PASSWORD.test(clean) || SUDO_WRONG_PASSWORD.test(recentTerminalLine)) {
+            showSudoPromptInOverlay('Mật khẩu sudo không đúng, vui lòng nhập lại.');
+        } else if (SUDO_PASSWORD_PROMPT.test(clean) || SUDO_PASSWORD_PROMPT.test(recentTerminalLine)) {
+            showSudoPromptInOverlay();
+        }
+    }
     if (state.restartingAgent) return;
     state.terminal?.write(text);
-    if (state.restartingService) {
-        if (SUDO_PASSWORD_PROMPT.test(clean) || SUDO_PASSWORD_PROMPT.test(recentTerminalLine)) {
-            finishRestartOverlay();
-            return;
-        }
+    if (state.restartingService && !state.awaitingSudoPassword) {
         if (Date.now() - restartStartedAt > 350 && SHELL_PROMPT_LINE.test(recentTerminalLine)) {
             finishRestartOverlay();
         }
@@ -68,31 +79,29 @@ function setRestartProgress(percent) {
     if (pct) pct.textContent = `${rounded}%`;
 }
 
-function startServiceRestartOverlay(serviceName) {
-    const isAgent = /^agent_/i.test(serviceName);
-    if (state.restartingAgent || state.restartingService) return;
+function showSudoPromptInOverlay(errorText = '') {
+    state.awaitingSudoPassword = true;
     clearRestartTimers();
-    restartStartedAt = Date.now();
-    state.restartingAgent = isAgent;
-    state.restartingService = !isAgent;
-    setTerminalState(isAgent ? 'Đang cập nhật agent…' : `Đang khởi động lại ${serviceName}…`);
-    const overlay = $('#terminalOverlay');
-    const title = $('#terminalOverlayTitle');
-    const desc = $('#terminalOverlayDesc');
+    const form = $('#terminalSudoForm');
+    const input = $('#terminalSudoInput');
+    const err = $('#terminalSudoError');
     const progress = $('#terminalProgress');
-    const btn = $('#terminalReconnectBtn');
-    if (overlay) {
-        overlay.classList.add('is-restarting');
-        overlay.hidden = false;
+    const desc = $('#terminalOverlayDesc');
+    if (progress) progress.hidden = true;
+    if (desc) desc.textContent = 'Nhập mật khẩu sudo trên Pi để tiếp tục khởi động lại…';
+    if (err) {
+        err.textContent = errorText;
+        err.hidden = !errorText;
     }
-    if (title) title.textContent = isAgent ? 'SYSTEM // ĐANG UPDATE' : 'SYSTEM // RESTARTING';
-    if (desc) {
-        desc.textContent = isAgent
-            ? `Đang khởi động lại ${serviceName} và đồng bộ lại phiên shell…`
-            : `Đang khởi động lại dịch vụ ${serviceName}…`;
+    if (form) form.hidden = false;
+    if (input) {
+        input.value = '';
+        input.focus();
     }
-    if (progress) progress.hidden = false;
-    if (btn) btn.hidden = true;
+}
+
+function startRestartTimers(isAgent) {
+    clearRestartTimers();
     let pct = 12;
     setRestartProgress(pct);
     restartProgressTimer = window.setInterval(() => {
@@ -112,11 +121,46 @@ function startServiceRestartOverlay(serviceName) {
     }, isAgent ? 45000 : 25000);
     if (isAgent) {
         restartRetryTimer = window.setTimeout(() => {
-            if (state.restartingAgent && state.currentDeviceId) {
+            if (state.restartingAgent && !state.awaitingSudoPassword && state.currentDeviceId) {
                 void openShell(state.currentDeviceId, state.currentDevices || [], {preserveRestartOverlay: true});
             }
         }, 2500);
     }
+}
+
+function startServiceRestartOverlay(serviceName) {
+    const isAgent = /^agent_/i.test(serviceName);
+    const displayName = formatServiceLabel(serviceName);
+    if (state.restartingAgent || state.restartingService) return;
+    clearRestartTimers();
+    restartStartedAt = Date.now();
+    state.restartingAgent = isAgent;
+    state.restartingService = !isAgent;
+    state.awaitingSudoPassword = false;
+    state.restartServiceDisplay = displayName;
+    setTerminalState(isAgent ? 'Đang cập nhật Aitogy Connect…' : `Đang khởi động lại ${displayName}…`);
+    const overlay = $('#terminalOverlay');
+    const title = $('#terminalOverlayTitle');
+    const desc = $('#terminalOverlayDesc');
+    const progress = $('#terminalProgress');
+    const btn = $('#terminalReconnectBtn');
+    const sudoForm = $('#terminalSudoForm');
+    const sudoErr = $('#terminalSudoError');
+    if (overlay) {
+        overlay.classList.add('is-restarting');
+        overlay.hidden = false;
+    }
+    if (title) title.textContent = isAgent ? 'AITOGY CONNECT // UPDATING' : 'SYSTEM // RESTARTING';
+    if (desc) {
+        desc.textContent = isAgent
+            ? 'Đang khởi động lại Aitogy Connect và đồng bộ lại phiên shell…'
+            : `Đang khởi động lại dịch vụ ${displayName}…`;
+    }
+    if (sudoForm) sudoForm.hidden = true;
+    if (sudoErr) sudoErr.hidden = true;
+    if (progress) progress.hidden = false;
+    if (btn) btn.hidden = true;
+    startRestartTimers(isAgent);
 }
 
 function finishRestartOverlay() {
@@ -128,6 +172,7 @@ function finishRestartOverlay() {
     clearRestartTimers();
     state.restartingAgent = false;
     state.restartingService = false;
+    state.awaitingSudoPassword = false;
     setRestartProgress(100);
     window.setTimeout(() => {
         hideDisconnected();
@@ -190,11 +235,15 @@ export function hideDisconnected() {
     const overlay = $('#terminalOverlay');
     const progress = $('#terminalProgress');
     const btn = $('#terminalReconnectBtn');
+    const sudoForm = $('#terminalSudoForm');
+    const sudoErr = $('#terminalSudoError');
     if (overlay) {
         overlay.classList.remove('is-restarting');
         overlay.hidden = true;
     }
     if (progress) progress.hidden = true;
+    if (sudoForm) sudoForm.hidden = true;
+    if (sudoErr) sudoErr.hidden = true;
     if (btn) btn.hidden = false;
 }
 
@@ -235,6 +284,35 @@ function bindReconnect() {
     if (btn && !btn.dataset.bound) {
         btn.dataset.bound = 'true';
         btn.addEventListener('click', handleReconnect);
+    }
+    const sudoForm = $('#terminalSudoForm');
+    if (sudoForm && !sudoForm.dataset.bound) {
+        sudoForm.dataset.bound = 'true';
+        sudoForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const input = $('#terminalSudoInput');
+            const pwd = input?.value || '';
+            if (!pwd) {
+                input?.focus();
+                return;
+            }
+            state.awaitingSudoPassword = false;
+            sudoForm.hidden = true;
+            const err = $('#terminalSudoError');
+            if (err) err.hidden = true;
+            const progress = $('#terminalProgress');
+            if (progress) progress.hidden = false;
+            const desc = $('#terminalOverlayDesc');
+            if (desc) {
+                const name = state.restartServiceDisplay || 'Aitogy Connect';
+                desc.textContent = state.restartingAgent
+                    ? `Đang khởi động lại ${name} và đồng bộ lại phiên shell…`
+                    : `Đang khởi động lại dịch vụ ${name}…`;
+            }
+            restartStartedAt = Date.now();
+            startRestartTimers(Boolean(state.restartingAgent));
+            sendInput(`${pwd}\r`);
+        });
     }
 }
 
@@ -400,7 +478,7 @@ export async function openShell(deviceId, devices = [], options = {}) {
     const device = devices.find((item) => item.id === deviceId);
     $('#terminalTitle').textContent = `Shell từ xa · ${device?.name || deviceId}`;
     $('#terminalDevice').textContent = deviceId;
-    setTerminalState(preserveRestartOverlay ? 'Đang cập nhật agent…' : 'Đang chuẩn bị phiên riêng tư…');
+    setTerminalState(preserveRestartOverlay ? 'Đang cập nhật Aitogy Connect…' : 'Đang chuẩn bị phiên riêng tư…');
     if (dialog && !dialog.open) dialog.showModal();
 
     try {
