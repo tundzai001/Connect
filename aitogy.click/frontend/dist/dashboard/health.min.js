@@ -73,10 +73,13 @@ export function serviceFacts(info, device = null) {
         .map(([name, meta]) => {
             const label = SERVICE_DISPLAY_NAMES[name] || name.replace(/\.service$/, '');
             const state = String(meta.state || (meta.active ? 'active' : 'unknown'));
-            const stateText = SERVICE_STATE_LABELS[state] || state;
+            const isAutoRestart = !meta.active && meta.sub_state === 'auto-restart';
+            const stateText = isAutoRestart ? 'Lỗi' : (SERVICE_STATE_LABELS[state] || state);
             const detail = meta.active
                 ? (meta.sub_state && meta.sub_state !== 'unknown' ? ` (${meta.sub_state})` : '')
-                : (state !== 'inactive' && state !== 'not-found' ? ` (${state})` : '');
+                : isAutoRestart
+                    ? ' (auto-restart)'
+                    : (state !== 'inactive' && state !== 'not-found' ? ` (${state})` : '');
             return [label, `${stateText}${detail}`, !meta.active, name];
         });
 }

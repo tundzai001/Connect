@@ -39,6 +39,12 @@ function writeTerminal(value) {
     const clean = text.replace(ANSI_ESCAPE, '');
     for (const ch of clean) {
         if (ch === '\n' || ch === '\r') {
+            if (state.restartingService && !state.awaitingSudoPassword) {
+                const echoedService = detectRestartService(recentTerminalLine);
+                if (echoedService && formatServiceLabel(echoedService) !== state.restartServiceDisplay) {
+                    updateRestartServiceLabel(echoedService);
+                }
+            }
             recentTerminalLine = '';
         } else if (ch === '\b' || ch === '\x7f') {
             recentTerminalLine = recentTerminalLine.slice(0, -1);
@@ -121,20 +127,31 @@ function startRestartTimers(isAgent) {
     }, isAgent ? 45000 : 25000);
 }
 
-function startServiceRestartOverlay(serviceName) {
+function updateRestartServiceLabel(serviceName) {
     const isAgent = /^agent(?:_|$)/i.test(serviceName);
     const displayName = formatServiceLabel(serviceName);
+    state.restartServiceDisplay = displayName;
+    setTerminalState(isAgent ? 'Đang cập nhật Aitogy Connect…' : `Đang khởi động lại ${displayName}…`);
+    const title = $('#terminalOverlayTitle');
+    const desc = $('#terminalOverlayDesc');
+    if (title) title.textContent = isAgent ? 'AITOGY CONNECT // UPDATING' : 'SYSTEM // RESTARTING';
+    if (desc && !state.awaitingSudoPassword) {
+        desc.textContent = isAgent
+            ? 'Đang khởi động lại Aitogy Connect và đồng bộ lại phiên shell…'
+            : `Đang khởi động lại dịch vụ ${displayName}…`;
+    }
+}
+
+function startServiceRestartOverlay(serviceName) {
+    const isAgent = /^agent(?:_|$)/i.test(serviceName);
     if (state.restartingAgent || state.restartingService) return;
     clearRestartTimers();
     restartStartedAt = Date.now();
     state.restartingAgent = isAgent;
     state.restartingService = !isAgent;
     state.awaitingSudoPassword = false;
-    state.restartServiceDisplay = displayName;
-    setTerminalState(isAgent ? 'Đang cập nhật Aitogy Connect…' : `Đang khởi động lại ${displayName}…`);
+    updateRestartServiceLabel(serviceName);
     const overlay = $('#terminalOverlay');
-    const title = $('#terminalOverlayTitle');
-    const desc = $('#terminalOverlayDesc');
     const progress = $('#terminalProgress');
     const btn = $('#terminalReconnectBtn');
     const sudoForm = $('#terminalSudoForm');
@@ -142,12 +159,6 @@ function startServiceRestartOverlay(serviceName) {
     if (overlay) {
         overlay.classList.add('is-restarting');
         overlay.hidden = false;
-    }
-    if (title) title.textContent = isAgent ? 'AITOGY CONNECT // UPDATING' : 'SYSTEM // RESTARTING';
-    if (desc) {
-        desc.textContent = isAgent
-            ? 'Đang khởi động lại Aitogy Connect và đồng bộ lại phiên shell…'
-            : `Đang khởi động lại dịch vụ ${displayName}…`;
     }
     if (sudoForm) sudoForm.hidden = true;
     if (sudoErr) sudoErr.hidden = true;
@@ -334,7 +345,6 @@ function trackCommandInput(data) {
             const line = commandBuffer.trim();
             const echoed = recentTerminalLine.trim();
             commandBuffer = '';
-            recentTerminalLine = '';
             const serviceName = detectRestartService(echoed) || detectRestartService(line);
             if (serviceName) startServiceRestartOverlay(serviceName);
         } else if (ch === '\x7f' || ch === '\b') {
